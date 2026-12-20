@@ -286,3 +286,60 @@ func TestRepoPasses(t *testing.T) {
 		t.Fatalf("this repo fails skillcheck: %v", errs)
 	}
 }
+
+func TestProseSkillsInvokeVoice(t *testing.T) {
+	marked := strings.Replace(goodRegistry, `"name":"review","plugin":"factory-reviewer"`, `"name":"review","plugin":"factory-reviewer","writes_prose":true`, 1)
+	skill := "plugins/factory-reviewer/skills/review/SKILL.md"
+	head := "---\nname: review\ndescription: d\n---\n"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		valid bool
+	}{
+		{"dropped reference", map[string]string{skill: head + "Review locally.\n"}, false},
+		{"mention without invoking", map[string]string{skill: head + "Unlike `write-like-me`, this reviews.\n"}, false},
+		{"bare catalog name", map[string]string{skill: head + "Invoke `write-like-me` for replies.\n"}, true},
+		{"wrapped sentence", map[string]string{skill: head + "Then invoke\n`write-like-me` for replies.\n"}, true},
+		{"invoke in another sentence", map[string]string{skill: head + "Invoke nothing. See `write-like-me`.\n"}, false},
+		{"qualified catalog name", map[string]string{skill: head + "Invoke `factory-reviewer:write-like-me` for replies.\n"}, true},
+		{"loaded reference", map[string]string{
+			skill: head + "Apply [the final pass](references/voice.md).\n",
+			"plugins/factory-reviewer/skills/review/references/voice.md": "Invoke `write-like-me` on the drafts.\n",
+		}, true},
+		{"sibling reference", map[string]string{
+			skill: head + "Use the contract in `../review-pr/references/voice.md`.\n",
+			"plugins/factory-reviewer/skills/review-pr/references/voice.md": "Invoke `write-like-me` on the drafts.\n",
+		}, true},
+		{"unloaded reference", map[string]string{
+			skill: head + "Review locally.\n",
+			"plugins/factory-reviewer/skills/review/references/voice.md": "Invoke `write-like-me` on the drafts.\n",
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := goodTree()
+			files["registry.json"] = marked
+			for p, body := range tc.files {
+				files[p] = body
+			}
+			// The sibling skill dir needs a registry entry to pass the other rules.
+			if _, ok := tc.files["plugins/factory-reviewer/skills/review-pr/references/voice.md"]; ok {
+				files["registry.json"] = strings.Replace(marked, `"skills":[`, `"skills":[
+ {"name":"review-pr","plugin":"factory-reviewer","job":"review others","load":"auto","source":null,"modified":false},`, 1)
+				files["plugins/factory-reviewer/skills/review-pr/SKILL.md"] = "---\nname: review-pr\ndescription: d\n---\n"
+			}
+			errs := Check(writeTree(t, files))
+			if tc.valid {
+				if len(errs) != 0 {
+					t.Fatalf("want no problems, got %v", errs)
+				}
+				return
+			}
+			for _, err := range errs {
+				if strings.Contains(err.Error(), "review: writes prose but never invokes write-like-me") {
+					return
+				}
+			}
+			t.Fatalf("want a missing voice invocation, got %v", errs)
+		})
+	}
+}

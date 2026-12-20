@@ -30,6 +30,8 @@ var (
 	shaRe          = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	voiceRulesRe   = regexp.MustCompile(`(?:~/|\$HOME/|\$\{HOME\}/)write-like-me\.md\b|\bWRITE_LIKE_ME_RULES\b`)
 	voiceProfileRe = regexp.MustCompile(`\bWRITE_LIKE_ME_PROFILE\b|\bwrite-like-me/profile\.md\b`)
+	voiceInvokeRe  = regexp.MustCompile("(?i)\\binvoke\\b[^.`]{0,40}`(?:factory-reviewer:)?write-like-me`")
+	mdRefRe        = regexp.MustCompile("[(`]([\\w./-]+\\.md)[)`]")
 )
 
 type registry struct {
@@ -44,6 +46,8 @@ type entry struct {
 	Load     string   `json:"load"`
 	Source   *source  `json:"source"`
 	Modified bool     `json:"modified"`
+	// WritesProse marks a skill that drafts text for people, so it must invoke write-like-me.
+	WritesProse bool `json:"writes_prose,omitempty"`
 }
 
 type source struct {
@@ -131,6 +135,9 @@ func Check(root string) []error {
 			}
 		}
 		checkSkillFile(root, dir, e, bad)
+		if e.WritesProse {
+			checkVoiceInvocation(root, dir, e, bad)
+		}
 		for _, plugin := range e.Mirrors {
 			mirrorDir := filepath.ToSlash(filepath.Join("plugins", plugin, "skills", e.Name))
 			if registered[mirrorDir] {
@@ -158,6 +165,32 @@ func Check(root string) []error {
 	}
 	errs = append(errs, checkVoiceRules(root)...)
 	return errs
+}
+
+// checkVoiceInvocation wants the skill's SKILL.md, or a .md file it names
+// inside the plugin's skills, to invoke write-like-me by catalog name.
+func checkVoiceInvocation(root, dir string, e entry, bad func(string, ...any)) {
+	skills := filepath.Join(root, "plugins", e.Plugin, "skills") + string(filepath.Separator)
+	body, err := os.ReadFile(filepath.Join(root, dir, "SKILL.md"))
+	if err != nil {
+		return
+	}
+	texts := [][]byte{body}
+	for _, m := range mdRefRe.FindAllSubmatch(body, -1) {
+		ref := filepath.Join(root, dir, string(m[1]))
+		if !strings.HasPrefix(ref, skills) {
+			continue
+		}
+		if b, err := os.ReadFile(ref); err == nil {
+			texts = append(texts, b)
+		}
+	}
+	for _, t := range texts {
+		if voiceInvokeRe.Match(t) {
+			return
+		}
+	}
+	bad("%s: writes prose but never invokes write-like-me by catalog name in SKILL.md or a reference it loads", e.Name)
 }
 
 func checkVoiceRules(root string) []error {

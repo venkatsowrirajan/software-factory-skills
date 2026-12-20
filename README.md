@@ -45,13 +45,13 @@ In Claude Code:
 
 The canonical `write-like-me` content lives in `factory-reviewer`. Worker and captain plugins carry copies so each plugin works on its own. Edit the canonical file, copy it to both mirrors, and run skillcheck. It rejects differences in content or files. With captain and reviewer installed together, Copilot lists both voice copies under qualified names. Use `factory-reviewer:write-like-me` in that session, not the ambiguous bare name.
 
-Skills that draft PR bodies, commit messages or comments invoke the voice skill using its catalog name, rather than opening its rules or profile files themselves. `build-write-like-me` may write and check the profile it builds, but it does not read the voice rules file.
+Skills that write prose for people (design docs, requirements, plans, tickets, PR descriptions, commit messages, review comments and replies) set `writes_prose` in the registry and invoke the voice skill using its catalog name, rather than opening its rules or profile files themselves. Reports for a worker, the kernel or the captain don't go through it. `build-write-like-me` may write and check the profile it builds, but it does not read the voice rules file.
 
 ## Changing a skill
 
 A change gets to workers in four steps:
 
-1. Open a PR. CI's `check` job runs gofmt, `go vet`, `go test` and `go run ./tools/skillcheck`. Skillcheck checks every plugin's metadata and registry entries. It also rejects duplicate jobs, unequal mirrors, direct voice-file references outside `write-like-me`, and delivery commands in either lane plugin (`git push`, `git worktree`, or gh's `pr`, `api` or `repo` commands). [AGENTS.md](AGENTS.md) has the rest of the rules.
+1. Open a PR. CI's `check` job runs gofmt, `go vet`, `go test` and `go run ./tools/skillcheck`. Skillcheck checks every plugin's metadata and registry entries. It also rejects duplicate jobs, unequal mirrors, direct voice-file references outside `write-like-me`, prose-writing skills that never invoke it, and delivery commands in either lane plugin (`git push`, `git worktree`, or gh's `pr`, `api` or `repo` commands). [AGENTS.md](AGENTS.md) has the rest of the rules.
 2. Run the evals on the new pack and commit the result.
 3. Run the release gate, `go run ./tools/release -tag vX.Y.Z`. It compares the result with the last tag's and refuses when any metric got worse by more than one task's worth.
 4. When it passes, it tags HEAD and pushes the tag. Dev lanes get the change once someone pins the new tag. Report and review lanes will use that pin too once the separate agent-kernel change lands.
@@ -73,7 +73,7 @@ Current tasks measure dev workers, and results identify the `factory-worker` tre
 ## What's where
 
 - `plugins/`: the three plugins, one dir per skill.
-- `registry.json`: every skill's job, owning plugin, mirrors, load mode and upstream source.
+- `registry.json`: every skill's job, owning plugin, mirrors, load mode, upstream source and whether it writes prose.
 - `.claude-plugin/`: the marketplace manifest for installing the plugins.
 - `evals/`: the eval tasks, fixture repos and committed results.
 - `tools/`: the Go commands. `skillcheck` checks the skills against the registry, `eval` runs the evals, `release` is the gate, and `mine` turns failed lanes into skill fix PRs ([docs/mining.md](docs/mining.md)).

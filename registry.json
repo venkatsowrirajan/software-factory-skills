@@ -11,7 +11,8 @@
         "commit": "5ab51c2d8af79f04294f91621a5b65e21f39dd53",
         "license": "MIT"
       },
-      "modified": true
+      "modified": true,
+      "writes_prose": true
     },
     {
       "name": "simplify",
@@ -50,7 +51,8 @@
         "commit": "5ab51c2d8af79f04294f91621a5b65e21f39dd53",
         "license": "MIT"
       },
-      "modified": true
+      "modified": true,
+      "writes_prose": true
     },
     {
       "name": "diagnosing-bugs",
@@ -63,7 +65,8 @@
         "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
         "license": "MIT"
       },
-      "modified": true
+      "modified": true,
+      "writes_prose": true
     },
     {
       "name": "clarify",
@@ -76,7 +79,8 @@
         "commit": "5ab51c2d8af79f04294f91621a5b65e21f39dd53",
         "license": "MIT"
       },
-      "modified": false
+      "modified": true,
+      "writes_prose": true
     },
     {
       "name": "plan",
@@ -89,7 +93,8 @@
         "commit": "5ab51c2d8af79f04294f91621a5b65e21f39dd53",
         "license": "MIT"
       },
-      "modified": false
+      "modified": true,
+      "writes_prose": true
     },
     {
       "name": "review-pr",
@@ -97,7 +102,8 @@
       "job": "review a PR the user did not write as drafts for the user to post",
       "load": "auto",
       "source": null,
-      "modified": true
+      "modified": true,
+      "writes_prose": true
     },
     {
       "name": "review-core",
@@ -113,7 +119,8 @@
       "job": "review a local code change for the author and report findings without posting",
       "load": "auto",
       "source": null,
-      "modified": true
+      "modified": true,
+      "writes_prose": true
     },
     {
       "name": "grill-me",
@@ -139,7 +146,8 @@
         "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
         "license": "MIT"
       },
-      "modified": true
+      "modified": true,
+      "writes_prose": true
     },
     {
       "name": "stow",
