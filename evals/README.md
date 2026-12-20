@@ -26,7 +26,7 @@ The pack that runs is the committed HEAD of `-pack`, so commit your skill change
 
 Dev lanes load `factory-worker` from that pin. Report and review lanes will load `factory-reviewer` from the same pin once the separate agent-kernel change supports it. Until then, those lanes do not load the pinned reviewer plugin. `factory-captain` is for the driving session, not a lane.
 
-`factory-reviewer` contains `oss-pr-review`, `review` and the canonical `write-like-me`. The worker and captain plugins carry identical voice-skill copies checked by skillcheck. Current eval tasks measure dev-worker behavior only. Review and voice tasks are a follow-up, so these results do not establish reviewer or voice quality.
+`factory-reviewer` contains `review`, `review-pr`, the internal `review-core` and the canonical `write-like-me`. The worker and captain plugins carry identical voice-skill copies checked by skillcheck. Current eval tasks measure dev-worker behavior only. Review and voice tasks are a follow-up, so these results do not establish reviewer or voice quality.
 
 agent-kernel runs every review lane on Claude Code, whatever harness the task ran on. So a Copilot eval with review on needs a working `claude` too. Without one, pass `-no-review`. The result then says `"no_review": true`, and the release gate doesn't compare its blocking findings with a reviewed run's.
 

@@ -1,7 +1,7 @@
 {
   "name": "factory-reviewer",
   "version": "0.0.1",
-  "description": "Skills for agent-kernel report and review lanes: local change review, OSS PR review drafts, and writing in the user's voice. They never deliver.",
+  "description": "Skills for agent-kernel report and review lanes: review and review-pr share an internal review-core, with write-like-me for postable text. Lanes never deliver.",
   "author": {
     "name": "venkata91"
   },

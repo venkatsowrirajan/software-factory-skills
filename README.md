@@ -3,14 +3,17 @@
 These are the skills agent-kernel's software factory runs on. The versioned pack has three plugins:
 
 - [`factory-worker`](plugins/factory-worker) is what dev lanes load once you pin a tag. Its skills write, test and fix code inside the lane's worktree, and `write-like-me` handles authored prose.
-- [`factory-reviewer`](plugins/factory-reviewer) holds `oss-pr-review`, `review` and `write-like-me`. Report and review lanes will load it from the same pin once agent-kernel supports it. That kernel change is separate. Until it lands, those lanes don't load this pinned plugin.
+- [`factory-reviewer`](plugins/factory-reviewer) holds `review`, `review-pr`, the internal `review-core` and `write-like-me`. Report and review lanes will load it from the same pin once agent-kernel supports it. That kernel change is separate. Until it lands, those lanes don't load this pinned plugin.
 - [`factory-captain`](plugins/factory-captain) is for the main session that drives the kernel: requirements, plans, tickets, session notes and writing. Install `factory-reviewer` alongside it for reviews of other people's PRs.
 
-Lane skills never push or post on a PR. The kernel owns delivery. `review` reports on a local code change for its author. `oss-pr-review` owns reviews of someone else's open source PR, including later rounds and comment drafts.
+Lane skills never push or post on a PR. The kernel owns delivery. `review` reports on a local code change for its author. `review-pr` owns reviews of any PR the user did not write, including internal projects and open source repositories, later rounds and comment drafts. Both read `review-core` for the shared method, roles, severity, adversarial testing and ledger.
 
-In a kernel review lane, `review` uses the brief's base and head and finishes with its internal verdict tools. It never substitutes the previous commit for a missing base. In a report lane, `oss-pr-review` uses the supplied PR snapshot, stays inside the worktree and returns findings through `complete`. Its live-refresh workflow and persistent ledger are for standalone captain sessions.
+In a kernel review lane, `review` uses the brief's base and head and finishes with its internal verdict tools. It never substitutes the previous commit for a missing base. In a report lane, `review-pr` uses the supplied PR snapshot, stays inside the worktree and returns findings through `complete`. Its live-refresh workflow and persistent ledger are for standalone captain sessions. A standalone pending review needs explicit approval and is never submitted by the skill.
 
-Each job has exactly one skill. [`registry.json`](registry.json) lists every skill with its job, its owning plugin, how it loads and where it was copied from. Its `mirrors` field lists plugins that carry an identical copy, not a second job owner. Each skill's own `SKILL.md` says what it does.
+Each job has exactly one skill. [`registry.json`](registry.json) lists every skill with its job, its owning plugin, how it loads and its source when maintained as an upstream copy. Forks maintained independently set `source` to `null` and keep their upstream repo, path, commit, copyright notice and full license text in `NOTICE`. The registry's `mirrors` field lists plugins that carry an identical copy, not a second job owner. Each skill's own `SKILL.md` says what it does.
+
+Load modes are `auto`, `typed` and `internal`. Typed skills disable model invocation. Internal skills
+also set `user-invocable: false`, so wrappers read them as shared methods, not user-facing jobs.
 
 ## Install and pin
 

@@ -15,7 +15,7 @@
     {
       "name": "factory-reviewer",
       "source": "./plugins/factory-reviewer",
-      "description": "Skills for report and review lanes: oss-pr-review, review, write-like-me."
+      "description": "Skills for report and review lanes: review, review-pr, internal review-core, write-like-me."
     },
     {
       "name": "factory-captain",

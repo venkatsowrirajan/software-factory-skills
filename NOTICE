@@ -1,10 +1,16 @@
-This repository contains modified copies of skills from these projects. Each
-is under the MIT License. registry.json records the upstream path and commit
-for every copied skill.
+This repository contains skills and role prompts derived from these projects.
+Each is under the MIT License. registry.json records the upstream path and
+commit for skills maintained as copies. Independently maintained forks use
+source: null and keep their upstream credit and full license text here.
 
 relay (https://github.com/ronaknnathani/relay)
   Copyright (c) 2026 Ronak Nathani
-  Skills: clarify, plan, implement, simplify, validate, pr-fix, review
+  Skills: clarify, plan, implement, simplify, validate, pr-fix
+  The files now in review and review-core were copied from ronaknnathani/relay,
+  path skills/review, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53,
+  and are now maintained here independently.
+  The eight role prompts in plugins/factory-reviewer/skills/review-core/agents
+  were moved without changes during the shared-method extraction.
 
 mattpocock/skills (https://github.com/mattpocock/skills)
   Copyright (c) 2026 Matt Pocock
@@ -14,5 +20,24 @@ firstmate (https://github.com/kunchenguid/firstmate)
   Copyright (c) 2026 Kun Chen
   Skills: stow, diagnostic-reasoning, validation-supervision
 
-The full MIT License text is in LICENSE. The same terms apply to each project
-above, with its own copyright line.
+The following MIT terms apply to each project above, with its own copyright line.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

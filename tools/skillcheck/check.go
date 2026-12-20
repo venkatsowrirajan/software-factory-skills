@@ -64,6 +64,7 @@ type skillMeta struct {
 	Name                   string `yaml:"name"`
 	Description            string `yaml:"description"`
 	DisableModelInvocation bool   `yaml:"disable-model-invocation"`
+	UserInvocable          *bool  `yaml:"user-invocable"`
 }
 
 // Check returns every rule the repo at root breaks.
@@ -118,8 +119,8 @@ func Check(root string) []error {
 		} else {
 			jobs[e.Job] = e.Name
 		}
-		if e.Load != "auto" && e.Load != "typed" {
-			bad("%s: load must be auto or typed, not %q", e.Name, e.Load)
+		if e.Load != "auto" && e.Load != "typed" && e.Load != "internal" {
+			bad("%s: load must be auto, typed or internal, not %q", e.Name, e.Load)
 		}
 		if s := e.Source; s != nil {
 			if s.Repo == "" || s.Path == "" || s.License == "" {
@@ -257,6 +258,8 @@ func checkSkillFile(root, dir string, e entry, bad func(string, ...any)) {
 		bad("%s: SKILL.md has no description", e.Name)
 	}
 	switch {
+	case e.Load == "internal" && (!fm.DisableModelInvocation || fm.UserInvocable == nil || *fm.UserInvocable):
+		bad("%s: load is internal but SKILL.md needs disable-model-invocation: true and user-invocable: false", e.Name)
 	case e.Load == "typed" && !fm.DisableModelInvocation:
 		bad("%s: load is typed but SKILL.md lacks disable-model-invocation: true", e.Name)
 	case e.Load == "auto" && fm.DisableModelInvocation:

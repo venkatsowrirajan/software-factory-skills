@@ -86,7 +86,7 @@ func TestProblems(t *testing.T) {
 			f["plugins/factory-worker/skills/implement/SKILL.md"] += "Run `gh pr create`.\n"
 		}, `worker skills must not deliver ("gh pr")`},
 		{"reviewer delivery command", func(f map[string]string) {
-			f["plugins/factory-reviewer/skills/review/agents/extra.md"] = "Run git push.\n"
+			f["plugins/factory-reviewer/skills/review-core/agents/extra.md"] = "Run git push.\n"
 		}, `reviewer skills must not deliver ("git push")`},
 		{"git push with global options", func(f map[string]string) {
 			f["plugins/factory-worker/skills/implement/SKILL.md"] += "Then `git -C . push origin HEAD`.\n"
@@ -164,6 +164,30 @@ func TestTypedFlagWithComment(t *testing.T) {
 	files["plugins/factory-captain/skills/grill-me/SKILL.md"] = "---\nname: grill-me\ndescription: |\n  multi\n  line\ndisable-model-invocation: true # typed only\n---\n"
 	if errs := Check(writeTree(t, files)); len(errs) != 0 {
 		t.Fatalf("want no problems, got %v", errs)
+	}
+}
+
+func TestInternalSkill(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		flags string
+		valid bool
+	}{
+		{"hidden engine", "disable-model-invocation: true\nuser-invocable: false\n", true},
+		{"auto invocable", "user-invocable: false\n", false},
+		{"user invocable", "disable-model-invocation: true\nuser-invocable: true\n", false},
+		{"missing user boundary", "disable-model-invocation: true\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := goodTree()
+			files["registry.json"] = strings.Replace(goodRegistry, `"skills":[`, `"skills":[
+ {"name":"review-core","plugin":"factory-reviewer","job":"shared review engine","load":"internal","source":null,"modified":false},`, 1)
+			files["plugins/factory-reviewer/skills/review-core/SKILL.md"] = "---\nname: review-core\ndescription: Internal engine.\n" + tc.flags + "---\nShared method.\n"
+			errs := Check(writeTree(t, files))
+			if (len(errs) == 0) != tc.valid {
+				t.Fatalf("valid=%v, got %v", tc.valid, errs)
+			}
+		})
 	}
 }
 

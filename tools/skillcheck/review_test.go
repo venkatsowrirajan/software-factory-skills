@@ -14,13 +14,13 @@ import (
 func reviewExample(t *testing.T, section string) string {
 	t.Helper()
 	_, file, _, _ := runtime.Caller(0)
-	body, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills/review/SKILL.md"))
+	body, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills/review-core/SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, sectionBody, ok := strings.Cut(string(body), section)
 	if !ok {
-		t.Fatalf("review skill has no section %q", section)
+		t.Fatalf("review core has no section %q", section)
 	}
 	_, rest, ok := strings.Cut(sectionBody, "```bash\n")
 	if !ok {
@@ -83,6 +83,7 @@ func TestReviewScope(t *testing.T) {
 		{"brief range", []string{"BASE_REF=origin/other-base", "HEAD_REF=" + head}, []string{"first.txt", "second.txt"}, ""},
 		{"missing base", nil, nil, "No review base supplied"},
 		{"missing ref", []string{"BASE_REF=origin/missing"}, nil, ""},
+		{"unknown scope", []string{"REVIEW_SCOPE=other"}, nil, "Unknown review scope: other"},
 		{"uncommitted", []string{"REVIEW_SCOPE=uncommitted"}, []string{"staged.txt", "unstaged.txt", "untracked.txt"}, ""},
 	}
 	for _, tc := range cases {
