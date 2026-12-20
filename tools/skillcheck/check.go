@@ -31,6 +31,7 @@ var (
 	voiceRulesRe   = regexp.MustCompile(`(?:~/|\$HOME/|\$\{HOME\}/)write-like-me\.md\b|\bWRITE_LIKE_ME_RULES\b`)
 	voiceProfileRe = regexp.MustCompile(`\bWRITE_LIKE_ME_PROFILE\b|\bwrite-like-me/profile\.md\b`)
 	voiceInvokeRe  = regexp.MustCompile("(?i)\\binvoke\\b[^.`]{0,40}`(?:factory-reviewer:)?write-like-me`")
+	voiceNegatedRe = regexp.MustCompile("(?i)(?:\\bnot|\\bnever|n't)\\s+$")
 	mdRefRe        = regexp.MustCompile("[(`]([\\w./-]+\\.md)[)`]")
 )
 
@@ -186,11 +187,22 @@ func checkVoiceInvocation(root, dir string, e entry, bad func(string, ...any)) {
 		}
 	}
 	for _, t := range texts {
-		if voiceInvokeRe.Match(t) {
+		if invokesVoice(t) {
 			return
 		}
 	}
 	bad("%s: writes prose but never invokes write-like-me by catalog name in SKILL.md or a reference it loads", e.Name)
+}
+
+// invokesVoice reports whether text invokes write-like-me, ignoring
+// exemptions like "do not invoke `write-like-me`".
+func invokesVoice(text []byte) bool {
+	for _, m := range voiceInvokeRe.FindAllIndex(text, -1) {
+		if !voiceNegatedRe.Match(text[max(0, m[0]-16):m[0]]) {
+			return true
+		}
+	}
+	return false
 }
 
 func checkVoiceRules(root string) []error {

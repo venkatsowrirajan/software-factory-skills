@@ -301,6 +301,9 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 		{"bare catalog name", map[string]string{skill: head + "Invoke `write-like-me` for replies.\n"}, true},
 		{"wrapped sentence", map[string]string{skill: head + "Then invoke\n`write-like-me` for replies.\n"}, true},
 		{"invoke in another sentence", map[string]string{skill: head + "Invoke nothing. See `write-like-me`.\n"}, false},
+		{"negated invocation", map[string]string{skill: head + "Do not invoke `write-like-me` for worker reports.\n"}, false},
+		{"never invoke", map[string]string{skill: head + "Never invoke `write-like-me` on evidence.\n"}, false},
+		{"exemption beside a real invocation", map[string]string{skill: head + "Don't invoke `write-like-me` for reports. Invoke `write-like-me` for replies.\n"}, true},
 		{"qualified catalog name", map[string]string{skill: head + "Invoke `factory-reviewer:write-like-me` for replies.\n"}, true},
 		{"loaded reference", map[string]string{
 			skill: head + "Apply [the final pass](references/voice.md).\n",
