@@ -65,6 +65,8 @@ Each unit of work in the Build Sequence follows this shape:
 **Break a task down if** it spans more than ~2 hours, needs 4+ acceptance criteria, touches
 independent subsystems, or has "and" in the title — each of those is two tasks wearing one hat.
 
+**PR size.** Keep each PR at or under about 1,000 changed lines including tests, so a reviewer can take in the high level quickly. Split larger work into a stack of small PRs that each review on their own. Size the Build Sequence so each PR-sized group of tasks fits, and split any slice that won't.
+
 ## Red flags
 
 - Hedging between approaches instead of committing to one decision with a rationale.
