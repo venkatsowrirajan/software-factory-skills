@@ -39,6 +39,10 @@ stalls") rather than inventing a different design.
 7. **Commit the green slice.** Invoke the `write-like-me` skill for the commit message and for any
    design doc, README or other doc the slice writes, keeping the repo's commit conventions. Commit a
    coherent, working increment. Keep it to this slice, with no unrelated changes.
+   **PR size:** Keep each PR at or under about 1,000 changed lines including tests, so a reviewer can
+   take in the high level quickly. Split larger work into a stack of small PRs that each review on
+   their own. Check `git diff --stat <base>` as you go. Before the diff passes about 1,000 lines,
+   stop and raise `needs_decision` with a proposed split point instead of continuing.
 8. **Next slice.** Repeat 4–7 until every task in the plan is done. Hold scope: implement the plan, not
    adjacent improvements you notice along the way (note them for later).
 9. **Final verification.** Run the full build and test suite once. This is implement's own green
@@ -61,6 +65,7 @@ Stop and ask (`needs_decision`) only for these:
 - something security-sensitive, like auth, secrets or permissions
 - a side effect outside the worktree
 - a plan so broken that every path forward is a guess
+- a diff about to pass the PR size limit, with a proposed split point
 
 A missing dependency or a check that keeps failing for a reason the plan doesn't cover is a blocker.
 Report it with `blocked` rather than guessing around it.
