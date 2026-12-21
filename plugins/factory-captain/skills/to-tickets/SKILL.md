@@ -55,7 +55,7 @@ Iterate until the user approves the breakdown.
 
 ### 5. Write the tickets
 
-Write the approved tickets as one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers and titles it depends on. Use the template below: one ticket per file, never a single combined file. Don't publish them to an issue tracker. The user decides where they go next.
+Write the approved tickets as one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers and titles it depends on. Use the template below: one ticket per file, never a single combined file. Don't publish them to an issue tracker. The user decides where they go next. Invoke `factory-reviewer:write-like-me` (or `write-like-me` when listed bare) for each ticket's prose.
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
 

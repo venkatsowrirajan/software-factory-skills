@@ -37,8 +37,8 @@ stalls") rather than inventing a different design.
 6. **Verify the slice.** Typecheck and run the targeted test files; confirm the slice's new test passes
    and no existing test regressed. The slice isn't done until the system is green again.
 7. **Commit the green slice.** Invoke the `write-like-me` skill for the commit message, keeping the
-   repo's commit conventions. Commit a coherent, working increment. Keep it to this slice,
-   with no unrelated changes.
+   repo's commit conventions, and for any design doc, README or other doc the slice writes. Commit a
+   coherent, working increment. Keep it to this slice, with no unrelated changes.
 8. **Next slice.** Repeat 4–7 until every task in the plan is done. Hold scope: implement the plan, not
    adjacent improvements you notice along the way (note them for later).
 9. **Final verification.** Run the full build and test suite once. This is implement's own green

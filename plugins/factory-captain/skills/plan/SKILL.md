@@ -44,7 +44,8 @@ downstream). It does not invoke either.
 8. **Self-review with fresh eyes.** Walk every Success criterion in the clarified artifact and point to
    the task that satisfies it — list and fix any gap. Scan for placeholders (TBD, TODO, "handle edge
    cases", a test step with no assertion) and remove them. Confirm names/signatures used in a later
-   task match what an earlier task defines. Fix inline; don't re-review.
+   task match what an earlier task defines. Fix inline; don't re-review. Then invoke
+   `factory-reviewer:write-like-me` (or `write-like-me` when listed bare) for the plan's prose.
 
 ## Task template
 

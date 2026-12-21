@@ -47,7 +47,8 @@ artifact to `plan`. It does **not** design the implementation and does **not** i
    pad with low-value questions once you're there; don't stop early while a checklist dimension is
    still genuinely open.
 7. **Write the artifact** in the schema below and hand it to `plan`. List anything still unresolved
-   under *Open assumptions* with the default you're proceeding on — never silently pick.
+   under *Open assumptions* with the default you're proceeding on — never silently pick. Invoke
+   `factory-reviewer:write-like-me` (or `write-like-me` when listed bare) for the artifact's prose.
 
 ## Reject vague delegation
 
