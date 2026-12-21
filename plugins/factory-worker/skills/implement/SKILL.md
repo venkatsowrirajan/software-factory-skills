@@ -36,8 +36,8 @@ stalls") rather than inventing a different design.
    *because* of the bug, then fix the code so it passes.
 6. **Verify the slice.** Typecheck and run the targeted test files; confirm the slice's new test passes
    and no existing test regressed. The slice isn't done until the system is green again.
-7. **Commit the green slice.** Invoke the `write-like-me` skill for the commit message, keeping the
-   repo's commit conventions, and for any design doc, README or other doc the slice writes. Commit a
+7. **Commit the green slice.** Invoke the `write-like-me` skill for the commit message and for any
+   design doc, README or other doc the slice writes, keeping the repo's commit conventions. Commit a
    coherent, working increment. Keep it to this slice, with no unrelated changes.
 8. **Next slice.** Repeat 4–7 until every task in the plan is done. Hold scope: implement the plan, not
    adjacent improvements you notice along the way (note them for later).
