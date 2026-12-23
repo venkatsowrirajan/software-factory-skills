@@ -12,7 +12,7 @@ A release needs a clean worktree, a new `vX.Y.Z` tag, skillcheck passing, and a 
 
 Each tag contains `factory-worker`, `factory-reviewer` and `factory-captain`. Dev lanes load `factory-worker`. Report and review lanes will load `factory-reviewer` from the same pin once agent-kernel supports it in a separate change. Captain sessions install `factory-captain` alongside `factory-reviewer`.
 
-Before releasing, run `go test ./...` and `go run ./tools/skillcheck`. Skillcheck validates all three plugins, including skill metadata, registry ownership and identical `write-like-me` mirrors. It rejects direct rules-file references outside `write-like-me` and delivery commands in either lane plugin.
+Before releasing, run `go test ./...` and `go run ./tools/skillcheck`. Skillcheck validates all three plugins, including skill metadata, registry ownership, `NOTICE` credits for forked skills and identical `write-like-me` mirrors. It rejects direct rules-file references outside `write-like-me` and delivery commands in either lane plugin.
 
 Results are matched on the git tree of `plugins/factory-worker`. So a result still counts after you commit it, or after a docs-only commit. Each result also records the git hashes of every task it ran (the `evals/tasks/<id>` tree and the fixture bundle's blob, under `defs`). Editing a task's brief, checks or fixture in place retires the results that ran the old one.
 

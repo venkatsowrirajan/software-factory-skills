@@ -1,24 +1,33 @@
-This repository contains skills and role prompts derived from these projects.
-Each is under the MIT License. registry.json records the upstream path and
-commit for skills maintained as copies. Independently maintained forks use
-source: null and keep their upstream credit and full license text here.
+This repository contains skills and role prompts forked from these projects.
+Every fork is maintained here independently, and its registry.json source is
+null. Each "Skill" line below credits the upstream repo, path, commit and
+license the fork was copied from. Skillcheck reads these lines, so keep their
+format.
 
 relay (https://github.com/ronaknnathani/relay)
   Copyright (c) 2026 Ronak Nathani
-  Skills: clarify, plan, implement, simplify, validate, pr-fix
-  The files now in review and review-core were copied from ronaknnathani/relay,
-  path skills/review, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53,
-  and are now maintained here independently.
+  Skill clarify: repo ronaknnathani/relay, path skills/clarify, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53, license MIT
+  Skill plan: repo ronaknnathani/relay, path skills/plan, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53, license MIT
+  Skill implement: repo ronaknnathani/relay, path skills/implement, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53, license MIT
+  Skill simplify: repo ronaknnathani/relay, path skills/simplify, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53, license MIT
+  Skill validate: repo ronaknnathani/relay, path skills/validate, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53, license MIT
+  Skill pr-fix: repo ronaknnathani/relay, path skills/pr-fix, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53, license MIT
+  Skill build-write-like-me: repo ronaknnathani/relay, path skills/build-write-like-me, commit b0e9fca4e0cf24a7d46e54c0ac8ec0fca45242a7, license MIT
+  Skill review: repo ronaknnathani/relay, path skills/review, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53, license MIT
+  Skill review-core: repo ronaknnathani/relay, path skills/review, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53, license MIT
   The eight role prompts in plugins/factory-reviewer/skills/review-core/agents
   were moved without changes during the shared-method extraction.
 
 mattpocock/skills (https://github.com/mattpocock/skills)
   Copyright (c) 2026 Matt Pocock
-  Skills: diagnosing-bugs, grill-me (from grilling), to-tickets
+  Skill diagnosing-bugs: repo mattpocock/skills, path skills/engineering/diagnosing-bugs, commit 4cf254eb8ad1036500595515332f8b3030c25cce, license MIT
+  Skill grill-me: repo mattpocock/skills, path skills/productivity/grilling, commit 4cf254eb8ad1036500595515332f8b3030c25cce, license MIT
+  Skill to-tickets: repo mattpocock/skills, path skills/engineering/to-tickets, commit 4cf254eb8ad1036500595515332f8b3030c25cce, license MIT
 
 firstmate (https://github.com/kunchenguid/firstmate)
   Copyright (c) 2026 Kun Chen
-  Skills: diagnostic-reasoning, validation-supervision
+  Skill diagnostic-reasoning: repo kunchenguid/firstmate, path .agents/skills/diagnostic-reasoning, commit 8bfcc8832d002f6d864d0ecd1454b2ee41f96808, license MIT
+  Skill validation-supervision: repo kunchenguid/firstmate, path .agents/skills/validation-supervision, commit 8bfcc8832d002f6d864d0ecd1454b2ee41f96808, license MIT
 
 The following MIT terms apply to each project above, with its own copyright line.
 

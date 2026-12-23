@@ -34,6 +34,7 @@ var (
 	voiceNegatedRe = regexp.MustCompile("(?i)(?:\\bnot|\\bnever|n't)\\s+$")
 	mdRefRe        = regexp.MustCompile("[(`]([\\w./-]+\\.md)[)`]")
 	homeDotDirRe   = regexp.MustCompile(`(?:~|\$HOME|\$\{HOME\})/\.([\w-]+)`)
+	creditRe       = regexp.MustCompile(`^Skill ([\w-]+): repo ([\w.-]+/[\w.-]+), path (\S+), commit (\S+), license (\S+)$`)
 )
 
 // sharedHomeDirs are the hidden home dirs a shared skill may name: XDG
@@ -45,22 +46,15 @@ type registry struct {
 }
 
 type entry struct {
-	Name     string   `json:"name"`
-	Plugin   string   `json:"plugin"`
-	Mirrors  []string `json:"mirrors,omitempty"`
-	Job      string   `json:"job"`
-	Load     string   `json:"load"`
-	Source   *source  `json:"source"`
-	Modified bool     `json:"modified"`
+	Name    string   `json:"name"`
+	Plugin  string   `json:"plugin"`
+	Mirrors []string `json:"mirrors,omitempty"`
+	Job     string   `json:"job"`
+	Load    string   `json:"load"`
+	// Source must be null: a copied skill is a fork we own, credited in NOTICE.
+	Source json.RawMessage `json:"source"`
 	// WritesProse marks a skill that drafts text for people, so it must invoke write-like-me.
 	WritesProse bool `json:"writes_prose,omitempty"`
-}
-
-type source struct {
-	Repo    string `json:"repo"`
-	Path    string `json:"path"`
-	Commit  string `json:"commit"`
-	License string `json:"license"`
 }
 
 type marketplace struct {
@@ -132,13 +126,8 @@ func Check(root string) []error {
 		if e.Load != "auto" && e.Load != "typed" && e.Load != "internal" {
 			bad("%s: load must be auto, typed or internal, not %q", e.Name, e.Load)
 		}
-		if s := e.Source; s != nil {
-			if s.Repo == "" || s.Path == "" || s.License == "" {
-				bad("%s: source needs repo, path, commit and license", e.Name)
-			}
-			if !shaRe.MatchString(s.Commit) {
-				bad("%s: source.commit must be a full 40-character sha, not %q", e.Name, s.Commit)
-			}
+		if e.Source != nil && string(e.Source) != "null" {
+			bad("%s: source must be null, credit the upstream in NOTICE instead", e.Name)
 		}
 		checkSkillFile(root, dir, e, bad)
 		if e.WritesProse {
@@ -166,12 +155,51 @@ func Check(root string) []error {
 		}
 	}
 
+	checkNotice(root, reg, bad)
+
 	for _, plugin := range lanePlugins {
 		errs = append(errs, checkDelivery(root, plugin)...)
 	}
 	errs = append(errs, checkVoiceRules(root)...)
 	errs = append(errs, checkHomePaths(root)...)
 	return errs
+}
+
+// checkNotice wants every "Skill" credit line in NOTICE to name a registered
+// skill once, with its upstream repo, path, full commit sha and license.
+func checkNotice(root string, reg registry, bad func(string, ...any)) {
+	body, err := os.ReadFile(filepath.Join(root, "NOTICE"))
+	if err != nil {
+		bad("%v", err)
+		return
+	}
+	names := map[string]bool{}
+	for _, e := range reg.Skills {
+		names[e.Name] = true
+	}
+	credited := map[string]bool{}
+	for i, line := range strings.Split(string(body), "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "Skill ") {
+			continue
+		}
+		m := creditRe.FindStringSubmatch(line)
+		if m == nil {
+			bad("NOTICE:%d: credit must read \"Skill <name>: repo <owner/repo>, path <path>, commit <sha>, license <license>\"", i+1)
+			continue
+		}
+		name, commit := m[1], m[4]
+		if !names[name] {
+			bad("NOTICE:%d: credits %s, which has no registry entry", i+1, name)
+		}
+		if credited[name] {
+			bad("NOTICE:%d: credits %s twice", i+1, name)
+		}
+		credited[name] = true
+		if !shaRe.MatchString(commit) {
+			bad("NOTICE:%d: %s commit must be a full 40-character sha, not %q", i+1, name, commit)
+		}
+	}
 }
 
 // checkVoiceInvocation wants the skill's SKILL.md, or a .md file it names
