@@ -20,7 +20,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/venkata91/software-factory-skills/tools/internal/result"
+	"github.com/venkatsowrirajan/software-factory-skills/tools/internal/result"
 )
 
 type config struct {

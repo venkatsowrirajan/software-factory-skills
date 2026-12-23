@@ -3,9 +3,9 @@
   "version": "0.0.1",
   "description": "Skills for the captain session that drives agent-kernel: requirements, plans, tickets, writing and session memory. Install factory-reviewer alongside it for PR reviews.",
   "author": {
-    "name": "venkata91"
+    "name": "venkatsowrirajan"
   },
-  "repository": "https://github.com/venkata91/software-factory-skills",
+  "repository": "https://github.com/venkatsowrirajan/software-factory-skills",
   "license": "MIT",
   "keywords": [
     "agent-kernel",

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/venkata91/software-factory-skills/tools/internal/result"
+	"github.com/venkatsowrirajan/software-factory-skills/tools/internal/result"
 )
 
 func run(t *testing.T, dir string, args ...string) string {

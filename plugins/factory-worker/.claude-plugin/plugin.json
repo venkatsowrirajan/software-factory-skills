@@ -3,9 +3,9 @@
   "version": "0.0.1",
   "description": "Skills agent-kernel loads into dev lanes. They write, test and fix code in the lane's worktree, use the user's voice, and never deliver.",
   "author": {
-    "name": "venkata91"
+    "name": "venkatsowrirajan"
   },
-  "repository": "https://github.com/venkata91/software-factory-skills",
+  "repository": "https://github.com/venkatsowrirajan/software-factory-skills",
   "license": "MIT",
   "keywords": [
     "agent-kernel",

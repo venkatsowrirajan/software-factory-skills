@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/venkata91/software-factory-skills/tools/internal/result"
+	"github.com/venkatsowrirajan/software-factory-skills/tools/internal/result"
 )
 
 // score is ten lanes: 8 first passes of 10 checked, 3 blocking findings, 1

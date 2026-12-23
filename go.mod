@@ -1,4 +1,4 @@
-module github.com/venkata91/software-factory-skills
+module github.com/venkatsowrirajan/software-factory-skills
 
 go 1.24
 

@@ -23,12 +23,12 @@ Dev lanes load `factory-worker` once you pin a release tag:
 ak skills pin <tag>
 ```
 
-A lane records the pin at its first launch and keeps it, so a new pin only reaches lanes that start after it. agent-kernel's [skills doc](https://github.com/venkata91/agent-kernel/blob/main/docs/skills.md) has the rest.
+A lane records the pin at its first launch and keeps it, so a new pin only reaches lanes that start after it. agent-kernel's [skills doc](https://github.com/venkatsowrirajan/agent-kernel/blob/main/docs/skills.md) has the rest.
 
 For a captain session, add this repo as a marketplace and install both captain and reviewer plugins. In the Copilot CLI:
 
 ```
-copilot plugin marketplace add venkata91/software-factory-skills
+copilot plugin marketplace add venkatsowrirajan/software-factory-skills
 copilot plugin install factory-captain@software-factory-skills
 copilot plugin install factory-reviewer@software-factory-skills
 ```
@@ -36,7 +36,7 @@ copilot plugin install factory-reviewer@software-factory-skills
 In Claude Code:
 
 ```
-/plugin marketplace add venkata91/software-factory-skills
+/plugin marketplace add venkatsowrirajan/software-factory-skills
 /plugin install factory-captain@software-factory-skills
 /plugin install factory-reviewer@software-factory-skills
 ```

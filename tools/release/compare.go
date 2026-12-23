@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/venkata91/software-factory-skills/tools/internal/result"
+	"github.com/venkatsowrirajan/software-factory-skills/tools/internal/result"
 )
 
 const eps = 1e-9
