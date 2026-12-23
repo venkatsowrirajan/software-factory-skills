@@ -7,7 +7,8 @@
 // committed result in evals/results for the pack at HEAD, made by
 // tools/eval locally or downloaded from the eval workflow. It compares
 // that against the result for the latest v* tag's pack and tags HEAD only
-// when no metric got worse by more than one task's worth.
+// when no task that finished there failed every run at HEAD and no metric
+// got worse by more than one lane's worth.
 package main
 
 import (
@@ -142,7 +143,11 @@ func release(c config) error {
 		for _, r := range regressions {
 			fmt.Fprintln(c.Out, "regression:", r)
 		}
-		return fmt.Errorf("%d regressions, not tagging %s", len(regressions), c.Tag)
+		noun := "regressions"
+		if len(regressions) == 1 {
+			noun = "regression"
+		}
+		return fmt.Errorf("%d %s, not tagging %s", len(regressions), noun, c.Tag)
 	}
 
 	msg := c.Tag + "\n\neval " + head.Version + "\n" + strings.Join(report, "\n") + "\n"

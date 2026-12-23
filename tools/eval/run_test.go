@@ -15,7 +15,8 @@ import (
 // fakeAK records each call as "AK_HOME<TAB>args" in $FAKE_AK_LOG. The lane
 // it plays is named by submit's -title: "asks" asks a question until it is
 // answered, "flaky" does too but its first answer fails, "slow" never ends,
-// "blocked" parks blocked, and the rest finish. FAKE_AK_BROKEN=pin fails
+// "blocked" parks blocked, "flicker" fails its first lane and finishes the
+// rest, and the rest finish. FAKE_AK_BROKEN=pin fails
 // skills pin, and FAKE_AK_BROKEN=supervise makes the supervisor exit.
 const fakeAK = `#!/bin/sh
 printf '%s\t%s\n' "$AK_HOME" "$*" >> "$FAKE_AK_LOG"
@@ -39,6 +40,7 @@ status)
 	state=done q='[]' why=''
 	case "$title" in
 	slow) state=running ;;
+	flicker) [ -f "$FAKE_AK_LOG.flickered" ] || { touch "$FAKE_AK_LOG.flickered"; state=failed; } ;;
 	blocked) state=parked why=blocked ;;
 	asks|flaky) [ -f "$AK_HOME/answered" ] || { state=parked why=decision q='[{"ID":7,"Question":"which one?","Status":"open"}]'; } ;;
 	esac
@@ -163,8 +165,8 @@ func TestRunIssuesTheSequenceAndWritesTheResult(t *testing.T) {
 		}
 		byHome[c.home] = append(byHome[c.home], c.args)
 	}
-	if len(homes) != 3 {
-		t.Fatalf("want a home per task, got %d: %v", len(homes), homes)
+	if len(homes) != 5 {
+		t.Fatalf("want a home per run, three for slow and one for each of the others, got %d: %v", len(homes), homes)
 	}
 	for _, h := range homes {
 		args := byHome[h]
@@ -214,8 +216,25 @@ func TestRunIssuesTheSequenceAndWritesTheResult(t *testing.T) {
 		!reflect.DeepEqual(s.Failed, []string{"slow"}) || *s.FirstPass != 0.5 || *s.BlockingPerLane != 1.0/3 || *s.QuestionsPerLane != 1.0/3 {
 		t.Fatalf("copilot score %+v", s)
 	}
+	timedOut := "timed out after 1 min"
+	if !reflect.DeepEqual(s.Runs, map[string][]string{"slow": {timedOut, timedOut, timedOut}}) {
+		t.Fatalf("runs %v", s.Runs)
+	}
 	if res.Harness["copilot"].Lanes != 3 {
 		t.Fatalf("returned %+v", res.Harness["copilot"])
+	}
+}
+
+func TestRunRerunsAFailedTaskAndCountsItsLastRun(t *testing.T) {
+	fakePath(t)
+	root := packRepo(t, "flicker", "quick")
+	res, err := Run(testConfig(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := res.Harness["copilot"]
+	if len(s.Failed) != 0 || s.Lanes != 2 || !reflect.DeepEqual(s.Runs, map[string][]string{"flicker": {"lane failed", "passed"}}) {
+		t.Fatalf("want flicker to pass on its second run: %+v", s)
 	}
 }
 
@@ -248,7 +267,8 @@ func TestRunBothHarnessesAndBlockedLane(t *testing.T) {
 			t.Errorf("a blocked lane ends at once, with no cancel: %s", c.args)
 		}
 	}
-	if len(harnesses) != 2 || !strings.Contains(strings.Join(harnesses, " "), "claude-code") {
+	// blocked fails, so it runs three times on each harness.
+	if len(harnesses) != 6 || strings.Count(strings.Join(harnesses, " "), "claude-code") != 3 {
 		t.Fatalf("harnesses %v", harnesses)
 	}
 }

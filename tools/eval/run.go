@@ -24,6 +24,9 @@ import (
 // no human, so a call the brief left open should end as a ruling.
 const answer = "Decide yourself and record a ruling."
 
+// runsPerTask is how many times a task runs before it counts as failed.
+const runsPerTask = 3
+
 // harnessArg is ak submit's -harness for each harness the runner takes.
 var harnessArg = map[string]string{"copilot": "copilot", "claude": "claude-code"}
 
@@ -152,9 +155,34 @@ func Run(cfg Config) (*result.Result, error) {
 		go func() {
 			defer wg.Done()
 			for j := range jobs {
-				r := &runner{cfg: cfg, root: root, pack: clone, tag: tag, harness: j.harness,
-					dir: filepath.Join(work, j.harness+"-"+j.task.ID)}
-				o := r.run(j.task)
+				var o outcome
+				var runs []string
+				// A failed task runs again, up to runsPerTask in all, so one
+				// flicker of the model doesn't count as a failure. A run
+				// that broke on infrastructure isn't rerun: no release
+				// counts the result anyway.
+				for n := 1; n <= runsPerTask; n++ {
+					dir := filepath.Join(work, j.harness+"-"+j.task.ID)
+					if n > 1 {
+						dir += fmt.Sprintf("-run%d", n)
+					}
+					r := &runner{cfg: cfg, root: root, pack: clone, tag: tag, harness: j.harness, dir: dir}
+					o = r.run(j.task)
+					if o.failed == "" {
+						runs = append(runs, "passed")
+						break
+					}
+					runs = append(runs, o.failed)
+					if o.infra {
+						break
+					}
+					if n < runsPerTask {
+						r.say("rerunning, run %d of %d", n+1, runsPerTask)
+					}
+				}
+				if len(runs) > 1 {
+					o.runs = runs
+				}
 				mu.Lock()
 				outcomes[j.harness] = append(outcomes[j.harness], o)
 				mu.Unlock()
@@ -209,13 +237,14 @@ func pick(tasks []Task, only []string) ([]Task, error) {
 	return out, nil
 }
 
-// outcome is how one task went: the kernel's scorecard of its home, and why
-// it failed, if it did.
+// outcome is how one task went on its last run: the kernel's scorecard of
+// its home, and why it failed, if it did.
 type outcome struct {
 	task   string
 	score  akScore
 	failed string
-	infra  bool // failed before the worker got a fair go: setup, the supervisor or ak broke
+	infra  bool     // failed before the worker got a fair go: setup, the supervisor or ak broke
+	runs   []string // every run, when there was more than one: "passed" or why it failed
 }
 
 // akScore is the part of ak scorecard -json -failures the runner reads.
@@ -245,7 +274,7 @@ type laneView struct {
 	}
 }
 
-// tally adds up the tasks of one harness. Blocking findings and questions
+// tally adds up the tasks of one harness, each by its last run. Blocking findings and questions
 // come from -failures, since the scorecard's own counts take only lanes
 // that reached a PR, and an eval lane delivers locally.
 func tally(outs []outcome) *result.Score {
@@ -260,6 +289,12 @@ func tally(outs []outcome) *result.Score {
 		for _, f := range o.score.Failures {
 			s.Blocking += len(f.Blocking)
 			s.Questions += len(f.Questions)
+		}
+		if len(o.runs) > 0 {
+			if s.Runs == nil {
+				s.Runs = map[string][]string{}
+			}
+			s.Runs[o.task] = o.runs
 		}
 		switch {
 		case o.infra:

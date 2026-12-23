@@ -145,9 +145,13 @@ type Score struct {
 	Blocking    int      `json:"blocking"`     // blocking review findings
 	Questions   int      `json:"questions"`
 	Rulings     int      `json:"rulings"`
-	Failed      []string `json:"failed"`              // tasks whose lane didn't finish done
+	Failed      []string `json:"failed"`              // tasks whose lane didn't finish done on any run
 	Infra       []string `json:"infra,omitempty"`     // tasks that never got a fair run: setup, the supervisor or ak broke
 	NoReview    bool     `json:"no_review,omitempty"` // submitted without a review, so blocking is always 0
+	// Runs is every run of each task that ran more than once, in order:
+	// "passed" or why it failed. A task in Runs but not in Failed flickered:
+	// it failed and then passed on a rerun.
+	Runs map[string][]string `json:"runs,omitempty"`
 
 	FirstPass        *float64 `json:"first_pass"`
 	BlockingPerLane  *float64 `json:"blocking_per_lane"`

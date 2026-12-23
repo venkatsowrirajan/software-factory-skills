@@ -386,3 +386,51 @@ func TestReleaseWantsAResultForTheTasksAsTheyAreNow(t *testing.T) {
 		})
 	}
 }
+
+// TestReleaseRerunsDecideATaskFailure covers the gate end to end: a task
+// that failed once and passed on a rerun still tags, with the rerun in the
+// tag message, and a task that failed all three runs doesn't.
+func TestReleaseRerunsDecideATaskFailure(t *testing.T) {
+	setup := func(t *testing.T, head *result.Score) string {
+		dir := repo(t)
+		base := score()
+		base.Failed = nil
+		addResult(t, dir, "a", base)
+		tag(t, dir, "v0.1.0")
+		write(t, dir, "plugins/factory-worker/skills/a/SKILL.md", "two\n")
+		commit(t, dir, "skill")
+		addResult(t, dir, "b", head)
+		return dir
+	}
+
+	t.Run("passes on a rerun", func(t *testing.T) {
+		h := score()
+		h.Failed = nil
+		h.Runs = map[string][]string{"t1": {"lane failed", "passed"}}
+		dir := setup(t, h)
+		c := cfg(dir, "v0.2.0")
+		if err := release(c); err != nil {
+			t.Fatalf("a task that passed on a rerun: %v\n%s", err, c.Out.(*bytes.Buffer))
+		}
+		msg := run(t, dir, "tag", "-l", "--format=%(contents)", "v0.2.0")
+		if !strings.Contains(msg, "copilot t1: rerun, passed on a rerun (lane failed; passed)") {
+			t.Fatalf("the tag message doesn't record the rerun:\n%s", msg)
+		}
+	})
+
+	t.Run("fails every run", func(t *testing.T) {
+		h := score()
+		h.Failed = []string{"t1"}
+		h.Runs = map[string][]string{"t1": {"lane failed", "lane failed", "timed out after 20 min"}}
+		dir := setup(t, h)
+		c := cfg(dir, "v0.2.0")
+		err := release(c)
+		if err == nil || !strings.Contains(err.Error(), "1 regression,") || strings.Contains(tags(t, dir), "v0.2.0") {
+			t.Fatalf("got %v, tags %q", err, tags(t, dir))
+		}
+		out := c.Out.(*bytes.Buffer).String()
+		if !strings.Contains(out, "regression: copilot t1: finished in the baseline, failed all 3 runs at HEAD") {
+			t.Fatalf("output:\n%s", out)
+		}
+	})
+}

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -63,6 +64,9 @@ func main() {
 			s := res.Harness[h]
 			fmt.Printf("%s: %d tasks, %d lanes, first pass %s, blocking/lane %s, questions/lane %s, %d rulings, failed %v, infrastructure %v\n",
 				h, s.Tasks, s.Lanes, ratio(s.FirstPass), ratio(s.BlockingPerLane), ratio(s.QuestionsPerLane), s.Rulings, s.Failed, s.Infra)
+			for _, t := range sortedKeys(s.Runs) {
+				fmt.Printf("  %s ran %d times: %s\n", t, len(s.Runs[t]), strings.Join(s.Runs[t], "; "))
+			}
 		}
 	}
 	if err != nil {
@@ -75,6 +79,15 @@ func ratio(f *float64) string {
 		return "-"
 	}
 	return fmt.Sprintf("%.2f", *f)
+}
+
+func sortedKeys(m map[string][]string) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func fail(err error) {

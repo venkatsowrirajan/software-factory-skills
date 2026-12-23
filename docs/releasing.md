@@ -1,6 +1,6 @@
 # Releasing
 
-A tag is how a skill change reaches workers. The release gate makes one, but only when no metric in HEAD's eval result got worse than the last tag's by more than one task's worth. A regression up to that much still passes:
+A tag is how a skill change reaches workers. The release gate makes one, but only when HEAD's eval result has no regression against the last tag's. A task that finished at the tag and fails at HEAD is a regression, and one is enough to refuse:
 
 ```
 go run ./tools/release -tag v0.2.0
@@ -24,7 +24,9 @@ The latest tag comes from `git ls-remote --tags origin` (`-remote` picks another
 
 The baseline is the result committed in the latest tag's own tree, for that tag's pack. A result committed later can't replace it. The gate compares the two harness by harness, and only for harnesses both ran. It refuses when no harness ran in both. The two runs must have the same tasks with the same hashes.
 
-It refuses when any metric got worse by more than one task's worth: 1/checked lanes for first pass, 1/lanes for blocking findings and questions per lane (each over the smaller of the two runs), and 1 for rulings and failed tasks. A change of exactly that much passes. Blocking findings aren't compared when only one of the runs had review on. Otherwise it tags HEAD with the comparison in the tag message and pushes the tag. `-push=false` tags without pushing.
+It refuses when any task that finished in the baseline is in HEAD's `failed`. There is no allowance for failed tasks. The eval runs a failed task up to three times and lists it as failed only when every run failed, so a task that flickers once doesn't count. The gate lists each task that ran more than once with how each run went, whether it passed on a rerun or failed every run. That way a reader can see which tasks flickered. A HEAD result from before reruns has a single run per task, and the gate counts its failures all the same.
+
+The other metrics come from each task's last run, and get no rerun. The gate refuses when one got worse by more than one lane's worth: 1/checked lanes for first pass, 1/lanes for blocking findings and questions per lane (each over the smaller of the two runs), and 1 for rulings. A change of exactly that much passes. Blocking findings aren't compared when only one of the runs had review on. Otherwise it tags HEAD with the comparison, reruns included, in the tag message and pushes the tag. `-push=false` tags without pushing.
 
 A tag that predates the evals (v0.0.1 does) has no results in its tree, and the gate refuses unless you pass `-no-baseline`. Past that, when HEAD's pack is the tag's pack, the worker skills didn't change and there's nothing to compare. Otherwise the gate also refuses without `-no-baseline` when the tasks changed since the tag (one added, removed or edited) or the tag's tree has no complete result for its pack. `-no-baseline` skips the comparison but none of the checks before it.
 

@@ -53,7 +53,7 @@ A change gets to workers in four steps:
 
 1. Open a PR. CI's `check` job runs gofmt, `go vet`, `go test` and `go run ./tools/skillcheck`. Skillcheck checks every plugin's metadata and registry entries. It also rejects duplicate jobs, unequal mirrors, direct voice-file references outside `write-like-me`, prose-writing skills that never invoke it, and delivery commands in either lane plugin (`git push`, `git worktree`, or gh's `pr`, `api` or `repo` commands). [AGENTS.md](AGENTS.md) has the rest of the rules.
 2. Run the evals on the new pack and commit the result.
-3. Run the release gate, `go run ./tools/release -tag vX.Y.Z`. It compares the result with the last tag's and refuses when any metric got worse by more than one task's worth.
+3. Run the release gate, `go run ./tools/release -tag vX.Y.Z`. It compares the result with the last tag's and refuses when a task that passed there failed all three of its runs, or a per-lane metric got worse by more than one lane's worth.
 4. When it passes, it tags HEAD and pushes the tag. Dev lanes get the change once someone pins the new tag. Report and review lanes will use that pin too once the separate agent-kernel change lands.
 
 [docs/releasing.md](docs/releasing.md) covers the gate.
