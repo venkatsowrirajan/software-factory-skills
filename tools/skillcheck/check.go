@@ -33,7 +33,12 @@ var (
 	voiceInvokeRe  = regexp.MustCompile("(?i)\\binvoke\\b[^.`]{0,40}`(?:factory-reviewer:)?write-like-me`")
 	voiceNegatedRe = regexp.MustCompile("(?i)(?:\\bnot|\\bnever|n't)\\s+$")
 	mdRefRe        = regexp.MustCompile("[(`]([\\w./-]+\\.md)[)`]")
+	homeDotDirRe   = regexp.MustCompile(`(?:~|\$HOME|\$\{HOME\})/\.([\w-]+)`)
 )
+
+// sharedHomeDirs are the hidden home dirs a shared skill may name: XDG
+// defaults and the host's own config. Any other one is a personal default.
+var sharedHomeDirs = map[string]bool{"config": true, "local": true, "cache": true, "claude": true}
 
 type registry struct {
 	Skills []entry `json:"skills"`
@@ -165,6 +170,7 @@ func Check(root string) []error {
 		errs = append(errs, checkDelivery(root, plugin)...)
 	}
 	errs = append(errs, checkVoiceRules(root)...)
+	errs = append(errs, checkHomePaths(root)...)
 	return errs
 }
 
@@ -236,6 +242,39 @@ func checkVoiceRules(root string) []error {
 		for i, line := range strings.Split(string(body), "\n") {
 			if voiceRulesRe.MatchString(line) || (!profileBuilder && voiceProfileRe.MatchString(line)) {
 				errs = append(errs, fmt.Errorf("plugins/%s:%d: invoke write-like-me instead of referencing its rules or profile files directly", filepath.ToSlash(rel), i+1))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		errs = append(errs, err)
+	}
+	return errs
+}
+
+// checkHomePaths rejects personal hidden home dirs like ~/.relay in plugin
+// files. Shared skills take such locations from an env var with an XDG default.
+func checkHomePaths(root string) []error {
+	var errs []error
+	err := filepath.WalkDir(filepath.Join(root, "plugins"), func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			errs = append(errs, err)
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			errs = append(errs, err)
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		for i, line := range strings.Split(string(body), "\n") {
+			for _, m := range homeDotDirRe.FindAllStringSubmatch(line, -1) {
+				if !sharedHomeDirs[m[1]] {
+					errs = append(errs, fmt.Errorf("%s:%d: personal home path %q; use an env var with an XDG default", filepath.ToSlash(rel), i+1, m[0]))
+				}
 			}
 		}
 		return nil
