@@ -1,3 +1,7 @@
+# Agent instructions
+
+Read [VISION.md](VISION.md) before you start. It says what software-factory-skills is for. Check your change against it.
+
 # Working in this repo
 
 - One skill per job. A new skill can't claim a job another skill in `registry.json` owns, and its description can't trigger on another skill's words.
@@ -10,5 +14,4 @@
 - A shared engine uses `"load": "internal"`, `disable-model-invocation: true` and `user-invocable: false`. Audience skills read its method instead of exposing another user-facing job.
 - PR size: Keep each PR at or under about 1,000 changed lines including tests, so a reviewer can take in the high level quickly. Split larger work into a stack of small PRs that each review on their own. `plan` and `to-tickets` size slices to fit, and `implement` stops to propose a split before crossing it.
 - Run `go run ./tools/skillcheck` and `go test ./...` before you open a PR.
-- North star: make setup, restart and daily use one clear step. The default path should build the right setup for deterministic, high-quality software, with the kernel enforcing the gates and the user keeping the calls that matter.
 - Use `write-like-me` for authored prose. Docs follow `~/write-like-me.md` when it's available: no em-dashes, no semicolons.
