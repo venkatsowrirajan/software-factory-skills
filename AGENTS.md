@@ -1,3 +1,7 @@
+# Agent instructions
+
+Read [VISION.md](VISION.md) before you start. It says what software-factory-skills is for. Check your change against it.
+
 # Working in this repo
 
 - One skill per job. A new skill can't claim a job another skill in `registry.json` owns, and its description can't trigger on another skill's words.
