@@ -4,7 +4,7 @@ These are the skills agent-kernel's software factory runs on. The versioned pack
 
 - [`factory-worker`](plugins/factory-worker) is what dev lanes load once you pin a tag. Its skills write, test and fix code inside the lane's worktree, and `write-like-me` handles authored prose.
 - [`factory-reviewer`](plugins/factory-reviewer) holds `review`, `review-pr`, the internal `review-core` and `write-like-me`. Report and review lanes will load it from the same pin once agent-kernel supports it. That kernel change is separate. Until it lands, those lanes don't load this pinned plugin.
-- [`factory-captain`](plugins/factory-captain) is for the main session that drives the kernel: requirements, plans, tickets, session notes and writing. Install `factory-reviewer` alongside it for reviews of other people's PRs.
+- [`factory-captain`](plugins/factory-captain) is for the main session that drives the kernel: requirements, plans, tickets and writing. Install `factory-reviewer` alongside it for reviews of other people's PRs. Session memory goes through agent-kernel's own [`stow`](https://github.com/venkatsowrirajan/agent-kernel/tree/main/plugins/agent-kernel/skills/stow) skill.
 
 Lane skills never push or post on a PR. The kernel owns delivery. `review` reports on a local code change for its author. `review-pr` owns reviews of any PR the user did not write, including internal projects and open source repositories, later rounds and comment drafts. Both read `review-core` for the shared method, roles, severity, adversarial testing and ledger.
 

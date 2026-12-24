@@ -150,19 +150,6 @@
       "writes_prose": true
     },
     {
-      "name": "stow",
-      "plugin": "factory-captain",
-      "job": "save what a session learned to durable notes",
-      "load": "auto",
-      "source": {
-        "repo": "kunchenguid/firstmate",
-        "path": "skills/stow",
-        "commit": "8bfcc8832d002f6d864d0ecd1454b2ee41f96808",
-        "license": "MIT"
-      },
-      "modified": false
-    },
-    {
       "name": "diagnostic-reasoning",
       "plugin": "factory-captain",
       "job": "brief a bug investigation and judge its diagnostic report",
