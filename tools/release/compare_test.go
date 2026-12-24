@@ -20,13 +20,56 @@ func res(scores map[string]*result.Score) *result.Result {
 	return &result.Result{Pack: "p", Harness: scores}
 }
 
-func TestComparePassesWithinOneTask(t *testing.T) {
+func TestComparePassesWithinOneLane(t *testing.T) {
 	c := score()
-	c.FirstPasses, c.Blocking, c.Questions, c.Rulings, c.Failed = 7, 4, 2, 3, []string{"a", "b"}
+	c.FirstPasses, c.Blocking, c.Questions, c.Rulings = 7, 4, 2, 3
 	c.Fill()
 	report, regs, err := Compare(res(map[string]*result.Score{"copilot": score()}), res(map[string]*result.Score{"copilot": c}))
 	if err != nil || len(regs) != 0 {
-		t.Fatalf("one task's worth on every metric must pass: %v %v\n%s", err, regs, strings.Join(report, "\n"))
+		t.Fatalf("one lane's worth on every metric must pass: %v %v\n%s", err, regs, strings.Join(report, "\n"))
+	}
+}
+
+func TestCompareFlagsEveryNewlyFailedTask(t *testing.T) {
+	// One new failure is enough, even with another task fixed so the count
+	// stays the same.
+	c := score()
+	c.Failed = []string{"b"}
+	c.Fill()
+	report, regs, err := Compare(res(map[string]*result.Score{"copilot": score()}), res(map[string]*result.Score{"copilot": c}))
+	if err != nil || len(regs) != 1 || regs[0] != "copilot b: finished in the baseline, failed its only run at HEAD" {
+		t.Fatalf("want one regression for b, got %v %v", regs, err)
+	}
+	if !strings.Contains(strings.Join(report, "\n"), "copilot failed: a -> b") {
+		t.Errorf("report:\n%s", strings.Join(report, "\n"))
+	}
+}
+
+func TestCompareAbsorbsATaskThatPassesOnARerun(t *testing.T) {
+	c := score()
+	c.Runs = map[string][]string{"b": {"timed out after 20 min", "passed"}}
+	c.Fill()
+	report, regs, err := Compare(res(map[string]*result.Score{"copilot": score()}), res(map[string]*result.Score{"copilot": c}))
+	if err != nil || len(regs) != 0 {
+		t.Fatalf("a task that passed on a rerun must pass: %v %v", regs, err)
+	}
+	want := "copilot b: rerun, passed on a rerun (timed out after 20 min; passed)"
+	if !strings.Contains(strings.Join(report, "\n"), want) {
+		t.Errorf("report has no %q:\n%s", want, strings.Join(report, "\n"))
+	}
+}
+
+func TestCompareFlagsATaskThatFailsEveryRun(t *testing.T) {
+	c := score()
+	c.Failed = []string{"a", "b"}
+	c.Runs = map[string][]string{"b": {"lane failed", "lane failed", "lane parked blocked"}}
+	c.Fill()
+	report, regs, err := Compare(res(map[string]*result.Score{"copilot": score()}), res(map[string]*result.Score{"copilot": c}))
+	if err != nil || len(regs) != 1 || regs[0] != "copilot b: finished in the baseline, failed all 3 runs at HEAD" {
+		t.Fatalf("want one regression for b, got %v %v", regs, err)
+	}
+	if !strings.Contains(strings.Join(report, "\n"), "copilot b: rerun, failed all 3 runs (lane failed; lane failed; lane parked blocked)") {
+		t.Errorf("report:\n%s", strings.Join(report, "\n"))
 	}
 }
 
@@ -36,7 +79,6 @@ func TestCompareFlagsEachMetric(t *testing.T) {
 		"blocking_per_lane":  func(s *result.Score) { s.Blocking = 5 },
 		"questions_per_lane": func(s *result.Score) { s.Questions = 3 },
 		"rulings":            func(s *result.Score) { s.Rulings = 2 },
-		"failed":             func(s *result.Score) { s.Failed = []string{"a", "b", "c"} },
 	} {
 		c := score()
 		worse(c)

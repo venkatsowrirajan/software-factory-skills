@@ -3,18 +3,22 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/venkatsowrirajan/software-factory-skills/tools/internal/result"
 )
 
 const eps = 1e-9
 
-// Compare checks head against base, harness by harness. A metric regresses
-// when it got worse by more than one task's worth: 1/checked for first pass,
-// 1/lanes for the per-lane ratios, and 1 for rulings and failed tasks, using
-// the smaller of the two runs. base is nil for a first release. It returns
-// a line per metric for the log and a line per regression.
+// Compare checks head against base, harness by harness. Any task that
+// finished in base and failed at HEAD is a regression. The eval reruns a
+// failed task, so a failure at HEAD means it failed every run. A metric
+// regresses when it got worse by more than one lane's worth: 1/checked for
+// first pass, 1/lanes for the per-lane ratios, and 1 for rulings, using the
+// smaller of the two runs. base is nil for a first release. It returns a
+// line per metric and per rerun task for the log, and a line per regression.
 func Compare(base, head *result.Result) (report, regressions []string, err error) {
 	if head == nil {
 		return nil, nil, errors.New("no eval result for HEAD's pack")
@@ -23,6 +27,7 @@ func Compare(base, head *result.Result) (report, regressions []string, err error
 		for _, name := range names(head.Harness) {
 			report = append(report, fmt.Sprintf("%s: no baseline, first pass %s, %d failed", name,
 				ratio(head.Harness[name].FirstPass), len(head.Harness[name].Failed)))
+			report = append(report, reruns(name, head.Harness[name])...)
 		}
 		return report, nil, nil
 	}
@@ -38,6 +43,17 @@ func Compare(base, head *result.Result) (report, regressions []string, err error
 			continue
 		}
 		common++
+		report = append(report, fmt.Sprintf("%s failed: %s -> %s", name, list(b.Failed), list(h.Failed)))
+		report = append(report, reruns(name, h)...)
+		failedBefore := map[string]bool{}
+		for _, t := range b.Failed {
+			failedBefore[t] = true
+		}
+		for _, t := range h.Failed {
+			if !failedBefore[t] {
+				regressions = append(regressions, fmt.Sprintf("%s %s: finished in the baseline, failed %s at HEAD", name, t, runsOf(h, t)))
+			}
+		}
 		for _, m := range []struct {
 			name         string
 			b, h         *float64
@@ -48,7 +64,6 @@ func Compare(base, head *result.Result) (report, regressions []string, err error
 			{"blocking_per_lane", b.BlockingPerLane, h.BlockingPerLane, one(b.Lanes, h.Lanes), false},
 			{"questions_per_lane", b.QuestionsPerLane, h.QuestionsPerLane, one(b.Lanes, h.Lanes), false},
 			{"rulings", num(b.Rulings), num(h.Rulings), 1, true},
-			{"failed", num(len(b.Failed)), num(len(h.Failed)), 1, false},
 		} {
 			if m.name == "blocking_per_lane" && b.NoReview != h.NoReview {
 				report = append(report, name+" blocking_per_lane: not compared, only one run had review on")
@@ -78,7 +93,40 @@ func Compare(base, head *result.Result) (report, regressions []string, err error
 	return report, regressions, nil
 }
 
-// one is one task's worth of a ratio over n, for the smaller of two runs.
+// reruns is a report line per task of s that ran more than once.
+func reruns(harness string, s *result.Score) []string {
+	var ts []string
+	for t := range s.Runs {
+		ts = append(ts, t)
+	}
+	sort.Strings(ts)
+	var out []string
+	for _, t := range ts {
+		verdict := "passed on a rerun"
+		if slices.Contains(s.Failed, t) {
+			verdict = "failed " + runsOf(s, t)
+		}
+		out = append(out, fmt.Sprintf("%s %s: rerun, %s (%s)", harness, t, verdict, strings.Join(s.Runs[t], "; ")))
+	}
+	return out
+}
+
+// runsOf says how many runs of a failed task failed.
+func runsOf(s *result.Score, task string) string {
+	if n := len(s.Runs[task]); n > 1 {
+		return fmt.Sprintf("all %d runs", n)
+	}
+	return "its only run"
+}
+
+func list(ts []string) string {
+	if len(ts) == 0 {
+		return "none"
+	}
+	return strings.Join(ts, ", ")
+}
+
+// one is one lane's worth of a ratio over n, for the smaller of two runs.
 func one(a, b int) float64 {
 	n := min(a, b)
 	if n == 0 {
