@@ -1,4 +1,3 @@
 evals/.work/
+# Left by the old tools/mine. `ak mine -import` reads it.
 .mine-mark
-.mine-mark.lock
-.mine-mark.tmp

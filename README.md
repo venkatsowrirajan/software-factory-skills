@@ -76,8 +76,8 @@ Current tasks measure dev workers, and results identify the `factory-worker` tre
 - `registry.json`: every skill's job, owning plugin, mirrors, load mode, upstream source and whether it writes prose.
 - `.claude-plugin/`: the marketplace manifest for installing the plugins.
 - `evals/`: the eval tasks, fixture repos and committed results.
-- `tools/`: the Go commands. `skillcheck` checks the skills against the registry, `eval` runs the evals, `release` is the gate, and `mine` turns failed lanes into skill fix PRs ([docs/mining.md](docs/mining.md)).
-- `docs/`: how releasing and mining work.
+- `tools/`: the Go commands. `skillcheck` checks the skills against the registry, `eval` runs the evals, and `release` is the gate. agent-kernel turns failed lanes into skill fix PRs with `ak mine` ([docs/skills.md](https://github.com/venkatsowrirajan/agent-kernel/blob/main/docs/skills.md#mining-failures-into-skill-fixes)).
+- `docs/`: how releasing and model routing work.
 - `.github/workflows/`: the `check` job and the eval workflow.
 
 ## License
