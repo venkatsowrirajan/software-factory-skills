@@ -279,6 +279,39 @@ func TestVoiceRulesRouting(t *testing.T) {
 	})
 }
 
+func TestHomePaths(t *testing.T) {
+	for _, tc := range []struct {
+		line  string
+		valid bool
+	}{
+		{"Keep the ledger in `~/.relay/reviews`.", false},
+		{"Keep it in $HOME/.relay.", false},
+		{"Keep it in ${HOME}/.myapp/state.", false},
+		{"Use `${XDG_STATE_HOME:-$HOME/.local/state}/review-pr`.", true},
+		{"Read `~/.config/agents/AGENTS.md`.", true},
+		{"Transcripts live in ~/.claude/projects.", true},
+		{"Read `~/AGENTS.md` when present.", true},
+	} {
+		t.Run(tc.line, func(t *testing.T) {
+			files := goodTree()
+			files["plugins/factory-captain/skills/grill-me/notes.md"] = tc.line + "\n"
+			errs := Check(writeTree(t, files))
+			if tc.valid {
+				if len(errs) != 0 {
+					t.Fatalf("want no problems, got %v", errs)
+				}
+				return
+			}
+			for _, err := range errs {
+				if strings.Contains(err.Error(), "notes.md:1: personal home path") {
+					return
+				}
+			}
+			t.Fatalf("want personal home path rejected, got %v", errs)
+		})
+	}
+}
+
 func TestRepoPasses(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	root := filepath.Join(filepath.Dir(file), "..", "..")
