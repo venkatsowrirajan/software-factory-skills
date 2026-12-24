@@ -9,7 +9,7 @@ import (
 )
 
 const goodRegistry = `{"skills":[
- {"name":"implement","plugin":"factory-worker","job":"write code","load":"auto","source":null},
+ {"name":"implement","plugin":"factory-worker","job":"write code","load":"auto","source":null,"forked":true},
  {"name":"grill-me","plugin":"factory-captain","job":"grill the user","load":"typed","source":null},
  {"name":"review","plugin":"factory-reviewer","job":"review local code","load":"auto","source":null}
 ]}`
@@ -18,6 +18,10 @@ const goodNotice = `Forked from:
 
 o/r (https://github.com/o/r)
   Skill implement: repo o/r, path skills/implement, commit 0123456789abcdef0123456789abcdef01234567, license MIT
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person.
 `
 
 const marketplaceJSON = `{"name":"m","plugins":[
@@ -158,8 +162,38 @@ func TestProblems(t *testing.T) {
 		{"notice unknown skill", func(f map[string]string) {
 			f["NOTICE"] = strings.Replace(goodNotice, "Skill implement:", "Skill build:", 1)
 		}, "NOTICE:4: credits build, which has no registry entry"},
+		{"missing source key", func(f map[string]string) {
+			f["registry.json"] = strings.Replace(goodRegistry, `"load":"typed","source":null`, `"load":"typed"`, 1)
+		}, "grill-me: no source key, set it to null"},
+		{"leftover modified", func(f map[string]string) {
+			f["registry.json"] = strings.Replace(goodRegistry, `"load":"typed","source":null`, `"load":"typed","source":null,"modified":false`, 1)
+		}, "grill-me: drop modified, forks are not tracked against upstream"},
+		{"forked without credit", func(f map[string]string) {
+			f["NOTICE"] = strings.Replace(goodNotice, "  Skill implement:", "  Upstream implement:", 1)
+		}, "implement: forked but NOTICE has no Skill credit for it"},
+		{"credit for unforked skill", func(f map[string]string) {
+			f["NOTICE"] = strings.Replace(goodNotice, "MIT\n\nMIT License", "MIT\n  Skill review: repo o/r, path skills/review, commit 0123456789abcdef0123456789abcdef01234567, license MIT\n\nMIT License", 1)
+		}, "NOTICE:5: credits review, which is not marked forked in registry.json"},
+		{"lowercase credit", func(f map[string]string) {
+			f["NOTICE"] = strings.Replace(goodNotice, "  Skill implement:", "  skill implement:", 1)
+		}, "NOTICE:4: credit must read"},
+		{"prose credit", func(f map[string]string) {
+			f["NOTICE"] = strings.Replace(goodNotice, "\nMIT License", "  Skills: implement, review\n\nMIT License", 1)
+		}, "NOTICE:5: credit must read"},
+		{"credit under wrong heading", func(f map[string]string) {
+			f["NOTICE"] = strings.Replace(goodNotice, "(https://github.com/o/r)", "(https://github.com/x/y)", 1)
+		}, `NOTICE:4: implement credits repo o/r under the heading for "x/y"`},
+		{"credit with no heading", func(f map[string]string) {
+			f["NOTICE"] = strings.Replace(goodNotice, "o/r (https://github.com/o/r)\n", "", 1)
+		}, `NOTICE:3: implement credits repo o/r under the heading for ""`},
+		{"missing license text", func(f map[string]string) {
+			f["NOTICE"] = strings.Replace(goodNotice, "Permission is hereby granted", "Permission granted", 1)
+		}, "NOTICE: credits name license MIT but NOTICE does not carry its text"},
+		{"unknown license", func(f map[string]string) {
+			f["NOTICE"] = strings.Replace(goodNotice, "license MIT", "license BSD-3-Clause", 1)
+		}, "NOTICE: credits name license BSD-3-Clause but NOTICE does not carry its text"},
 		{"notice duplicate credit", func(f map[string]string) {
-			f["NOTICE"] = goodNotice + "  Skill implement: repo o/r, path skills/implement, commit 0123456789abcdef0123456789abcdef01234567, license MIT\n"
+			f["NOTICE"] = strings.Replace(goodNotice, "MIT\n\nMIT License", "MIT\n  Skill implement: repo o/r, path skills/implement, commit 0123456789abcdef0123456789abcdef01234567, license MIT\n\nMIT License", 1)
 		}, "NOTICE:5: credits implement twice"},
 		{"unknown plugin", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"plugin":"factory-captain"`, `"plugin":"factory-other"`, 1)

@@ -10,7 +10,7 @@ Lane skills never push or post on a PR. The kernel owns delivery. `review` repor
 
 In a kernel review lane, `review` uses the brief's base and head and finishes with its internal verdict tools. It never substitutes the previous commit for a missing base. In a report lane, `review-pr` uses the supplied PR snapshot, stays inside the worktree and returns findings through `complete`. Its live-refresh workflow and persistent ledger are for standalone captain sessions. The ledger lives under `$REVIEW_PR_LEDGER`, or `${XDG_STATE_HOME:-$HOME/.local/state}/review-pr` when that is unset. Point the variable at an existing ledger to keep its history. A standalone pending review needs explicit approval and is never submitted by the skill.
 
-Each job has exactly one skill. [`registry.json`](registry.json) lists every skill with its job, its owning plugin and how it loads. Every skill we copied is a fork we own. Its `source` is `null`, and [`NOTICE`](NOTICE) credits the upstream repo, path, commit and license it was copied from. The registry's `mirrors` field lists plugins that carry an identical copy, not a second job owner. Each skill's own `SKILL.md` says what it does.
+Each job has exactly one skill. [`registry.json`](registry.json) lists every skill with its job, its owning plugin and how it loads. Every skill we copied is a fork we own. Its `source` is `null`, its `forked` flag is `true`, and [`NOTICE`](NOTICE) credits the upstream repo, path, commit and license it was copied from. The registry's `mirrors` field lists plugins that carry an identical copy, not a second job owner. Each skill's own `SKILL.md` says what it does.
 
 Load modes are `auto`, `typed` and `internal`. Typed skills disable model invocation. Internal skills
 also set `user-invocable: false`, so wrappers read them as shared methods, not user-facing jobs.
@@ -73,7 +73,7 @@ Current tasks measure dev workers, and results identify the `factory-worker` tre
 ## What's where
 
 - `plugins/`: the three plugins, one dir per skill.
-- `registry.json`: every skill's job, owning plugin, mirrors, load mode and whether it writes prose. `source` is always `null`.
+- `registry.json`: every skill's job, owning plugin, mirrors, load mode, whether it was forked from upstream and whether it writes prose. `source` is always `null`.
 - `.claude-plugin/`: the marketplace manifest for installing the plugins.
 - `evals/`: the eval tasks, fixture repos and committed results.
 - `tools/`: the Go commands. `skillcheck` checks the skills against the registry, `eval` runs the evals, and `release` is the gate. agent-kernel turns failed lanes into skill fix PRs with `ak mine` ([docs/skills.md](https://github.com/venkatsowrirajan/agent-kernel/blob/main/docs/skills.md#mining-failures-into-skill-fixes)).
