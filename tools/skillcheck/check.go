@@ -288,6 +288,15 @@ func checkRoles(root string, reg registry, bad func(string, ...any)) {
 	if len(roles) == 0 {
 		bad("registry.json: no roles")
 	}
+	// A skill in several roles is walked once per role. Report each problem once.
+	seen := map[string]bool{}
+	outer := bad
+	bad = func(format string, a ...any) {
+		if msg := fmt.Sprintf(format, a...); !seen[msg] {
+			seen[msg] = true
+			outer("%s", msg)
+		}
+	}
 	byName := map[string]entry{}
 	for _, e := range reg.Skills {
 		if other, ok := byName[e.Name]; ok && e.Name != "" {
@@ -408,8 +417,8 @@ func checkDuplicateKeys(path string) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	type frame struct {
 		object bool
-		keys   map[string]bool
-		key    bool // the next token in this object is a key
+		keys   map[string]string // lowercased key to the key as written
+		key    bool              // the next token in this object is a key
 	}
 	var stack []*frame
 	for {
@@ -425,16 +434,20 @@ func checkDuplicateKeys(path string) error {
 			top = stack[len(stack)-1]
 		}
 		if k, ok := tok.(string); ok && top != nil && top.object && top.key {
-			if top.keys[k] {
-				return fmt.Errorf("%s: duplicate key %q", filepath.Base(path), k)
+			// encoding/json matches keys case-insensitively, so so must we.
+			if prev, ok := top.keys[strings.ToLower(k)]; ok {
+				if prev == k {
+					return fmt.Errorf("%s: duplicate key %q", filepath.Base(path), k)
+				}
+				return fmt.Errorf("%s: keys %q and %q differ only by case, and encoding/json reads them as one", filepath.Base(path), prev, k)
 			}
-			top.keys[k] = true
+			top.keys[strings.ToLower(k)] = k
 			top.key = false
 			continue
 		}
 		switch tok {
 		case json.Delim('{'):
-			stack = append(stack, &frame{object: true, keys: map[string]bool{}, key: true})
+			stack = append(stack, &frame{object: true, keys: map[string]string{}, key: true})
 			continue
 		case json.Delim('['):
 			stack = append(stack, &frame{})

@@ -227,6 +227,12 @@ func TestProblems(t *testing.T) {
 		{"duplicate role key", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"dev":{"skills":["implement"],"entry":{}},`, 1)
 		}, `registry.json: duplicate key "dev"`},
+		{"top-level keys differing by case", func(f map[string]string) {
+			f["registry.json"] = strings.Replace(goodRegistry, `"schema":1,`, `"Schema":7,"schema":1,`, 1)
+		}, `registry.json: keys "Schema" and "schema" differ only by case`},
+		{"role keys differing by case", func(f map[string]string) {
+			f["registry.json"] = strings.Replace(goodRegistry, `"entry":{"dev":"implement"}`, `"entry":{"dev":"implement"},"Entry":{"dev.folow":"implement"}`, 1)
+		}, `registry.json: keys "entry" and "Entry" differ only by case`},
 		{"null role", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"captain":{"skills":["grill-me"],"entry":{}}`, `"captain":null`, 1)
 		}, "role captain: no skills"},
@@ -542,21 +548,27 @@ func TestRoleSiblingRefs(t *testing.T) {
 	reg := strings.Replace(goodRegistry, `"skills":[`, `"skills":[`+"\n"+core, 1)
 	for _, tc := range []struct {
 		name, registry, line, want string
+		refs                       string // body of review/references/x.md, if any
 	}{
 		{"core in role", strings.Replace(reg, `"skills":["review"]`, `"skills":["review","review-core"]`, 1),
-			"Read `../review-core/SKILL.md`.\n", ""},
+			"Read `../review-core/SKILL.md`.\n", "", ""},
 		{"core left out", reg,
-			"Read `../review-core/SKILL.md`.\n", "review/SKILL.md:5: ../review-core/SKILL.md points at skill review-core, which is not in role review"},
-		{"own dir via parent", strings.Replace(reg, `"skills":["review"]`, `"skills":["review","review-core"]`, 1),
-			"Read `../review/references/x.md`.\n", ""},
+			"Read `../review-core/SKILL.md`.\n", "review/SKILL.md:5: ../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
+		// Paths resolve from the file that holds them. Read from the skill dir
+		// instead, both of these would leave review.
+		{name: "own dir via parent", registry: strings.Replace(reg, `"skills":["review"]`, `"skills":["review","review-core"]`, 1), line: "Read `references/x.md`.\n",
+			refs: "Back to `../SKILL.md` and `../../review/SKILL.md`.\n"},
 		{"trailing punctuation", reg,
-			"Read ../review-core/SKILL.md.\n", "review/SKILL.md:5: ../review-core/SKILL.md points at"},
+			"Read ../review-core/SKILL.md.\n", "review/SKILL.md:5: ../review-core/SKILL.md points at", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := goodTree()
 			files["registry.json"] = tc.registry
 			files["plugins/factory-reviewer/skills/review-core/SKILL.md"] = "---\nname: review-core\ndescription: d\n---\nCore.\n"
 			files["plugins/factory-reviewer/skills/review/SKILL.md"] = "---\nname: review\ndescription: d\n---\n" + tc.line
+			if tc.refs != "" {
+				files["plugins/factory-reviewer/skills/review/references/x.md"] = tc.refs
+			}
 			errs := Check(writeTree(t, files))
 			if tc.want == "" {
 				if len(errs) != 0 {
@@ -581,5 +593,21 @@ func TestUnshippedSkillNeedsNoRole(t *testing.T) {
 	files["plugins/factory-captain/skills/stow/SKILL.md"] = "---\nname: stow\ndescription: d\n---\n"
 	if errs := Check(writeTree(t, files)); len(errs) != 0 {
 		t.Fatalf("want no problems, got %v", errs)
+	}
+}
+
+func TestSiblingRefReportedOnce(t *testing.T) {
+	files := goodTree()
+	// implement is in both dev and captain, so its refs are walked twice.
+	files["registry.json"] = strings.Replace(goodRegistry, `"skills":["grill-me"]`, `"skills":["grill-me","implement"]`, 1)
+	files["plugins/factory-worker/skills/implement/SKILL.md"] += "Read `../../../outside/x.md`.\n"
+	n := 0
+	for _, err := range Check(writeTree(t, files)) {
+		if strings.Contains(err.Error(), "escapes the skills dir") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("want the escaping ref reported once, got %d times", n)
 	}
 }
