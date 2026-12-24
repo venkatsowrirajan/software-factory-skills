@@ -45,7 +45,7 @@ downstream). It does not invoke either.
    the task that satisfies it — list and fix any gap. Scan for placeholders (TBD, TODO, "handle edge
    cases", a test step with no assertion) and remove them. Confirm names/signatures used in a later
    task match what an earlier task defines. Fix inline; don't re-review. Then invoke
-   `factory-reviewer:write-like-me` (or `write-like-me` when listed bare) for the plan's prose.
+   the `write-like-me` skill for the plan's prose.
 
 ## Task template
 

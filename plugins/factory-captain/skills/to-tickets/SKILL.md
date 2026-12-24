@@ -68,7 +68,7 @@ should be merged or split. Revise until the user approves.
 
 ### 5. Write the tickets
 
-Write the approved tickets as one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers and titles it depends on. Use the template below: one ticket per file, never a single combined file. Don't publish them to an issue tracker. The user decides where they go next. Invoke `factory-reviewer:write-like-me` (or `write-like-me` when listed bare) for each ticket's prose.
+Write the approved tickets as one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers and titles it depends on. Use the template below: one ticket per file, never a single combined file. Don't publish them to an issue tracker. The user decides where they go next. Invoke the `write-like-me` skill for each ticket's prose.
 
 ## Ticket template
 

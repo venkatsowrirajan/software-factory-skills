@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -30,21 +31,37 @@ var (
 	shaRe          = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	voiceRulesRe   = regexp.MustCompile(`(?:~/|\$HOME/|\$\{HOME\}/)write-like-me\.md\b|\bWRITE_LIKE_ME_RULES\b`)
 	voiceProfileRe = regexp.MustCompile(`\bWRITE_LIKE_ME_PROFILE\b|\bwrite-like-me/profile\.md\b`)
-	voiceInvokeRe  = regexp.MustCompile("(?i)\\binvoke\\b[^.`]{0,40}`(?:factory-reviewer:)?write-like-me`")
+	voiceInvokeRe  = regexp.MustCompile("(?i)\\binvoke\\b[^.`]{0,40}`write-like-me`")
 	voiceNegatedRe = regexp.MustCompile("(?i)(?:\\bnot|\\bnever|n't)\\s+$")
 	mdRefRe        = regexp.MustCompile("[(`]([\\w./-]+\\.md)[)`]")
 	homeDotDirRe   = regexp.MustCompile(`(?:~|\$HOME|\$\{HOME\})/\.([\w-]+)`)
 	creditLikeRe   = regexp.MustCompile(`(?i)^skills?\b`)
 	noticeHeadRe   = regexp.MustCompile(`^\S.* \(https://github\.com/([\w.-]+/[\w.-]+)\)$`)
 	creditRe       = regexp.MustCompile(`^Skill ([\w-]+): repo ([\w.-]+/[\w.-]+), path (\S+), commit (\S+), license (\S+)$`)
+	siblingRefRe   = regexp.MustCompile(`(?:^|[^\w./-])(\.\./[\w./-]+)`)
 )
+
+// knownSchemas are the registry.json schema versions this checker understands.
+var knownSchemas = map[int]bool{1: true}
+
+// knownContexts are the kernel contexts a role entry may start.
+var knownContexts = map[string]bool{"dev": true, "dev.follow": true, "review": true, "report.pr": true}
 
 // sharedHomeDirs are the hidden home dirs a shared skill may name: XDG
 // defaults and the host's own config. Any other one is a personal default.
 var sharedHomeDirs = map[string]bool{"config": true, "local": true, "cache": true, "claude": true}
 
 type registry struct {
-	Skills []entry `json:"skills"`
+	Schema *int            `json:"schema"`
+	Skills []entry         `json:"skills"`
+	Roles  json.RawMessage `json:"roles"`
+}
+
+// role is one plugin dir agent-kernel can assemble: the skills it carries and
+// the skill each kernel context starts with.
+type role struct {
+	Skills []string          `json:"skills"`
+	Entry  map[string]string `json:"entry"`
 }
 
 type entry struct {
@@ -61,6 +78,8 @@ type entry struct {
 	Modified json.RawMessage `json:"modified"`
 	// WritesProse marks a skill that drafts text for people, so it must invoke write-like-me.
 	WritesProse bool `json:"writes_prose,omitempty"`
+	// Unshipped marks a registered skill that no role carries yet.
+	Unshipped bool `json:"unshipped,omitempty"`
 }
 
 type marketplace struct {
@@ -171,8 +190,19 @@ func Check(root string) []error {
 	for _, plugin := range lanePlugins {
 		errs = append(errs, checkDelivery(root, plugin)...)
 	}
+	switch {
+	case reg.Schema == nil:
+		bad("registry.json: no schema; set \"schema\": 1")
+	case !knownSchemas[*reg.Schema]:
+		bad("registry.json: schema %d is not a known value", *reg.Schema)
+	}
+	if err := checkDuplicateKeys(filepath.Join(root, "registry.json")); err != nil {
+		bad("%v", err)
+	}
+	checkRoles(root, reg, bad)
+
 	errs = append(errs, checkVoiceRules(root)...)
-	errs = append(errs, checkHomePaths(root)...)
+	errs = append(errs, checkPluginText(root, mkt)...)
 	return errs
 }
 
@@ -242,8 +272,185 @@ func checkNotice(root string, reg registry, bad func(string, ...any)) {
 	}
 }
 
+// checkRoles wants every role's skills and entries registered and in the
+// role, every shipped skill in some role, and every ../ reference in a role's
+// skills to stay inside it, so a plugin dir built from one role is complete.
+func checkRoles(root string, reg registry, bad func(string, ...any)) {
+	var roles map[string]*role
+	if len(reg.Roles) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(reg.Roles))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&roles); err != nil {
+			bad("registry.json: roles: %v", err)
+			return
+		}
+	}
+	if len(roles) == 0 {
+		bad("registry.json: no roles")
+	}
+	byName := map[string]entry{}
+	for _, e := range reg.Skills {
+		if other, ok := byName[e.Name]; ok && e.Name != "" {
+			bad("%s: name is in two registry entries, plugins %s and %s", e.Name, other.Plugin, e.Plugin)
+		}
+		byName[e.Name] = e
+	}
+	names := make([]string, 0, len(roles))
+	for name := range roles {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	folded := map[string]string{}
+	contextRole := map[string]string{}
+	inSomeRole := map[string]bool{}
+	for _, name := range names {
+		if other, ok := folded[strings.ToLower(name)]; ok {
+			bad("roles %s and %s differ only by case", other, name)
+		}
+		folded[strings.ToLower(name)] = name
+		r := roles[name]
+		if r == nil || len(r.Skills) == 0 {
+			bad("role %s: no skills", name)
+			continue
+		}
+		in := map[string]bool{}
+		for _, s := range r.Skills {
+			if in[s] {
+				bad("role %s: skill %s listed twice", name, s)
+			}
+			in[s] = true
+			inSomeRole[s] = true
+			if e, ok := byName[s]; !ok {
+				bad("role %s: skill %s is not in the registry", name, s)
+			} else if e.Unshipped {
+				bad("role %s: skill %s is marked unshipped", name, s)
+			}
+		}
+		contexts := make([]string, 0, len(r.Entry))
+		for c := range r.Entry {
+			contexts = append(contexts, c)
+		}
+		sort.Strings(contexts)
+		for _, c := range contexts {
+			skill := r.Entry[c]
+			if !knownContexts[c] {
+				bad("role %s: entry context %q is not a known context", name, c)
+			}
+			if other, ok := contextRole[c]; ok {
+				bad("entry context %s is in both role %s and role %s", c, other, name)
+			}
+			contextRole[c] = name
+			if !in[skill] {
+				bad("role %s: entry %s is %q, which is not one of its skills", name, c, skill)
+			} else if byName[skill].Load == "internal" {
+				bad("role %s: entry %s is %q, which is an internal skill", name, c, skill)
+			}
+		}
+		for _, s := range r.Skills {
+			if e, ok := byName[s]; ok {
+				if e.WritesProse && !in["write-like-me"] {
+					bad("role %s: %s writes prose but the role lacks write-like-me", name, s)
+				}
+				checkSiblingRefs(root, name, e, in, bad)
+			}
+		}
+	}
+	for _, e := range reg.Skills {
+		if !e.Unshipped && !inSomeRole[e.Name] {
+			bad("%s: in no role; add it to one or mark it unshipped", e.Name)
+		}
+	}
+}
+
+// checkSiblingRefs wants every relative path in skill e that leaves its own
+// dir to land in a skill of the same role, never outside the skills dir.
+func checkSiblingRefs(root, roleName string, e entry, in map[string]bool, bad func(string, ...any)) {
+	skills := filepath.Join(root, "plugins", e.Plugin, "skills")
+	_ = filepath.WalkDir(filepath.Join(skills, e.Name), func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			bad("%s: %v", e.Name, err)
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			bad("%s: %v", e.Name, err)
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		relDir, _ := filepath.Rel(skills, filepath.Dir(path))
+		for i, line := range strings.Split(string(body), "\n") {
+			for _, m := range siblingRefRe.FindAllStringSubmatch(line, -1) {
+				ref := strings.TrimRight(m[1], ".,:;!?")
+				target, _, _ := strings.Cut(filepath.ToSlash(filepath.Join(relDir, ref)), "/")
+				switch {
+				case target == "..":
+					bad("%s:%d: %s escapes the skills dir", rel, i+1, ref)
+				case !in[target]:
+					bad("%s:%d: %s points at skill %s, which is not in role %s", rel, i+1, ref, target, roleName)
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// checkDuplicateKeys reports the first object key that appears twice in one
+// JSON object in the file at path. encoding/json keeps the last one silently.
+func checkDuplicateKeys(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	type frame struct {
+		object bool
+		keys   map[string]bool
+		key    bool // the next token in this object is a key
+	}
+	var stack []*frame
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(path), err)
+		}
+		var top *frame
+		if len(stack) > 0 {
+			top = stack[len(stack)-1]
+		}
+		if k, ok := tok.(string); ok && top != nil && top.object && top.key {
+			if top.keys[k] {
+				return fmt.Errorf("%s: duplicate key %q", filepath.Base(path), k)
+			}
+			top.keys[k] = true
+			top.key = false
+			continue
+		}
+		switch tok {
+		case json.Delim('{'):
+			stack = append(stack, &frame{object: true, keys: map[string]bool{}, key: true})
+			continue
+		case json.Delim('['):
+			stack = append(stack, &frame{})
+			continue
+		case json.Delim('}'), json.Delim(']'):
+			stack = stack[:len(stack)-1]
+		}
+		// A value ended: the parent object expects a key next.
+		if len(stack) > 0 && stack[len(stack)-1].object {
+			stack[len(stack)-1].key = true
+		}
+	}
+}
+
 // checkVoiceInvocation wants the skill's SKILL.md, or a .md file it names
-// inside the plugin's skills, to invoke write-like-me by catalog name.
+// inside the plugin's skills, to invoke write-like-me by bare name.
 func checkVoiceInvocation(root, dir string, e entry, bad func(string, ...any)) {
 	skills := filepath.Join(root, "plugins", e.Plugin, "skills") + string(filepath.Separator)
 	body, err := os.ReadFile(filepath.Join(root, dir, "SKILL.md"))
@@ -265,7 +472,7 @@ func checkVoiceInvocation(root, dir string, e entry, bad func(string, ...any)) {
 			return
 		}
 	}
-	bad("%s: writes prose but never invokes write-like-me by catalog name in SKILL.md or a reference it loads", e.Name)
+	bad("%s: writes prose but never invokes write-like-me by bare name in SKILL.md or a reference it loads", e.Name)
 }
 
 // invokesVoice reports whether text invokes write-like-me, ignoring
@@ -320,10 +527,20 @@ func checkVoiceRules(root string) []error {
 	return errs
 }
 
-// checkHomePaths rejects personal hidden home dirs like ~/.relay in plugin
-// files. Shared skills take such locations from an env var with an XDG default.
-func checkHomePaths(root string) []error {
+// checkPluginText rejects personal hidden home dirs like ~/.relay in plugin
+// files, since shared skills take such locations from an env var with an XDG
+// default. It also rejects plugin-qualified skill names like
+// factory-reviewer:write-like-me, since a skill may load from any plugin dir.
+func checkPluginText(root string, mkt marketplace) []error {
 	var errs []error
+	var names []string
+	for _, p := range mkt.Plugins {
+		names = append(names, regexp.QuoteMeta(p.Name))
+	}
+	var qualifiedRe *regexp.Regexp
+	if len(names) > 0 {
+		qualifiedRe = regexp.MustCompile(`\b(?:` + strings.Join(names, "|") + `):([\w-]+)`)
+	}
 	err := filepath.WalkDir(filepath.Join(root, "plugins"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			errs = append(errs, err)
@@ -343,6 +560,12 @@ func checkHomePaths(root string) []error {
 				if !sharedHomeDirs[m[1]] {
 					errs = append(errs, fmt.Errorf("%s:%d: personal home path %q; use an env var with an XDG default", filepath.ToSlash(rel), i+1, m[0]))
 				}
+			}
+			if qualifiedRe == nil {
+				continue
+			}
+			for _, m := range qualifiedRe.FindAllStringSubmatch(line, -1) {
+				errs = append(errs, fmt.Errorf("%s:%d: plugin-qualified skill name %q; use the bare name %q", filepath.ToSlash(rel), i+1, m[0], m[1]))
 			}
 		}
 		return nil
