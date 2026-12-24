@@ -23,7 +23,7 @@ func TestFixturesTasksValidate(t *testing.T) {
 		}
 		mix[key]++
 	}
-	// The miner adds tasks, so this holds the floor the set was built with,
+	// `ak mine` lanes add tasks, so this holds the floor the set was built with,
 	// not its exact size.
 	min := map[string]int{"feature/go": 4, "feature/python": 2, "bug": 2, "refactor": 1, "ambiguous": 1}
 	if len(tasks) < 10 {
