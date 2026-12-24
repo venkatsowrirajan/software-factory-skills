@@ -34,6 +34,9 @@ var (
 	voiceNegatedRe = regexp.MustCompile("(?i)(?:\\bnot|\\bnever|n't)\\s+$")
 	mdRefRe        = regexp.MustCompile("[(`]([\\w./-]+\\.md)[)`]")
 	homeDotDirRe   = regexp.MustCompile(`(?:~|\$HOME|\$\{HOME\})/\.([\w-]+)`)
+	creditLikeRe   = regexp.MustCompile(`(?i)^skills?\b`)
+	noticeHeadRe   = regexp.MustCompile(`^\S.* \(https://github\.com/([\w.-]+/[\w.-]+)\)$`)
+	creditRe       = regexp.MustCompile(`^Skill ([\w-]+): repo ([\w.-]+/[\w.-]+), path (\S+), commit (\S+), license (\S+)$`)
 )
 
 // sharedHomeDirs are the hidden home dirs a shared skill may name: XDG
@@ -45,22 +48,19 @@ type registry struct {
 }
 
 type entry struct {
-	Name     string   `json:"name"`
-	Plugin   string   `json:"plugin"`
-	Mirrors  []string `json:"mirrors,omitempty"`
-	Job      string   `json:"job"`
-	Load     string   `json:"load"`
-	Source   *source  `json:"source"`
-	Modified bool     `json:"modified"`
+	Name    string   `json:"name"`
+	Plugin  string   `json:"plugin"`
+	Mirrors []string `json:"mirrors,omitempty"`
+	Job     string   `json:"job"`
+	Load    string   `json:"load"`
+	// Source must be present and null: a copied skill is a fork we own.
+	Source json.RawMessage `json:"source"`
+	// Forked marks a skill copied from upstream. NOTICE must credit it once.
+	Forked bool `json:"forked,omitempty"`
+	// Modified is gone with upstream tracking. Decoded only to reject it.
+	Modified json.RawMessage `json:"modified"`
 	// WritesProse marks a skill that drafts text for people, so it must invoke write-like-me.
 	WritesProse bool `json:"writes_prose,omitempty"`
-}
-
-type source struct {
-	Repo    string `json:"repo"`
-	Path    string `json:"path"`
-	Commit  string `json:"commit"`
-	License string `json:"license"`
 }
 
 type marketplace struct {
@@ -132,13 +132,13 @@ func Check(root string) []error {
 		if e.Load != "auto" && e.Load != "typed" && e.Load != "internal" {
 			bad("%s: load must be auto, typed or internal, not %q", e.Name, e.Load)
 		}
-		if s := e.Source; s != nil {
-			if s.Repo == "" || s.Path == "" || s.License == "" {
-				bad("%s: source needs repo, path, commit and license", e.Name)
-			}
-			if !shaRe.MatchString(s.Commit) {
-				bad("%s: source.commit must be a full 40-character sha, not %q", e.Name, s.Commit)
-			}
+		if e.Source == nil {
+			bad("%s: no source key, set it to null", e.Name)
+		} else if string(e.Source) != "null" {
+			bad("%s: source must be null, credit the upstream in NOTICE instead", e.Name)
+		}
+		if e.Modified != nil {
+			bad("%s: drop modified, forks are not tracked against upstream", e.Name)
 		}
 		checkSkillFile(root, dir, e, bad)
 		if e.WritesProse {
@@ -166,12 +166,80 @@ func Check(root string) []error {
 		}
 	}
 
+	checkNotice(root, reg, bad)
+
 	for _, plugin := range lanePlugins {
 		errs = append(errs, checkDelivery(root, plugin)...)
 	}
 	errs = append(errs, checkVoiceRules(root)...)
 	errs = append(errs, checkHomePaths(root)...)
 	return errs
+}
+
+// licenseTexts holds the start of each license text NOTICE must carry for
+// the credits that name it.
+var licenseTexts = map[string]string{
+	"MIT": "MIT License\n\nPermission is hereby granted, free of charge",
+}
+
+// checkNotice wants NOTICE to credit every forked skill exactly once, with
+// its upstream repo, path, full commit sha and license, under the heading of
+// that repo, and to carry the text of every license it names.
+func checkNotice(root string, reg registry, bad func(string, ...any)) {
+	body, err := os.ReadFile(filepath.Join(root, "NOTICE"))
+	if err != nil {
+		bad("%v", err)
+		return
+	}
+	forked := map[string]bool{}
+	for _, e := range reg.Skills {
+		forked[e.Name] = e.Forked
+	}
+	credited := map[string]bool{}
+	licenses := map[string]bool{}
+	heading := ""
+	for i, raw := range strings.Split(string(body), "\n") {
+		if m := noticeHeadRe.FindStringSubmatch(raw); m != nil {
+			heading = m[1]
+			continue
+		}
+		line := strings.TrimSpace(raw)
+		if !creditLikeRe.MatchString(line) {
+			continue
+		}
+		m := creditRe.FindStringSubmatch(line)
+		if m == nil {
+			bad("NOTICE:%d: credit must read \"Skill <name>: repo <owner/repo>, path <path>, commit <sha>, license <license>\"", i+1)
+			continue
+		}
+		name, repo, commit, license := m[1], m[2], m[4], m[5]
+		if isForked, ok := forked[name]; !ok {
+			bad("NOTICE:%d: credits %s, which has no registry entry", i+1, name)
+		} else if !isForked {
+			bad("NOTICE:%d: credits %s, which is not marked forked in registry.json", i+1, name)
+		}
+		if credited[name] {
+			bad("NOTICE:%d: credits %s twice", i+1, name)
+		}
+		credited[name] = true
+		if repo != heading {
+			bad("NOTICE:%d: %s credits repo %s under the heading for %q", i+1, name, repo, heading)
+		}
+		if !shaRe.MatchString(commit) {
+			bad("NOTICE:%d: %s commit must be a full 40-character sha, not %q", i+1, name, commit)
+		}
+		licenses[license] = true
+	}
+	for _, e := range reg.Skills {
+		if e.Forked && !credited[e.Name] {
+			bad("%s: forked but NOTICE has no Skill credit for it", e.Name)
+		}
+	}
+	for license := range licenses {
+		if text, ok := licenseTexts[license]; !ok || !strings.Contains(string(body), text) {
+			bad("NOTICE: credits name license %s but NOTICE does not carry its text", license)
+		}
+	}
 }
 
 // checkVoiceInvocation wants the skill's SKILL.md, or a .md file it names

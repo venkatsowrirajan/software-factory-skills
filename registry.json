@@ -5,13 +5,8 @@
       "plugin": "factory-worker",
       "job": "write the code and tests for a plan, one green slice at a time",
       "load": "auto",
-      "source": {
-        "repo": "ronaknnathani/relay",
-        "path": "skills/implement",
-        "commit": "5ab51c2d8af79f04294f91621a5b65e21f39dd53",
-        "license": "MIT"
-      },
-      "modified": true,
+      "source": null,
+      "forked": true,
       "writes_prose": true
     },
     {
@@ -19,39 +14,24 @@
       "plugin": "factory-worker",
       "job": "cut complexity from changed code without changing behavior",
       "load": "auto",
-      "source": {
-        "repo": "ronaknnathani/relay",
-        "path": "skills/simplify",
-        "commit": "5ab51c2d8af79f04294f91621a5b65e21f39dd53",
-        "license": "MIT"
-      },
-      "modified": false
+      "source": null,
+      "forked": true
     },
     {
       "name": "validate",
       "plugin": "factory-worker",
       "job": "check a change against its acceptance criteria and the repo's gates",
       "load": "auto",
-      "source": {
-        "repo": "ronaknnathani/relay",
-        "path": "skills/validate",
-        "commit": "5ab51c2d8af79f04294f91621a5b65e21f39dd53",
-        "license": "MIT"
-      },
-      "modified": false
+      "source": null,
+      "forked": true
     },
     {
       "name": "pr-fix",
       "plugin": "factory-worker",
       "job": "fix the CI failures and review comments the kernel hands back for an open PR",
       "load": "auto",
-      "source": {
-        "repo": "ronaknnathani/relay",
-        "path": "skills/pr-fix",
-        "commit": "5ab51c2d8af79f04294f91621a5b65e21f39dd53",
-        "license": "MIT"
-      },
-      "modified": true,
+      "source": null,
+      "forked": true,
       "writes_prose": true
     },
     {
@@ -59,13 +39,8 @@
       "plugin": "factory-worker",
       "job": "find the root cause of a hard bug or performance regression",
       "load": "auto",
-      "source": {
-        "repo": "mattpocock/skills",
-        "path": "skills/engineering/diagnosing-bugs",
-        "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
-        "license": "MIT"
-      },
-      "modified": true,
+      "source": null,
+      "forked": true,
       "writes_prose": true
     },
     {
@@ -73,13 +48,8 @@
       "plugin": "factory-captain",
       "job": "turn a vague task into requirements and acceptance criteria",
       "load": "auto",
-      "source": {
-        "repo": "ronaknnathani/relay",
-        "path": "skills/clarify",
-        "commit": "5ab51c2d8af79f04294f91621a5b65e21f39dd53",
-        "license": "MIT"
-      },
-      "modified": true,
+      "source": null,
+      "forked": true,
       "writes_prose": true
     },
     {
@@ -87,13 +57,8 @@
       "plugin": "factory-captain",
       "job": "turn clarified requirements into an implementation plan",
       "load": "auto",
-      "source": {
-        "repo": "ronaknnathani/relay",
-        "path": "skills/plan",
-        "commit": "5ab51c2d8af79f04294f91621a5b65e21f39dd53",
-        "license": "MIT"
-      },
-      "modified": true,
+      "source": null,
+      "forked": true,
       "writes_prose": true
     },
     {
@@ -102,7 +67,6 @@
       "job": "review a PR the user did not write as drafts for the user to post",
       "load": "auto",
       "source": null,
-      "modified": true,
       "writes_prose": true
     },
     {
@@ -111,7 +75,7 @@
       "job": "supply the shared review method and neutral findings contract to audience wrappers",
       "load": "internal",
       "source": null,
-      "modified": true
+      "forked": true
     },
     {
       "name": "review",
@@ -119,7 +83,7 @@
       "job": "review a local code change for the author and report findings without posting",
       "load": "auto",
       "source": null,
-      "modified": true,
+      "forked": true,
       "writes_prose": true
     },
     {
@@ -127,26 +91,16 @@
       "plugin": "factory-captain",
       "job": "stress-test the user's plan or idea by interview",
       "load": "typed",
-      "source": {
-        "repo": "mattpocock/skills",
-        "path": "skills/productivity/grilling",
-        "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
-        "license": "MIT"
-      },
-      "modified": true
+      "source": null,
+      "forked": true
     },
     {
       "name": "to-tickets",
       "plugin": "factory-captain",
       "job": "split a plan into local tickets with blocking edges",
       "load": "typed",
-      "source": {
-        "repo": "mattpocock/skills",
-        "path": "skills/engineering/to-tickets",
-        "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
-        "license": "MIT"
-      },
-      "modified": true,
+      "source": null,
+      "forked": true,
       "writes_prose": true
     },
     {
@@ -154,26 +108,16 @@
       "plugin": "factory-captain",
       "job": "brief a bug investigation and judge its diagnostic report",
       "load": "auto",
-      "source": {
-        "repo": "kunchenguid/firstmate",
-        "path": ".agents/skills/diagnostic-reasoning",
-        "commit": "8bfcc8832d002f6d864d0ecd1454b2ee41f96808",
-        "license": "MIT"
-      },
-      "modified": true
+      "source": null,
+      "forked": true
     },
     {
       "name": "validation-supervision",
       "plugin": "factory-captain",
       "job": "answer no-mistakes gate questions during an active validation run",
       "load": "auto",
-      "source": {
-        "repo": "kunchenguid/firstmate",
-        "path": ".agents/skills/validation-supervision",
-        "commit": "8bfcc8832d002f6d864d0ecd1454b2ee41f96808",
-        "license": "MIT"
-      },
-      "modified": true
+      "source": null,
+      "forked": true
     },
     {
       "name": "write-like-me",
@@ -181,21 +125,15 @@
       "mirrors": ["factory-worker", "factory-captain"],
       "job": "write or check prose in the user's own voice, from their voice profile",
       "load": "auto",
-      "source": null,
-      "modified": false
+      "source": null
     },
     {
       "name": "build-write-like-me",
       "plugin": "factory-captain",
       "job": "build a user's voice profile from their real writing",
       "load": "auto",
-      "source": {
-        "repo": "ronaknnathani/relay",
-        "path": "skills/build-write-like-me",
-        "commit": "b0e9fca4e0cf24a7d46e54c0ac8ec0fca45242a7",
-        "license": "MIT"
-      },
-      "modified": true
+      "source": null,
+      "forked": true
     }
   ]
 }
