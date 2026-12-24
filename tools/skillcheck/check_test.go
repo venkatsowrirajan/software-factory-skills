@@ -65,8 +65,8 @@ func TestProblems(t *testing.T) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"grill the user"`, `"write code"`, 1)
 		}, `job "write code" is claimed by implement and grill-me`},
 		{"unregistered skill", func(f map[string]string) {
-			f["plugins/factory-captain/skills/stow/SKILL.md"] = "---\nname: stow\ndescription: d\n---\n"
-		}, "plugins/factory-captain/skills/stow has no registry entry"},
+			f["plugins/factory-captain/skills/extra/SKILL.md"] = "---\nname: extra\ndescription: d\n---\n"
+		}, "plugins/factory-captain/skills/extra has no registry entry"},
 		{"unregistered reviewer skill", func(f map[string]string) {
 			f["plugins/factory-reviewer/skills/extra/SKILL.md"] = "---\nname: extra\ndescription: d\n---\n"
 		}, "plugins/factory-reviewer/skills/extra has no registry entry"},

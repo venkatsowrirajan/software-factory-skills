@@ -20,7 +20,7 @@
     {
       "name": "factory-captain",
       "source": "./plugins/factory-captain",
-      "description": "Skills for the captain session: clarify, plan, ticketing, writing and memory. Install factory-reviewer alongside it for PR reviews."
+      "description": "Skills for the captain session: clarify, plan, ticketing and writing. Install factory-reviewer alongside it for PR reviews."
     }
   ]
 }

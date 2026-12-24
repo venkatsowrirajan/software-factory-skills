@@ -76,7 +76,6 @@ agent-kernel can override any of them in its own table.
 | `factory-captain:plan` | `frontier` | `long_context` |
 | `factory-captain:grill-me` | `strong` | None |
 | `factory-captain:to-tickets` | `strong` | None |
-| `factory-captain:stow` | `fast` | None |
 | `factory-captain:diagnostic-reasoning` | `frontier` | None |
 | `factory-captain:validation-supervision` | `strong` | None |
 | `factory-captain:build-write-like-me` | `strong` | None |
