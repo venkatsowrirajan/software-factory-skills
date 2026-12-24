@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/venkata91/software-factory-skills/tools/internal/result"
+	"github.com/venkatsowrirajan/software-factory-skills/tools/internal/result"
 )
 
 // fakeAK records each call as "AK_HOME<TAB>args" in $FAKE_AK_LOG. The lane

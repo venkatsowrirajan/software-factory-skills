@@ -33,7 +33,7 @@ A tag that predates the evals (v0.0.1 does) has no results in its tree, and the 
 The result can come from a local run or from the [eval workflow](../evals/README.md#in-ci). To use the workflow's, download its artifact into `evals/results/` and commit it:
 
 ```
-gh run download <run-id> -R venkata91/software-factory-skills -n eval-result -D evals/results
+gh run download <run-id> -R venkatsowrirajan/software-factory-skills -n eval-result -D evals/results
 ```
 
-`gh run list -R venkata91/software-factory-skills -w eval.yml` finds the run. Check its `pack` matches `git rev-parse HEAD:plugins/factory-worker` before you commit it.
+`gh run list -R venkatsowrirajan/software-factory-skills -w eval.yml` finds the run. Check its `pack` matches `git rev-parse HEAD:plugins/factory-worker` before you commit it.

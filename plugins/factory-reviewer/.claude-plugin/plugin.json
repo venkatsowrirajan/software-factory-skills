@@ -3,9 +3,9 @@
   "version": "0.0.1",
   "description": "Skills for agent-kernel report and review lanes: review and review-pr share an internal review-core, with write-like-me for postable text. Lanes never deliver.",
   "author": {
-    "name": "venkata91"
+    "name": "venkatsowrirajan"
   },
-  "repository": "https://github.com/venkata91/software-factory-skills",
+  "repository": "https://github.com/venkatsowrirajan/software-factory-skills",
   "license": "MIT",
   "keywords": [
     "agent-kernel",

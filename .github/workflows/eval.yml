@@ -67,7 +67,7 @@ jobs:
       - if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: venkata91/agent-kernel
+          repository: venkatsowrirajan/agent-kernel
           ref: ${{ env.AK_REF }}
           path: .ak-src
           persist-credentials: false
