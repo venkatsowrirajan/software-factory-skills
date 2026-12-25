@@ -75,6 +75,8 @@ then reports `complete`.
     tool has a `validation` field, fill it from that section. When it doesn't, start the summary
     with that section's verdict and failure count. Invoke `write-like-me` for any PR description,
     comment or reply drafted for the kernel to deliver.
+    Run the [report voice pass](../write-like-me/references/report-voice.md) on that report, keeping
+    commands, output, paths, rulings and the Validation section exact.
 
 ## Rulings, not stalls
 

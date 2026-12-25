@@ -50,6 +50,12 @@ facts to claim or which actions to take.
 - **Edit.** Fix the misses and keep everything else as the user wrote it. Their
   own words beat a smoother version.
 
+## Reports
+
+When a skill runs the voice pass on a report, follow
+[references/report-voice.md](references/report-voice.md). It keeps code, references, quotes,
+output, headings and machine-read markers exact.
+
 ## Fallback rules
 
 Use these only when there's no profile and no rules file.
