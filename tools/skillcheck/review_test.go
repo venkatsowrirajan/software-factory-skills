@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -185,33 +186,43 @@ func TestReviewLogEntry(t *testing.T) {
 		}
 		return string(body)
 	}
-	if skill := read("SKILL.md"); !strings.Contains(skill, "(references/review-log.md)") {
-		t.Fatal("review-pr SKILL.md does not link references/review-log.md")
+	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	skill := flat(read("SKILL.md"))
+	if !strings.Contains(skill, "Every report, and the lane's summary for summary-only briefs, ends with exactly one [review log entry](references/review-log.md)") {
+		t.Error("review-pr SKILL.md does not say every report ends with the review log entry")
 	}
 	ref := read("references/review-log.md")
 	if !invokesVoice([]byte(ref)) {
 		t.Error("review log reference does not invoke write-like-me for its prose")
 	}
-	_, rest, ok := strings.Cut(ref, "```markdown\n")
-	if !ok {
-		t.Fatal("review log reference has no markdown template")
+	if !strings.Contains(flat(ref), "the end marker is the last non-blank line") {
+		t.Error("review log reference does not make the end marker the last non-blank line")
 	}
-	template, _, ok := strings.Cut(rest, "\n```")
-	if !ok {
-		t.Fatal("review log template has no closing fence")
+	m := regexp.MustCompile(`markers included, stays under (\d+) lines`).FindStringSubmatch(flat(ref))
+	if m == nil || m[1] != "10" {
+		t.Fatalf("review log rules do not cap the entry under 10 lines, got %v", m)
 	}
-	lines := strings.Split(template, "\n")
-	if len(lines) >= 10 {
-		t.Errorf("review log template has %d lines, want under 10", len(lines))
+
+	blocks := regexp.MustCompile("(?s)```markdown\n(.*?)\n```").FindAllStringSubmatch(ref, -1)
+	if len(blocks) != 2 {
+		t.Fatalf("review log reference has %d markdown blocks, want the template and an example", len(blocks))
 	}
-	want := []string{
-		"<!-- review-log:entry v1 -->",
-		"**Review at <short sha>:** <clean | changes requested | blocked>. Blocking <b>, should-fix <s>, nits <n>.",
-	}
-	if !slices.Equal(lines[:2], want) {
-		t.Errorf("review log template starts %q, want %q", lines[:2], want)
-	}
-	if end := lines[len(lines)-1]; end != "<!-- review-log:end -->" {
-		t.Errorf("review log template ends %q, want the end marker", end)
+	const start, end = "<!-- review-log:entry v1 -->", "<!-- review-log:end -->"
+	firstLine := regexp.MustCompile(`^\*\*Review at [0-9a-f]{7}:\*\* (clean|changes requested|incomplete)\. Blocking [0-9]+, should-fix [0-9]+, nits [0-9]+\.$`)
+	for i, b := range blocks {
+		lines := strings.Split(b[1], "\n")
+		if len(lines) < 3 || len(lines) >= 10 {
+			t.Errorf("review log block %d has %d lines, want 3 to 9", i+1, len(lines))
+			continue
+		}
+		if lines[0] != start || lines[len(lines)-1] != end {
+			t.Errorf("review log block %d is not wrapped in the start and end markers:\n%s", i+1, b[1])
+		}
+		if i == 0 && lines[1] != "**Review at <sha>:** <result>. Blocking <b>, should-fix <s>, nits <n>." {
+			t.Errorf("review log template first line is %q", lines[1])
+		}
+		if i == 1 && !firstLine.MatchString(lines[1]) {
+			t.Errorf("review log example first line %q does not match the grammar", lines[1])
+		}
 	}
 }

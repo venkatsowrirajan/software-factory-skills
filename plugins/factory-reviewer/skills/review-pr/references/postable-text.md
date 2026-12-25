@@ -2,6 +2,8 @@
 
 Use only for comments on others' PRs, replies on the user's own PR threads, PR descriptions and
 other text delivered under their name. Never use on worker reports, evidence or kernel verdicts.
+The one exception is the prose of the [review log entry](review-log.md) that ends a review-pr report,
+since it goes into the PR description. Run only check 2 on it.
 
 Freeze the ordered core findings first: IDs, severity, confidence, path, side, line, evidence,
 classification and fixes. Apply severity prefixes from core before the voice pass.
