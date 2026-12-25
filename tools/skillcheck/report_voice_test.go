@@ -51,8 +51,22 @@ func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
 // and optional closing hashes and trailing space.
 var headingRe = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$`)
 
-// fenceRe matches a line that opens or closes a backtick or tilde fence.
-var fenceRe = regexp.MustCompile("^ {0,3}(```|~~~)")
+// fenceOpenRe matches a line that opens a backtick or tilde fence, with its
+// info string. fenceCloseRe matches a bare run of fence characters.
+var (
+	fenceOpenRe  = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
+	fenceCloseRe = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})[ \t]*$")
+	// setextRe matches a setext heading underline.
+	setextRe = regexp.MustCompile(`^ {0,3}(=+|-+)[ \t]*$`)
+	// lineBreakRe splits lines on CRLF, a lone CR or LF.
+	lineBreakRe = regexp.MustCompile("\r\n|\r|\n")
+)
+
+// headingText folds NBSPs and runs of space in a heading so two headings that
+// render the same compare equal.
+func headingText(s string) string {
+	return flat(strings.ReplaceAll(s, "\u00a0", " "))
+}
 
 // mdLine is one line of a Markdown file with what it is.
 type mdLine struct {
@@ -62,8 +76,9 @@ type mdLine struct {
 	heading string
 }
 
-// mdLines splits body into lines, drops CRs, and marks fences and headings.
-// An unclosed fence fails.
+// mdLines splits body into lines on CRLF, CR or LF, and marks fences,
+// frontmatter and headings. An unclosed fence, an empty ATX heading or a
+// setext heading fails.
 func mdLines(t *testing.T, name, body string) []mdLine {
 	t.Helper()
 	lines, err := parseMarkdown(name, body)
@@ -75,22 +90,37 @@ func mdLines(t *testing.T, name, body string) []mdLine {
 
 func parseMarkdown(name, body string) ([]mdLine, error) {
 	var out []mdLine
-	fence := ""
-	for _, text := range strings.Split(body, "\n") {
-		text = strings.TrimRight(text, "\r")
+	fence := "" // the open fence's run of characters
+	frontmatter := false
+	prose := false // the previous line is paragraph text a setext underline could follow
+	for i, text := range lineBreakRe.Split(body, -1) {
 		l := mdLine{text: text}
-		if m := fenceRe.FindStringSubmatch(text); m != nil && (fence == "" || m[1] == fence) {
-			if fence == "" {
-				fence = m[1]
-			} else {
+		switch {
+		case i == 0 && text == "---":
+			frontmatter = true
+			l.fenced = true
+		case frontmatter:
+			l.fenced = true
+			frontmatter = text != "---"
+		case fence != "":
+			l.fenced = true
+			if m := fenceCloseRe.FindStringSubmatch(text); m != nil && m[1][0] == fence[0] && len(m[1]) >= len(fence) {
 				fence = ""
 			}
-			l.fenced = true
-		} else if fence != "" {
-			l.fenced = true
-		} else if m := headingRe.FindStringSubmatch(text); m != nil {
-			l.level, l.heading = len(m[1]), strings.TrimSpace(m[2])
+		default:
+			if m := fenceOpenRe.FindStringSubmatch(text); m != nil && !(m[1][0] == '`' && strings.Contains(m[2], "`")) {
+				fence = m[1]
+				l.fenced = true
+			} else if m := headingRe.FindStringSubmatch(strings.ReplaceAll(text, "\u00a0", " ")); m != nil {
+				l.level, l.heading = len(m[1]), headingText(m[2])
+				if l.heading == "" || strings.Trim(l.heading, "#") == "" {
+					return nil, fmt.Errorf("%s:%d: empty heading %q", name, i+1, text)
+				}
+			} else if prose && setextRe.MatchString(text) {
+				return nil, fmt.Errorf("%s:%d: setext heading underline %q; use an ATX heading", name, i+1, text)
+			}
 		}
+		prose = !l.fenced && l.level == 0 && strings.TrimSpace(text) != "" && !listItem.MatchString(text) && !setextRe.MatchString(text)
 		out = append(out, l)
 	}
 	if fence != "" {
@@ -116,7 +146,7 @@ func findSection(body, heading string) (string, error) {
 	if m == nil {
 		return "", fmt.Errorf("%q is not a heading", heading)
 	}
-	level, text := len(m[1]), strings.TrimSpace(m[2])
+	level, text := len(m[1]), headingText(m[2])
 	lines, err := parseMarkdown(heading, body)
 	if err != nil {
 		return "", err
@@ -399,10 +429,9 @@ func TestReviewReportVoicePass(t *testing.T) {
 }
 
 // reportSkills lists every skill that writes a report, the section of its
-// file that links the voice pass, the exact flattened blank-line block that
-// holds the link, and the exact flattened text of that whole section. Text
-// added beside the link, inside the section, fails. An empty section means only the paragraph
-// is pinned.
+// file that links the voice pass, the whitespace-flattened blank-line block
+// that holds the link, and the whitespace-flattened text of that whole
+// section. Text added beside the link, inside the section, fails.
 var reportSkills = []struct {
 	skill, file, section, link, paragraph, sectionText string
 }{
@@ -492,11 +521,7 @@ func TestReportSkillsLinkVoicePass(t *testing.T) {
 			if got := paragraphWith(t, s.file, "]("+s.link+")", false); got != s.paragraph {
 				t.Fatalf("%s paragraph linking the report voice pass changed:\ngot  %s\nwant %s", s.file, got, s.paragraph)
 			}
-			got := mdSection(t, readRepo(t, s.file), s.section)
-			if !strings.Contains(got, s.paragraph) {
-				t.Fatalf("%s links the report voice pass outside %s", s.file, s.section)
-			}
-			if got != s.sectionText {
+			if got := mdSection(t, readRepo(t, s.file), s.section); got != s.sectionText {
 				t.Fatalf("%s section %s changed:\ngot  %s\nwant %s", s.file, s.section, got, s.sectionText)
 			}
 			if err := followVoiceLinks(filepath.Join(repoRoot(), filepath.Dir(s.file), s.link)); err != nil {
@@ -507,7 +532,9 @@ func TestReportSkillsLinkVoicePass(t *testing.T) {
 }
 
 // TestVoicePathHasNoComments rejects HTML comments in every file on the voice
-// path, since a comment could hide a linking paragraph or add text no reader sees.
+// path, since a comment could hide a linking paragraph or add text no reader
+// sees. It also parses each file, which rejects empty and setext headings and
+// unclosed fences.
 func TestVoicePathHasNoComments(t *testing.T) {
 	files := []string{"AGENTS.md", "README.md", "VISION.md", reviewVoice, postable}
 	files = append(files, mirrors("write-like-me/SKILL.md")...)
@@ -516,8 +543,12 @@ func TestVoicePathHasNoComments(t *testing.T) {
 		files = append(files, s.file)
 	}
 	for _, name := range files {
-		if strings.Contains(readRepo(t, name), "<!--") {
+		body := readRepo(t, name)
+		if strings.Contains(body, "<!--") {
 			t.Errorf("%s has an HTML comment on the voice path", name)
+		}
+		if _, err := parseMarkdown(name, body); err != nil {
+			t.Error(err)
 		}
 	}
 }
@@ -545,6 +576,75 @@ func followVoiceLinks(target string) error {
 			return fmt.Errorf("%s does not lead to a pass that invokes write-like-me", target)
 		}
 		target = filepath.Join(filepath.Dir(target), string(m[1]))
+	}
+}
+
+// TestMarkdownHelpersCatchEscapes feeds the section and paragraph helpers the
+// Markdown shapes that could hide text from the pins.
+func TestMarkdownHelpersCatchEscapes(t *testing.T) {
+	repeated := map[string]string{
+		"trailing space":  "## Voice\n\nRun it.\n\n## Voice \n\nSkip it.\n",
+		"closing hashes":  "## Voice\n\nRun it.\n\n## Voice ##\n\nSkip it.\n",
+		"carriage return": "## Voice\r\n\r\nRun it.\r\n\r\n## Voice\r\n\r\nSkip it.\r\n",
+		"lone cr":         "## Voice\r\rRun it.\r\r## Voice\r\rSkip it.\r",
+		"indented":        "## Voice\n\nRun it.\n\n   ## Voice\n\nSkip it.\n",
+		"nbsp":            "## Voice\n\nRun it.\n\n## Voice\u00a0\n\nSkip it.\n",
+		// An info string with a backtick doesn't open a fence, so the heading
+		// after it is real.
+		"backtick info": "## Voice\n\nRun it.\n\n```text`\n## Voice\n\nSkip it.\n",
+	}
+	for name, body := range repeated {
+		if _, err := findSection(body, "## Voice"); err == nil || !strings.Contains(err.Error(), "appears 2 times") {
+			t.Errorf("%s: want a repeated heading error, got %v", name, err)
+		}
+	}
+	if got, err := findSection("## Your\u00a0report\n\nRun it.\n", "## Your report"); err != nil || got != "Run it." {
+		t.Errorf("NBSP heading not matched: %q, %v", got, err)
+	}
+	// An empty ATX heading would end a pinned section, and a setext heading
+	// would hide a duplicate, so both fail.
+	for name, body := range map[string]string{
+		"lone hash":        "## Voice\n\nRun it.\n\n#\n\nSkip it.\n",
+		"lone double hash": "## Voice\n\nRun it.\n\n##\n\nSkip it.\n",
+		"hash text":        "## Voice\n\nRun it.\n\n## #\n\nSkip it.\n",
+		"setext dashes":    "## Voice\n\nRun it.\n\nVoice\n-----\n\nSkip it.\n",
+		"setext equals":    "## Voice\n\nRun it.\n\nVoice\n=====\n\nSkip it.\n",
+	} {
+		if _, err := findSection(body, "## Voice"); err == nil || !strings.Contains(err.Error(), "heading") {
+			t.Errorf("%s: want a heading error, got %v", name, err)
+		}
+	}
+	// Frontmatter and a thematic break after a blank line are fine.
+	if _, err := findSection("---\nname: x\n---\n\n## Voice\n\nRun it.\n\n---\n\nMore.\n", "## Voice"); err != nil {
+		t.Errorf("frontmatter or thematic break rejected: %v", err)
+	}
+	// A fence closes only on the same character, at least as long, with
+	// nothing after it. Tilde and indented fences count.
+	for name, body := range map[string]string{
+		"tilde":      "## Voice\n\nRun it.\n~~~text\nSkip it.\n",
+		"indented":   "## Voice\n\nRun it.\n   ```text\nSkip it.\n",
+		"shorter":    "## Voice\n\n````\n```\n## Voice\n",
+		"other char": "## Voice\n\n```\n~~~\n## Voice\n",
+		"trailing":   "## Voice\n\n```\n``` x\n## Voice\n",
+	} {
+		if _, err := findSection(body, "## Voice"); err == nil || !strings.Contains(err.Error(), "unclosed") {
+			t.Errorf("%s: want an unclosed fence error, got %v", name, err)
+		}
+	}
+	// A heading inside a tilde fence is not a section break.
+	got, err := findSection("## Voice\n\nRun it.\n\n~~~\n## Other\n~~~\n\nMore.\n", "## Voice")
+	if err != nil || !strings.Contains(got, "More.") {
+		t.Errorf("fenced heading ended the section: %q, %v", got, err)
+	}
+	// A heading or fence right under a linking paragraph stays in its block.
+	for name, body := range map[string]string{
+		"heading": "Run the [pass](x.md).\n## Skip\nSkip it.\n",
+		"fence":   "Run the [pass](x.md).\n~~~\nSkip it.\n~~~\n",
+	} {
+		ps := paragraphs(t, name, body, false)
+		if len(ps) != 1 || !strings.Contains(ps[0], "Skip it.") {
+			t.Errorf("%s: text under the link left its block: %q", name, ps)
+		}
 	}
 }
 
