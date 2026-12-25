@@ -145,5 +145,7 @@ Validate anchors mechanically against `git diff --unified=0 "$MERGE_BASE" "$HEAD
 `@@ -old,count +new,count @@` interval and require the path, side and line to lie within a nonempty
 changed interval on that side. For explicit uncommitted scope check staged and unstaged hunks and
 the actual added lines of untracked files. Context lines outside changed intervals do not qualify.
-If no valid anchor exists, retain the evidence as an unanchored limitation or excluded candidate,
-not an invented inline finding. Recheck anchors after any wording pass.
+A finding the verdict reference lets anchor to a `path` alone, such as a missing ask, a deleted line
+or a whole-file issue, is still a finding, with that path as its `where`. It only can't become an
+inline comment. Other evidence with no valid anchor stays an unanchored limitation or excluded
+candidate, never an invented inline finding. Recheck anchors after any wording pass.

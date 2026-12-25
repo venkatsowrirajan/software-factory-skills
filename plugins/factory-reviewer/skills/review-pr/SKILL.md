@@ -19,13 +19,15 @@ other-author workflow. Run a full pass every round, including final approval pas
 **Kernel report lane:** use the supplied checkout, starting head, base and read-only PR context.
 Verify the checkout matches the supplied head before testing. No fetch, clone, revision switch,
 GitHub access, persistent ledger or personal captain notes. Missing inputs stay gaps, not permission to
-use standalone mode. If the snapshot is closed or merged, report that state and stop.
+use standalone mode. If the snapshot is closed or merged, report that state, end with the skip
+verdict block and the review log entry, and stop.
 Write only to paths the brief allows. For summary-only briefs, return all drafts and evidence in
 the summary. Finish through the brief's `complete`, including actual head, findings, postable
 drafts, tests, limitations and the verdict block. The live PR moving does not change this review's scope.
 
 **Standalone captain session:** bind `PR` (URL or owner/repo#number), read the core ledger, PR state,
-live head, every review, inline comment and reply. Closed or merged means record the state and stop.
+live head, every review, inline comment and reply. Closed or merged means record the state, end
+the report with the skip verdict block and the review log entry, and stop.
 Use the supplied disposable checkout, otherwise create a scratch clone under `$TMPDIR` and remove
 that exact clone after preserving evidence. Fetch with `git fetch origin pull/<n>/head`, resolve
 the PR's actual base branch tip, pin the core's three SHAs, detach at `HEAD_SHA` and verify HEAD
@@ -56,7 +58,10 @@ Critical to must-fix, concrete Important items to questions, Suggestion to nits,
 the severity or weakening a required fix.
 Draft new regressions and worsened defects. Draft proven pre-existing issues in touched code as
 **fine for a follow-up PR**, not merge blockers. Earlier open items keep their IDs, not new comments.
-Everything else, including narrow, unanchored, duplicate or <80-confidence candidates, goes to
+Review-intent's `ask_user` findings go to **Needs user decision** in the report and the review log
+entry, never to drafts for the author and never to "Dropped, user's call". A finding with no valid
+diff anchor gets no inline comment draft, but it stays a finding with a path-only `where`.
+Everything else, including narrow, duplicate or <80-confidence candidates, goes to
 **"Dropped, user's call"** with its reason. Low-confidence candidates never become findings or drafts.
 
 `$OUT/drafts.md` holds only postable text: reviewed head, suggested event (`COMMENT`, or `APPROVE`

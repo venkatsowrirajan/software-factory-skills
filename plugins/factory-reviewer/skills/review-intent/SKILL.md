@@ -7,11 +7,12 @@ user-invocable: false
 
 # Review intent
 
-review-core runs this pass on every review, full passes and re-reviews included. Caller-selected
-aspects don't remove it. It uses review-core's pinned `BASE_SHA`, `MERGE_BASE`, `HEAD_SHA`,
-trusted guidance and changed-path list, and adds four things to review-core's neutral output: intent
-findings, the ask-user class, a coverage record and an overall risk level. It returns data to
-review-core and never writes the report, the verdict block or anything for the author directly.
+review-core runs this pass on every review that isn't skipped, full passes and re-reviews included.
+Caller-selected aspects don't remove it. It uses review-core's pinned `BASE_SHA`, `MERGE_BASE`,
+`HEAD_SHA`, trusted guidance and changed-path list, and adds four things to review-core's neutral
+output: intent findings, the ask-user class, a coverage record and an overall risk level. It returns
+data to review-core and never writes the report, the verdict block or anything for the author
+directly.
 
 ## 1. Bind the stated intent
 
