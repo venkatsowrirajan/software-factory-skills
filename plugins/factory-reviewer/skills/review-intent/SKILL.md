@@ -39,8 +39,10 @@ Compare the diff from `MERGE_BASE` to `HEAD_SHA` with the asks, path by path:
   caller instead of an abstraction, an existing helper instead of a new one, or no compatibility
   shim when nothing old calls it. Raise it only when the simpler shape still does every ask.
 
-These are ordinary findings with evidence, confidence and a `file:line` anchor on the added lines,
-scored and filtered by review-core like any other. Unrequested work is usually Important when it
+These are ordinary findings with evidence and confidence, scored and filtered by review-core like
+any other. Anchor them as `file:line` on the added lines. A finding with no added line to point
+at, such as a missing ask, anchors to the path alone, as the verdict reference allows. Never drop
+it for lack of a line. Unrequested work is usually Important when it
 adds behavior, surface or upkeep, and a Suggestion when it only adds code. A simplification is a
 Suggestion unless the extra shape causes a concrete defect.
 
@@ -54,14 +56,15 @@ on purpose. Class such a finding `ask_user` instead of giving it a severity:
   user would notice.
 
 An `ask_user` finding still needs evidence, confidence of at least 80 and an anchor. It goes to the
-user or captain to decide, never to the author or `pr-fix` as a fix. It doesn't send the change
-back on its own, but nobody should treat the review as clean until the user answers it. A finding
+user or captain to decide, never to the author or `pr-fix` as a fix. Any open `ask_user` finding
+forces `request_changes`, so the review isn't clean until the user answers it. A finding
 the author can fix without going against the intent stays a normal finding, even if it's about
 design. If the change ignores what the intent asked for, that's a Spec finding, not `ask_user`.
 
 ## 4. Coverage record
 
-List every changed path from review-core's scope command once, in exactly one of two lists:
+List every changed path from review-core's scope command exactly once, in one of two lists. Read
+the paths with `git diff -z --name-only` so names aren't quoted, and drop duplicates:
 
 - `reviewed`: the parent or a role read the path's whole diff at `HEAD_SHA` through git.
 - `unreviewed`: anything else, such as a file skipped as generated, vendored, binary, too large or
@@ -74,7 +77,8 @@ it can't produce `approve`. If skipping a path was on purpose, say why, and stil
 ## 5. Overall risk
 
 Give one risk level for merging the change as it stands at `HEAD_SHA`, with a one-line reason that
-names the deciding factor:
+names the deciding factor. Settle it after review-core has consolidated the findings and assigned
+final severity, since an open blocking finding decides it:
 
 | Level | When |
 |---|---|
