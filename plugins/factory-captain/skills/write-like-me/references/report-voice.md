@@ -20,8 +20,9 @@ The pass skips text that already passed its own voice pass and checks, and leave
 Before the pass, record the facts: the verdict, IDs and their order, severity, confidence, counts,
 test results and every pass, fail or N/A mark. Also record, byte for byte, every code span, fenced
 block, quoted passage and heading in the report. Then record these wherever they appear, inside
-backticks or not: SHAs, paths, `file:line` references, URLs, command and error output, the brief's
-verdict field names and enum values, and the brief's Final counts section.
+backticks or not: identifiers, commands, SHAs, paths, `file:line` references, URLs, command and
+error output, template lines, table columns, the brief's verdict field names and enum values, a
+skill's verdict line and the brief's Final counts section.
 
 ## Rewrite
 
@@ -41,9 +42,11 @@ The voice changes wording only. Keep these exactly as they are:
 ## Check
 
 After the pass, compare the rewritten report with everything frozen. Compare every code span,
-fenced block, quoted passage, heading, SHA, path, `file:line` reference, URL, piece of command or
-error output, verdict field name and value, and the Final counts section byte for byte with the
-frozen copy. Check that the facts match too. Restore anything that changed and rewrite only the
+fenced block, quoted passage, heading, identifier, command, SHA, path, `file:line` reference, URL,
+piece of command or error output, template line, table column, verdict field name and value,
+verdict line and the Final counts section byte for byte with the frozen copy. Then compare the
+frozen facts: the verdict, IDs and their order, severity, confidence, counts, test results and
+every pass, fail or N/A mark must match. Restore anything that changed and rewrite only the
 wording around it.
 
 If the voice skill can't be invoked, say so in the report and don't claim the report sounds like

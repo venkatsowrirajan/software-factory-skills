@@ -7,7 +7,7 @@ report for the author. Postable drafts get the stricter
 [final pass](postable-text.md) instead. This file adds the review order, the review facts to
 freeze and what a missing voice skill blocks.
 
-Per VISION.md, this pass is unmeasured until review and review-pr have an eval suite.
+Per VISION.md, this pass is unmeasured until the voice skill has an eval suite.
 
 ## Order
 

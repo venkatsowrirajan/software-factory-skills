@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,6 +18,9 @@ const (
 	reviewSkill = "plugins/factory-reviewer/skills/review/SKILL.md"
 	postable    = "plugins/factory-reviewer/skills/review-pr/references/postable-text.md"
 )
+
+// unmeasured is how both voice pass files state that the pass is unmeasured.
+const unmeasured = "Per VISION.md, this pass is unmeasured until the voice skill has an eval suite."
 
 func repoRoot() string {
 	_, file, _, _ := runtime.Caller(0)
@@ -70,7 +74,7 @@ func TestSharedReportVoicePass(t *testing.T) {
 		"Every report a skill writes gets this voice pass on its prose.",
 		"That covers reports for a worker, the kernel, the captain or the user",
 		"The pass changes wording only.",
-		"Per VISION.md, this pass is unmeasured until the voice skill has an eval suite.",
+		unmeasured,
 	} {
 		if !strings.Contains(voice, want) {
 			t.Errorf("shared report voice pass lacks %q", want)
@@ -86,16 +90,56 @@ func TestSharedReportVoicePass(t *testing.T) {
 			t.Errorf("shared Skip section lacks %q", want)
 		}
 	}
+	const facts = "the verdict, IDs and their order, severity, confidence, counts, test results and every pass, fail or N/A mark"
 	freeze := mdSection(t, raw, "## Freeze")
-	for _, want := range []string{"code span", "fenced block", "quoted passage", "heading", "inside backticks or not", "SHAs", "paths", "`file:line` references", "URLs", "command and error output", "verdict field names and enum values", "Final counts section"} {
-		if !strings.Contains(freeze, want) {
-			t.Errorf("shared Freeze section does not record %q", want)
+	rewrite := mdSection(t, raw, "## Rewrite")
+	check := mdSection(t, raw, "## Check")
+	for section, wants := range map[string][]string{
+		freeze: {
+			"Before the pass, record the facts: " + facts + ".",
+			"Also record, byte for byte, every code span, fenced block, quoted passage and heading in the report.",
+			"Then record these wherever they appear, inside backticks or not: identifiers, commands, SHAs, paths, `file:line` references, URLs, command and error output, template lines, table columns, the brief's verdict field names and enum values, a skill's verdict line and the brief's Final counts section.",
+		},
+		rewrite: {
+			"Invoke the `write-like-me` skill on the prose only, in the status update register.",
+			"The voice changes wording only. Keep these exactly as they are:",
+			"- Code, identifiers, commands, `file:line` references, SHAs, paths and URLs.",
+			"- Command output and other error output, such as CI logs, stack traces and test failure text.",
+			"- Required headings, template lines and table columns.",
+			"- Machine-read markers and fixed lines, such as the brief's Final counts section, the brief's verdict field names and enum values, and a skill's verdict line.",
+		},
+		check: {
+			"Compare every code span, fenced block, quoted passage, heading, identifier, command, SHA, path, `file:line` reference, URL, piece of command or error output, template line, table column, verdict field name and value, verdict line and the Final counts section byte for byte with the frozen copy.",
+			"Then compare the frozen facts: " + facts + " must match.",
+			"Restore anything that changed and rewrite only the wording around it.",
+		},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(section, want) {
+				t.Errorf("shared report voice pass lacks %q", want)
+			}
 		}
 	}
-	rewrite := mdSection(t, raw, "## Rewrite")
-	for _, want := range []string{"SHAs, paths and URLs", "Command output and other error output, such as CI logs, stack traces and test failure text.", "verdict field names and enum values", "Final counts section", "Required headings", "a skill's verdict line"} {
-		if !strings.Contains(rewrite, want) {
-			t.Errorf("shared Rewrite section does not keep %q exact", want)
+	// Everything Rewrite keeps exact is frozen first and compared after.
+	for _, kept := range []struct{ freeze, rewrite, check string }{
+		{"code span", "Code,", "code span"},
+		{"identifiers", "identifiers", "identifier"},
+		{"commands", "commands", "command"},
+		{"SHAs", "SHAs", "SHA"},
+		{"paths", "paths", "path"},
+		{"`file:line` references", "`file:line` references", "`file:line` reference"},
+		{"URLs", "URLs", "URL"},
+		{"command and error output", "Command output and other error output", "piece of command or error output"},
+		{"quoted passage", "Quoted text from", "quoted passage"},
+		{"heading", "Required headings", "heading"},
+		{"template lines", "template lines", "template line"},
+		{"table columns", "table columns", "table column"},
+		{"verdict field names and enum values", "verdict field names and enum values", "verdict field name and value"},
+		{"verdict line", "verdict line", "verdict line"},
+		{"Final counts section", "Final counts section", "Final counts section"},
+	} {
+		if !strings.Contains(freeze, kept.freeze) || !strings.Contains(rewrite, kept.rewrite) || !strings.Contains(check, kept.check) {
+			t.Errorf("%q is not frozen, kept and compared alike", kept.rewrite)
 		}
 	}
 	quoted := false
@@ -107,13 +151,6 @@ func TestSharedReportVoicePass(t *testing.T) {
 	}
 	if !quoted {
 		t.Error("shared pass does not keep reviewer, PR, worker, subagent, kernel and tool quotes exact")
-	}
-	check := mdSection(t, raw, "## Check")
-	if !strings.Contains(check, "Compare every code span, fenced block, quoted passage, heading, SHA, path, `file:line` reference, URL, piece of command or error output, verdict field name and value, and the Final counts section byte for byte with the frozen copy.") {
-		t.Error("shared Check section does not compare every kept item byte for byte")
-	}
-	if !strings.Contains(check, "Restore anything that changed and rewrite only the wording around it.") {
-		t.Error("shared Check section does not restore changed items")
 	}
 	if !strings.Contains(check, "on its own it doesn't change the report's verdict") {
 		t.Error("shared Check section does not scope the missing-voice note to wording")
@@ -134,7 +171,7 @@ func TestReviewReportVoicePass(t *testing.T) {
 		"Every review-pr and review report gets the [report voice pass](../../write-like-me/references/report-voice.md) on its prose.",
 		"That covers the report file, the lane's summary for summary-only briefs, kernel verdict text and the standalone report for the author.",
 		"Postable drafts get the stricter [final pass](postable-text.md) instead.",
-		"Per VISION.md, this pass is unmeasured until review and review-pr have an eval suite.",
+		unmeasured,
 	} {
 		if !strings.Contains(voice, want) {
 			t.Errorf("review report voice reference lacks %q", want)
@@ -211,17 +248,80 @@ func TestReviewReportVoicePass(t *testing.T) {
 // reportSkills lists every skill that writes a report and the part of its
 // file that must link the voice pass. An empty section means the whole file.
 var reportSkills = []struct {
-	file, section, link string
+	skill, file, section, link string
 }{
-	{"plugins/factory-worker/skills/validate/SKILL.md", "## Output schema (the verdict)", "../write-like-me/references/report-voice.md"},
-	{"plugins/factory-worker/skills/simplify/SKILL.md", "## Report mode", "../write-like-me/references/report-voice.md"},
-	{"plugins/factory-worker/skills/implement/SKILL.md", "9. **Final verification.**", "../write-like-me/references/report-voice.md"},
-	{"plugins/factory-worker/skills/diagnosing-bugs/SKILL.md", "## Phase 6: Cleanup", "../write-like-me/references/report-voice.md"},
-	{"plugins/factory-captain/skills/diagnostic-reasoning/SKILL.md", "## Scope and act on the result", "../write-like-me/references/report-voice.md"},
-	{"plugins/factory-captain/skills/validation-supervision/SKILL.md", "", "../write-like-me/references/report-voice.md"},
-	{reviewSkill, "## Voice", "../review-pr/references/report-voice.md"},
-	{reviewPR, "", "references/report-voice.md"},
-	{reviewVoice, "", "../../write-like-me/references/report-voice.md"},
+	{"validate", "plugins/factory-worker/skills/validate/SKILL.md", "## Output schema (the verdict)", "../write-like-me/references/report-voice.md"},
+	{"simplify", "plugins/factory-worker/skills/simplify/SKILL.md", "## Report mode", "../write-like-me/references/report-voice.md"},
+	{"implement", "plugins/factory-worker/skills/implement/SKILL.md", "9. **Final verification.**", "../write-like-me/references/report-voice.md"},
+	{"pr-fix", "plugins/factory-worker/skills/pr-fix/SKILL.md", "## Your report", "../write-like-me/references/report-voice.md"},
+	{"diagnosing-bugs", "plugins/factory-worker/skills/diagnosing-bugs/SKILL.md", "## Phase 6: Cleanup", "../write-like-me/references/report-voice.md"},
+	{"diagnostic-reasoning", "plugins/factory-captain/skills/diagnostic-reasoning/SKILL.md", "## Scope and act on the result", "../write-like-me/references/report-voice.md"},
+	{"validation-supervision", "plugins/factory-captain/skills/validation-supervision/SKILL.md", "", "../write-like-me/references/report-voice.md"},
+	{"review", reviewSkill, "## Voice", "../review-pr/references/report-voice.md"},
+	{"review-pr", reviewPR, "", "references/report-voice.md"},
+	{"review-pr", reviewVoice, "", "../../write-like-me/references/report-voice.md"},
+}
+
+// noReport lists the registered skills that write no report of their own,
+// with the reason. Every registered skill is in reportSkills or here.
+var noReport = map[string]string{
+	"clarify":             "writes requirements, which invoke write-like-me as prose for people",
+	"plan":                "writes a plan, which invokes write-like-me as prose for people",
+	"to-tickets":          "writes tickets, which invoke write-like-me as prose for people",
+	"grill-me":            "interviews the user and writes no report",
+	"review-core":         "internal engine; review and review-pr write the reports",
+	"write-like-me":       "is the voice skill and holds the shared pass",
+	"build-write-like-me": "writes a voice profile, not a report",
+}
+
+// TestEveryReportSkillListed wants every registered skill either in
+// reportSkills or in noReport, so a new skill can't skip the voice pass
+// unnoticed, and the AGENTS.md list to name exactly the report skills.
+func TestEveryReportSkillListed(t *testing.T) {
+	var reg registry
+	if err := readJSON(filepath.Join(repoRoot(), "registry.json"), &reg); err != nil {
+		t.Fatal(err)
+	}
+	reports := map[string]bool{}
+	for _, s := range reportSkills {
+		reports[s.skill] = true
+	}
+	registered := map[string]bool{}
+	for _, e := range reg.Skills {
+		registered[e.Name] = true
+		_, quiet := noReport[e.Name]
+		if reports[e.Name] == quiet {
+			t.Errorf("skill %s must be in exactly one of reportSkills and noReport", e.Name)
+		}
+	}
+	for name := range reports {
+		if !registered[name] {
+			t.Errorf("reportSkills names unregistered skill %s", name)
+		}
+	}
+	for name := range noReport {
+		if !registered[name] {
+			t.Errorf("noReport names unregistered skill %s", name)
+		}
+	}
+	m := regexp.MustCompile("Each skill that writes a report links it: ([^.]*)\\.").FindStringSubmatch(flat(readRepo(t, "AGENTS.md")))
+	if m == nil {
+		t.Fatal("AGENTS.md does not list the skills that write reports")
+	}
+	listed := map[string]bool{}
+	for _, n := range regexp.MustCompile("`([\\w-]+)`").FindAllStringSubmatch(m[1], -1) {
+		listed[n[1]] = true
+	}
+	for name := range reports {
+		if !listed[name] {
+			t.Errorf("AGENTS.md does not list report skill %s", name)
+		}
+	}
+	for name := range listed {
+		if !reports[name] {
+			t.Errorf("AGENTS.md lists %s, which is not in reportSkills", name)
+		}
+	}
 }
 
 // TestReportSkillsLinkVoicePass wants each report-writing skill to link the
@@ -243,32 +343,62 @@ func TestReportSkillsLinkVoicePass(t *testing.T) {
 				step, _, _ := strings.Cut(rest, "\n\n")
 				part = flat(step)
 			}
-			if !strings.Contains(part, "]("+s.link+")") && !strings.Contains(part, "`"+s.link+"`") {
+			if !strings.Contains(part, "]("+s.link+")") {
 				t.Fatalf("%s does not link the report voice pass %s", s.file, s.link)
 			}
-			target := filepath.Join(repoRoot(), filepath.Dir(s.file), s.link)
-			got, err := os.ReadFile(target)
-			if err != nil {
-				t.Fatalf("voice pass link does not resolve: %v", err)
-			}
-			for !invokesVoice(got) {
-				// A review wrapper names the shared pass, which invokes the skill.
-				m := regexp.MustCompile(`\]\(((?:\.\./)+write-like-me/references/report-voice\.md)\)`).FindSubmatch(got)
-				if m == nil {
-					t.Fatalf("%s does not lead to a pass that invokes write-like-me", target)
-				}
-				target = filepath.Join(filepath.Dir(target), string(m[1]))
-				if got, err = os.ReadFile(target); err != nil {
-					t.Fatal(err)
-				}
+			if err := followVoiceLinks(filepath.Join(repoRoot(), filepath.Dir(s.file), s.link)); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}
 }
 
+// followVoiceLinks follows report voice pass links from target until it
+// reaches a file that invokes write-like-me. A loop or a dead end fails.
+func followVoiceLinks(target string) error {
+	link := regexp.MustCompile(`\]\(((?:\.\./)*(?:write-like-me/)?references/report-voice\.md)\)`)
+	seen := map[string]bool{}
+	for {
+		target = filepath.Clean(target)
+		if seen[target] {
+			return fmt.Errorf("voice pass links loop back to %s", target)
+		}
+		seen[target] = true
+		got, err := os.ReadFile(target)
+		if err != nil {
+			return fmt.Errorf("voice pass link does not resolve: %v", err)
+		}
+		if invokesVoice(got) {
+			return nil
+		}
+		m := link.FindSubmatch(got)
+		if m == nil {
+			return fmt.Errorf("%s does not lead to a pass that invokes write-like-me", target)
+		}
+		target = filepath.Join(filepath.Dir(target), string(m[1]))
+	}
+}
+
+func TestFollowVoiceLinksStopsOnLoop(t *testing.T) {
+	dir := t.TempDir()
+	self := filepath.Join(dir, "references", "report-voice.md")
+	if err := os.MkdirAll(filepath.Dir(self), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(self, []byte("See the [pass](../references/report-voice.md).\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := followVoiceLinks(self); err == nil || !strings.Contains(err.Error(), "loop") {
+		t.Fatalf("want a loop error, got %v", err)
+	}
+}
+
 var (
 	exemptWord = regexp.MustCompile(`(?i)\bexempt\w*\b`)
-	negation   = regexp.MustCompile(`(?i)(\b(no|not|never|skip\w*|without|exempt\w*|except)\b|n't\b)`)
+	negation   = regexp.MustCompile(`(?i)(\b(no|not|never|skip\w*|without|exempt\w*|except|only|optional\w*)\b|n't\b|\bout of\b)`)
+	// asIs matches wording that keeps a report as first written, which
+	// exempts it from the pass even without naming the voice.
+	asIs       = regexp.MustCompile(`(?i)\bas (first |originally )?(drafted|written)\b|\bas[- ]is\b|\bplain wording\b|\bunvoiced\b`)
 	passWord   = regexp.MustCompile(`(?i)\bvoice\b|write-like-me|\b(this|the report) pass\b`)
 	reportWord = regexp.MustCompile(`(?i)\b(reports?|verdicts?|summar(y|ies)|diagnos[ie]s)\b`)
 )
@@ -279,7 +409,7 @@ func exempts(sentence string) bool {
 	if !reportWord.MatchString(sentence) {
 		return false
 	}
-	return exemptWord.MatchString(sentence) || (passWord.MatchString(sentence) && negation.MatchString(sentence))
+	return exemptWord.MatchString(sentence) || asIs.MatchString(sentence) || (passWord.MatchString(sentence) && negation.MatchString(sentence))
 }
 
 func TestExemptsCatchesRewording(t *testing.T) {
@@ -290,6 +420,13 @@ func TestExemptsCatchesRewording(t *testing.T) {
 		"Never run the voice pass on validation verdicts",
 		"Reports to the captain go out without the voice skill",
 		"A lane's summary is not voiced by write-like-me",
+		"Diagnosis reports go out as first drafted",
+		"Captain reports stay out of the voice pass",
+		"Only review reports get the voice pass",
+		"The voice pass is optional for validation verdicts",
+		"Send the report as is",
+		"Keep the summary as written",
+		"Reports to the kernel use plain wording",
 	} {
 		if !exempts(s) {
 			t.Errorf("exempts misses %q", s)
