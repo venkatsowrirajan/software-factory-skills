@@ -48,7 +48,8 @@ artifact to `plan`. It does **not** design the implementation and does **not** i
    still genuinely open.
 7. **Write the artifact** in the schema below and hand it to `plan`. List anything still unresolved
    under *Open assumptions* with the default you're proceeding on — never silently pick. Invoke
-   `factory-reviewer:write-like-me` (or `write-like-me` when listed bare) for the artifact's prose.
+   the `write-like-me` skill for the artifact's prose. If the name is ambiguous, use any listed
+   copy. They are identical.
 
 ## Reject vague delegation
 

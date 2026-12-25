@@ -1,4 +1,5 @@
 {
+  "schema": 1,
   "skills": [
     {
       "name": "implement",
@@ -135,5 +136,19 @@
       "source": null,
       "forked": true
     }
-  ]
+  ],
+  "roles": {
+    "dev": {
+      "skills": ["implement", "simplify", "validate", "pr-fix", "diagnosing-bugs", "write-like-me"],
+      "entry": {"dev": "implement", "dev.follow": "pr-fix"}
+    },
+    "review": {
+      "skills": ["review", "review-core", "review-pr", "write-like-me"],
+      "entry": {"review": "review", "report.pr": "review-pr"}
+    },
+    "captain": {
+      "skills": ["clarify", "plan", "grill-me", "to-tickets", "diagnostic-reasoning", "validation-supervision", "build-write-like-me", "write-like-me"],
+      "entry": {}
+    }
+  }
 }

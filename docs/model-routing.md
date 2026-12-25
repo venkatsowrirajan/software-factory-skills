@@ -9,8 +9,8 @@ The split is simple:
   say it needs a `frontier`, `strong` or `fast` model, plus a few named
   constraints.
 - agent-kernel owns everything that turns a hint into a model: tier
-  definitions, the tier-to-model mapping, any `roles.json` or override table,
-  resolution, leases, budgets and escalation.
+  definitions, the tier-to-model mapping, any routing table such as
+  `roles.json`, overrides, resolution, leases, budgets and escalation.
 
 The agent-kernel catalog design covers that second half:
 
@@ -102,10 +102,11 @@ assigns them one.
 
 ## Resolution and execution
 
-agent-kernel reads the hints from the pinned pack, applies its own table, and
-resolves the result to a model and effort for the active harness. It picks the
-role for each run kind (implementation, PR follow-up, review, report) and
-reserves capacity. The pack doesn't decide any of that.
+agent-kernel reads the hints from the pinned pack, applies its own routing
+table, and resolves the result to a model and effort for the active harness.
+The pack maps each context (`dev`, `dev.follow`, `review`, `report.pr`) to a
+role and its starting skill in `registry.json`. agent-kernel picks the model,
+effort and capacity for that run. The pack doesn't decide any of that.
 
 The model stays fixed per run. A skill can't switch its own session model, and
 resuming a session keeps the same choice.

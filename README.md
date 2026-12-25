@@ -12,6 +12,12 @@ In a kernel review lane, `review` uses the brief's base and head and finishes wi
 
 Each job has exactly one skill. [`registry.json`](registry.json) lists every skill with its job, its owning plugin and how it loads. Every skill we copied is a fork we own. Its `source` is `null`, its `forked` flag is `true`, and [`NOTICE`](NOTICE) credits the upstream repo, path, commit and license it was copied from. The registry's `mirrors` field lists plugins that carry an identical copy, not a second job owner. Each skill's own `SKILL.md` says what it does.
 
+The registry also has a `schema` version and a `roles` map. A role lists the skills one plugin dir needs and, under `entry`, the skill each kernel context starts with. Today's roles mirror the plugins: `dev` (worker skills, entry `implement` for `dev` and `pr-fix` for `dev.follow`), `review` (reviewer skills including `review-core`, entry `review` for `review` and `review-pr` for `report.pr`) and `captain`. Agent-kernel can later assemble one plugin dir per role from this list. A captain session loads the `captain` and `review` roles together, the same way it installs both plugins today, so it gets `review` and `review-pr` from the review role.
+
+Every registered skill belongs to at least one role, unless its entry sets `"unshipped": true`. Entry contexts are `dev`, `dev.follow`, `review` and `report.pr`. Each context belongs to one role, and an entry skill can't be `load: internal`.
+
+`schema` is 1 today. It goes up when a change to `roles` or a skill entry would make an older kernel build the wrong plugin dir, such as a renamed field or a new meaning for an existing one. Adding a role, a skill or an optional field doesn't bump it. A kernel that sees a schema higher than it knows refuses the registry rather than guessing. A registry with no `schema` and no `roles` is a legacy pack, and the kernel loads it by plugin as before. Skillcheck still requires both in this repo. A kernel ignores a role it has no use for. A context with no entry in any role falls back to the kernel's legacy plugin for that lane.
+
 Load modes are `auto`, `typed` and `internal`. Typed skills disable model invocation. Internal skills
 also set `user-invocable: false`, so wrappers read them as shared methods, not user-facing jobs.
 
@@ -43,15 +49,15 @@ In Claude Code:
 
 `write-like-me` writes in your voice from a profile at `~/.config/write-like-me/profile.md`. Without one it follows your rules file, `~/write-like-me.md`, if you have it, and writes plain if you don't. Ask the captain to build your voice profile, and `build-write-like-me` makes it from your PRs, comments, docs and chat. The profile stays on your machine.
 
-The canonical `write-like-me` content lives in `factory-reviewer`. Worker and captain plugins carry copies so each plugin works on its own. Edit the canonical file, copy it to both mirrors, and run skillcheck. It rejects differences in content or files. With captain and reviewer installed together, Copilot lists both voice copies under qualified names. Use `factory-reviewer:write-like-me` in that session, not the ambiguous bare name.
+The canonical `write-like-me` content lives in `factory-reviewer`. Worker and captain plugins carry copies so each plugin works on its own. Edit the canonical file, copy it to both mirrors, and run skillcheck. It rejects differences in content or files. Skill text names other skills by bare name, as in "invoke the `write-like-me` skill", never as `plugin:skill`. That keeps a skill independent of the plugin dir it loads from. When only one copy of a skill is loaded, the bare name is unique. With captain and reviewer installed together, Copilot CLI lists both voice copies under qualified names, and its skill tool rejects the bare `write-like-me` as ambiguous and names both copies. They are identical, so either one works. One plugin dir per session, built from roles, removes the duplicate.
 
-Skills that write prose for people (design docs, requirements, plans, tickets, PR descriptions, commit messages, review comments and replies) set `writes_prose` in the registry and invoke the voice skill using its catalog name, rather than opening its rules or profile files themselves. Reports for a worker, the kernel or the captain don't go through it. `build-write-like-me` may write and check the profile it builds, but it does not read the voice rules file.
+Skills that write prose for people (design docs, requirements, plans, tickets, PR descriptions, commit messages, review comments and replies) set `writes_prose` in the registry and invoke the voice skill by bare name, rather than opening its rules or profile files themselves. Reports for a worker, the kernel or the captain don't go through it. `build-write-like-me` may write and check the profile it builds, but it does not read the voice rules file.
 
 ## Changing a skill
 
 A change gets to workers in four steps:
 
-1. Open a PR. CI's `check` job runs gofmt, `go vet`, `go test` and `go run ./tools/skillcheck`. Skillcheck checks every plugin's metadata and registry entries. It also rejects duplicate jobs, unequal mirrors, direct voice-file references outside `write-like-me`, prose-writing skills that never invoke it, and delivery commands in either lane plugin (`git push`, `git worktree`, or gh's `pr`, `api` or `repo` commands). [AGENTS.md](AGENTS.md) has the rest of the rules.
+1. Open a PR. CI's `check` job runs gofmt, `go vet`, `go test` and `go run ./tools/skillcheck`. Skillcheck checks every plugin's metadata and registry entries. It also rejects duplicate jobs, unequal mirrors, direct voice-file references outside `write-like-me`, prose-writing skills that never invoke it, plugin-qualified skill names, duplicate keys in `registry.json`, a skill name in two registry entries, role problems (unregistered or unlisted skills, unknown fields in a role, unknown or repeated entry contexts, internal or out-of-role entries, role names that differ only by case, a prose-writing skill in a role without `write-like-me`), `../` references that leave the role or the skills dir, a missing or unknown registry `schema`, and delivery commands in either lane plugin (`git push`, `git worktree`, or gh's `pr`, `api` or `repo` commands). [AGENTS.md](AGENTS.md) has the rest of the rules.
 2. Run the evals on the new pack and commit the result.
 3. Run the release gate, `go run ./tools/release -tag vX.Y.Z`. It compares the result with the last tag's and refuses when a task that passed there failed all three of its runs, or a per-lane metric got worse by more than one lane's worth.
 4. When it passes, it tags HEAD and pushes the tag. Dev lanes get the change once someone pins the new tag. Report and review lanes will use that pin too once the separate agent-kernel change lands.
@@ -73,7 +79,7 @@ Current tasks measure dev workers, and results identify the `factory-worker` tre
 ## What's where
 
 - `plugins/`: the three plugins, one dir per skill.
-- `registry.json`: every skill's job, owning plugin, mirrors, load mode, whether it was forked from upstream and whether it writes prose. `source` is always `null`.
+- `registry.json`: every skill's job, owning plugin, mirrors, load mode, whether it was forked from upstream and whether it writes prose. `source` is always `null`. Top-level `schema` and `roles` say which skills each role's plugin dir carries.
 - `.claude-plugin/`: the marketplace manifest for installing the plugins.
 - `evals/`: the eval tasks, fixture repos and committed results.
 - `tools/`: the Go commands. `skillcheck` checks the skills against the registry, `eval` runs the evals, and `release` is the gate. agent-kernel turns failed lanes into skill fix PRs with `ak mine` ([docs/skills.md](https://github.com/venkatsowrirajan/agent-kernel/blob/main/docs/skills.md#mining-failures-into-skill-fixes)).
