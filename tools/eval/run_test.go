@@ -5,7 +5,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -24,6 +26,19 @@ title=$(cat "$AK_HOME/title" 2>/dev/null)
 case "$1" in
 supervise)
 	[ "$FAKE_AK_BROKEN" = supervise ] && { echo "ak: database is locked" >&2; exit 1; }
+	if [ -n "$FAKE_HC_DIR" ]; then
+		echo $$ > "$FAKE_HC_DIR/supervise.$$.pid"
+		# A core of the home's hc session that daemonizes, as herdr-core does,
+		# in the state dir FAKE_HC_STATE names in AK_HC_ENV.
+		tag=ak-$(printf %s "$AK_HOME" | sha256sum | cut -c1-8)
+		state=$(printf %s "$AK_HC_ENV" | tr ',' '\n' | sed -n 's/^ *FAKE_HC_STATE=//p')
+		p="$FAKE_HC_DIR/$state/$tag.pid"
+		mkdir -p "$FAKE_HC_DIR/$state"
+		setsid sh -c "echo \$\$ > '$p.tmp' && mv '$p.tmp' '$p'; exec sleep 300" </dev/null >/dev/null 2>&1 &
+		i=0
+		while [ ! -f "$p" ] && [ $i -lt 200 ]; do sleep 0.01; i=$((i+1)); done
+		[ -f "$p" ] && echo "start $tag" >> "$FAKE_HC_DIR/cores.log"
+	fi
 	echo "ak: supervising $AK_HOME (tmux -L x), up to 2 live lanes" >&2
 	trap 'exit 0' TERM INT
 	while :; do sleep 0.05; done ;;
@@ -60,6 +75,24 @@ scorecard)
 	esac ;;
 *) echo "fake ak: unexpected $*" >&2; exit 1 ;;
 esac
+`
+
+// fakeHC stops the core of the hc session it is routed to, HC_SOCKET first
+// as in hc, by killing the pid in $FAKE_HC_DIR/$FAKE_HC_STATE/<session>.pid.
+// It logs "stop <session>" in $FAKE_HC_DIR/cores.log and keeps the pid file
+// as <session>.stopped.
+const fakeHC = `#!/bin/sh
+[ "$1 $2 $3" = "server stop --json" ] || { echo "fake hc: unexpected $*" >&2; exit 1; }
+s=${HC_SOCKET:+$(basename "$HC_SOCKET" .sock)}
+s=${s:-$HC_SESSION}
+p="$FAKE_HC_DIR/$FAKE_HC_STATE/$s.pid"
+if [ -n "$FAKE_HC_DIR" ] && [ -f "$p" ] && kill "$(cat "$p")"; then
+	mv "$p" "${p%.pid}.stopped"
+	echo "stop $s" >> "$FAKE_HC_DIR/cores.log"
+	echo '{"stopped":true}'
+	exit 0
+fi
+echo '{"stopped":false}'
 `
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -114,11 +147,16 @@ func fakePath(t *testing.T) (log string) {
 	t.Helper()
 	bin := t.TempDir()
 	write(t, filepath.Join(bin, "ak"), fakeAK)
+	write(t, filepath.Join(bin, "hc"), fakeHC)
 	log = filepath.Join(t.TempDir(), "ak.log")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FAKE_AK_LOG", log)
 	t.Setenv("AK_HOME", "/must/not/be/used")
 	t.Setenv("AK_TOKEN", "worker-token")
+	t.Setenv("AK_HC", "hc")
+	for _, k := range []string{"AK_HC_SESSION", "AK_HC_SOCKET", "AK_HC_ENV", "AK_SESSION_BACKEND", "FAKE_HC_DIR", "FAKE_HC_STATE"} {
+		t.Setenv(k, "")
+	}
 	return log
 }
 
@@ -411,5 +449,112 @@ func TestRunRecordsTheTaskAndFixtureHashes(t *testing.T) {
 		Fixture: git(t, root, "rev-parse", "HEAD:evals/fixtures/fx.bundle")}}
 	if !reflect.DeepEqual(res.Defs, want) {
 		t.Fatalf("defs %+v, want %+v", res.Defs, want)
+	}
+}
+
+// alive reports whether the process in a pid file runs.
+func alive(t *testing.T, pidFile string) bool {
+	t.Helper()
+	b, err := os.ReadFile(pidFile)
+	if err != nil {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return syscall.Kill(pid, 0) == nil
+}
+
+// fakeCores is where the fake hc keeps its cores' pid files. It kills the
+// cores and fake supervisors a failed test leaves running.
+func fakeCores(t *testing.T) string {
+	t.Helper()
+	cores := t.TempDir()
+	t.Setenv("FAKE_HC_DIR", cores)
+	t.Cleanup(func() {
+		filepath.WalkDir(cores, func(p string, d os.DirEntry, err error) error {
+			if err != nil || !strings.HasSuffix(p, ".pid") {
+				return nil
+			}
+			b, _ := os.ReadFile(p)
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
+				syscall.Kill(pid, syscall.SIGTERM)
+			}
+			return nil
+		})
+	})
+	return cores
+}
+
+func TestRunStopsEachHomesHcCoreAndNoOther(t *testing.T) {
+	fakePath(t)
+	cores := fakeCores(t)
+	t.Setenv("AK_SESSION_BACKEND", "hc")
+	// The cores live in a state dir only AK_HC_ENV tells hc about.
+	t.Setenv("AK_HC_ENV", "FAKE_HC_STATE=xdg")
+	state := filepath.Join(cores, "xdg")
+	// The user's own core, which an HC_SOCKET from their terminal routes to.
+	user := exec.Command("sleep", "300")
+	if err := user.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer user.Process.Kill()
+	write(t, filepath.Join(state, "default.pid"), strconv.Itoa(user.Process.Pid))
+	t.Setenv("HC_SOCKET", filepath.Join(t.TempDir(), "default.sock"))
+	t.Setenv("HC_SESSION", "default")
+
+	root := packRepo(t, "quick", "slow")
+	cfg := testConfig(root)
+	var out strings.Builder
+	cfg.Log = &out
+	if _, err := Run(cfg); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(cores, "cores.log"))
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	started, stopped := map[string]bool{}, map[string]bool{}
+	for _, l := range lines {
+		verb, tag, _ := strings.Cut(l, " ")
+		switch {
+		case verb == "start" && !started[tag]:
+			started[tag] = true
+		case verb == "stop" && started[tag] && !stopped[tag]:
+			stopped[tag] = true
+		default:
+			t.Errorf("cores.log: unexpected %q in\n%s", l, b)
+		}
+	}
+	// One run of quick and three of slow, each in a home of its own.
+	if len(started) != 4 {
+		t.Fatalf("want a core started for each of 4 runs, got %d:\n%s", len(started), b)
+	}
+	for tag := range started {
+		if !stopped[tag] {
+			t.Errorf("%s: the home's core was never stopped", tag)
+		}
+		if alive(t, filepath.Join(state, tag+".stopped")) {
+			t.Errorf("%s: the home's core outlived its run", tag)
+		}
+	}
+	if !alive(t, filepath.Join(state, "default.pid")) {
+		t.Error("the user's own core was stopped")
+	}
+	if strings.Contains(out.String(), "hc server stop") {
+		t.Errorf("the runner reported a failed stop:\n%s", out.String())
+	}
+}
+
+func TestRunLeavesASharedHcCoreUp(t *testing.T) {
+	fakePath(t)
+	cores := fakeCores(t)
+	t.Setenv("AK_HC_SESSION", "shared")
+	root := packRepo(t, "quick")
+	if _, err := Run(testConfig(root)); err != nil {
+		t.Fatal(err)
+	}
+	pids, _ := filepath.Glob(filepath.Join(cores, "ak-*.pid"))
+	if len(pids) != 1 || !alive(t, pids[0]) {
+		t.Fatalf("with AK_HC_SESSION the core isn't the home's to stop, got %v", pids)
 	}
 }
