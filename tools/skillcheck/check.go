@@ -488,10 +488,11 @@ func checkDuplicateKeys(path string) error {
 		case json.Delim('{'):
 			// Only two objects decode into maps: the one under the top-level
 			// roles key (depth 1) and the one under entry inside a role
-			// (depth 3). encoding/json matches both keys case-insensitively.
+			// (depth 3). encoding/json matches the names roles and entry
+			// case-insensitively.
 			isMap := top != nil && top.object &&
 				((len(stack) == 1 && strings.EqualFold(top.last, "roles")) ||
-					(len(stack) == 3 && !stack[1].fold && strings.EqualFold(top.last, "entry")))
+					(len(stack) == 3 && stack[1].object && !stack[1].fold && strings.EqualFold(top.last, "entry")))
 			stack = append(stack, &frame{object: true, fold: !isMap, key: true})
 			continue
 		case json.Delim('['):

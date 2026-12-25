@@ -681,6 +681,22 @@ func TestMapOrStructByDepth(t *testing.T) {
 			t.Fatalf("want skills and Skills folded inside a role named entry, got %v", err)
 		}
 	})
+	t.Run("role named roles is a struct", func(t *testing.T) {
+		files := goodTree()
+		files["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"roles":{"skills":["implement"],"Skills":["implement"]},`, 1)
+		err := keysErr(Check(writeTree(t, files)))
+		if err == nil || !strings.Contains(err.Error(), `keys "skills" and "Skills" match case-insensitively`) {
+			t.Fatalf("want skills and Skills folded inside a role named roles, got %v", err)
+		}
+	})
+	t.Run("Roles key is a map", func(t *testing.T) {
+		files := goodTree()
+		files["registry.json"] = strings.Replace(strings.Replace(goodRegistry, `"roles":{`, `"Roles":{`, 1),
+			`"captain":{`, `"dev2":{"skills":["implement"],"entry":{}},"DEV2":{"skills":["implement"],"entry":{}},"captain":{`, 1)
+		if err := keysErr(Check(writeTree(t, files))); err != nil {
+			t.Fatalf("role names under Roles must not be folded: %v", err)
+		}
+	})
 	t.Run("Entry key is a map", func(t *testing.T) {
 		files := goodTree()
 		files["registry.json"] = strings.Replace(goodRegistry, `"entry":{"dev":"implement"}`, `"Entry":{"dev":"implement","DEV":"implement"}`, 1)
