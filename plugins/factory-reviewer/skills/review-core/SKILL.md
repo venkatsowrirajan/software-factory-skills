@@ -151,8 +151,10 @@ strengths, skip reasons and limitations separately. Missing evidence cannot prod
 Validate anchors mechanically against `git diff --unified=0 "$MERGE_BASE" "$HEAD_SHA"`: parse each
 `@@ -old,count +new,count @@` interval and require the path, side and line to lie within a nonempty
 changed interval on that side. For explicit uncommitted scope check staged and unstaged hunks and
-the actual added lines of untracked files. Context lines outside changed intervals do not qualify.
-A finding the verdict reference lets anchor to a `path` alone, such as a missing ask, a deleted line
-or a whole-file issue, is still a finding, with that path as its `where`. It only can't become an
-inline comment. Other evidence with no valid anchor stays an unanchored limitation or excluded
-candidate, never an invented inline finding. Recheck anchors after any wording pass.
+the actual added lines of untracked files. Context lines outside changed intervals do not qualify. A
+finding the verdict reference lets anchor to a `path` alone, such as a missing ask or a whole-file
+issue, is still a finding, with that path as its `where`. It only can't become an inline comment. A
+finding on a deleted line keeps its valid left-side anchor for drafts, and its verdict `where` is
+the path alone, since the head has no such line. Other evidence with no valid anchor stays an
+unanchored limitation or excluded candidate, never an invented inline finding. Recheck anchors after
+any wording pass.
