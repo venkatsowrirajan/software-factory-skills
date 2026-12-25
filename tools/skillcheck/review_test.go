@@ -170,3 +170,50 @@ func TestReviewGuidanceSource(t *testing.T) {
 		})
 	}
 }
+
+// TestReviewLogEntry pins the review log format another tool copies into the
+// PR body, and checks that review-pr tells every report to end with it.
+func TestReviewLogEntry(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	dir := filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills/review-pr")
+	read := func(name string) string {
+		t.Helper()
+		body, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	if skill := read("SKILL.md"); !strings.Contains(skill, "(references/review-log.md)") {
+		t.Fatal("review-pr SKILL.md does not link references/review-log.md")
+	}
+	_, rest, ok := strings.Cut(read("references/review-log.md"), "```markdown\n")
+	if !ok {
+		t.Fatal("review log reference has no markdown template")
+	}
+	template, _, ok := strings.Cut(rest, "\n```")
+	if !ok {
+		t.Fatal("review log template has no closing fence")
+	}
+	lines := strings.Split(template, "\n")
+	want := []string{
+		"<!-- review-log:entry v1 -->",
+		"### Round <N> at <short sha> (<YYYY-MM-DD>)",
+		"**Result:** ",
+		"**Counts:** blocking <b>, should-fix <s>, nits <n>, needs user decision <d>",
+		"**Method:** review-pr (<depth>); independent sub-agent: ",
+		"**Earlier items:** ",
+		"**Findings:**",
+		"- <id> (<severity>) <one-line summary> (<file:line>)",
+		"**Needs user decision:** ",
+		"<!-- review-log:end -->",
+	}
+	if len(lines) != len(want) {
+		t.Fatalf("review log template has %d lines, want %d:\n%s", len(lines), len(want), template)
+	}
+	for i, prefix := range want {
+		if !strings.HasPrefix(lines[i], prefix) {
+			t.Errorf("review log line %d: want prefix %q, got %q", i+1, prefix, lines[i])
+		}
+	}
+}
