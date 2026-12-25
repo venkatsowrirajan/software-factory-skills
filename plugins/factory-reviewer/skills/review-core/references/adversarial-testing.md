@@ -35,8 +35,9 @@ Before you wait on it, tell the host how long you expect to wait when it takes s
 as agent-kernel's `progress` with `wait_minutes`. A run its timeout killed is a timeout, not a test
 failure. Record it as a timeout with the command, the limit and how far it got, and rerun it with a
 longer limit or a narrower scope before you draw a conclusion from it. Don't return findings, and
-never approve, before every run you launched has finished and you have read its result. A run that
-is still going or was lost is a limitation, not a pass.
+never approve, before every run you launched has finished and you have read its result. Stop with
+a run still going only when you can't wait any longer, such as when the lane's budget runs out or
+the run was lost. Then report that run as a limitation, never as a pass, and don't approve.
 
 Record exact commands, results on head and base, setup differences and limitations. Preserve custom
 test source in the evidence report or completion summary before scratch cleanup. Do not claim tests

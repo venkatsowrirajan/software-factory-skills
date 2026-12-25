@@ -136,10 +136,10 @@ shape, helpers or callers, or were copied from it. Search for the pattern, not o
 
 - **Fix every in-scope occurrence in this PR**, each with a regression test that goes red before
   the fix and green after. In scope means the same defect with the same fix, in code this change
-  can reach, while the diff stays within the PR size limit.
+  can reach, while the diff stays within the PR size limit. That limit is about 1,000 changed lines
+  including tests. It's a rule of thumb, so a sweep that goes somewhat over it is fine.
 - **List the rest as side findings** in your report, each with its `file:line` and why you left it:
-  a different fix, code this change doesn't own, or past the size limit. Stop fixing before the diff
-  would cross the limit, and list what's left instead.
+  a different fix, code this change doesn't own, or a diff that would grow well past the limit.
 
 ## Phase 6: Cleanup
 

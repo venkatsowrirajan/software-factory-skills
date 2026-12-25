@@ -45,8 +45,9 @@ stalls") rather than inventing a different design.
    stop and raise `needs_decision` with a proposed split point instead of continuing.
 8. **Next slice.** Repeat 4–7 until every task in the plan is done. Hold scope: implement the plan, not
    adjacent improvements you notice along the way (note them for later). The bug you are fixing,
-   found again in a sibling module, isn't an adjacent improvement. Fix it in this PR within the PR
-   size limit, as the `diagnosing-bugs` skill's sibling sweep says, and list the rest as side findings.
+   found again in a sibling module, isn't an adjacent improvement. For every bug-fix brief, run the
+   `diagnosing-bugs` skill's sibling sweep (Phase 5) once you know the root cause. It says which
+   occurrences to fix in this PR and which to list as side findings.
 9. **Final verification.** Run the full build and test suite once. This is implement's own green
    self-check, **not** the formal quality gate — `validate` independently runs the repo's full ordered
    gates and owns the authoritative go/no-go. Invoke `write-like-me` for any PR description,
@@ -79,7 +80,8 @@ Report it with `blocked` rather than guessing around it.
 - Writing all the tests up front instead of one failing test per cycle.
 - A broken or red state left between slices — every commit must be green.
 - Mixing unrelated changes into one slice or one commit.
-- Touching files outside the plan's scope, or "improving" adjacent code while you're in there.
+- Touching files outside the plan's scope, or "improving" adjacent code while you're in there,
+  except the sibling sweep for a bug you fix.
 - Assuming a build/test command instead of using the repo's own (Makefile / package.json / CI).
 - Ignoring repo/global AGENTS.md guidance or silently choosing between conflicting instructions.
 - Inventing a different design because a plan decision seemed wrong. Make the smallest ruling that
@@ -92,7 +94,7 @@ Report it with `blocked` rather than guessing around it.
 - [ ] Every behavior was driven by a failing test first (Prove-It for bugs); no refactor happened while red.
 - [ ] Targeted tests + typecheck ran continuously; the full suite passed once at the end.
 - [ ] Build and existing tests were green between every slice — no red state was committed.
-- [ ] Only files in the plan's scope were touched; no unrelated changes rode along.
+- [ ] Only files in the plan's scope, or in the sibling sweep for a bug you fixed, were touched; no unrelated changes rode along.
 - [ ] The repo's own build/test commands were used, not an assumed toolchain.
 - [ ] Every plan gap became a recorded ruling or a question. Blockers were reported, not guessed around.
 - [ ] No PR was opened and no next skill was invoked — implementation just returned.

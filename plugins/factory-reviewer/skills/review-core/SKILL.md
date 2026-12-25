@@ -120,8 +120,8 @@ Check for the same defect elsewhere in the diff's siblings. For each bug you fou
 change fixes, name the pattern and search the files and functions that share the faulty code's
 shape, helpers or callers, or were copied from it. Search for the pattern, not only the symbol. An
 occurrence in a changed file is a finding of its own. An occurrence on untouched lines of a sibling
-is related, so don't exclude it. Keep it as pre-existing for the caller to handle. A fix that leaves
-its own defect in a sibling is incomplete.
+is related, so don't exclude it. Keep it as pre-existing for the caller to handle. When the change
+fixes a defect that a sibling still has, say in that finding that the fix is partial.
 
 Merge duplicates across roles. Existing ledger findings keep their IDs. Mark already-raised PR
 comments and resolved threads as duplicates for the caller's report, never draft them again.
