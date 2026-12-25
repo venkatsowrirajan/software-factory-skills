@@ -22,7 +22,7 @@ GitHub access, persistent ledger or personal captain notes. Missing inputs stay 
 use standalone mode. If the snapshot is closed or merged, report that state and stop.
 Write only to paths the brief allows. For summary-only briefs, return all drafts and evidence in
 the summary. Finish through the brief's `complete`, including actual head, findings, postable
-drafts, tests and limitations. The live PR moving does not change this review's scope.
+drafts, tests, limitations and the verdict block. The live PR moving does not change this review's scope.
 
 **Standalone captain session:** bind `PR` (URL or owner/repo#number), read the core ledger, PR state,
 live head, every review, inline comment and reply. Closed or merged means record the state and stop.
@@ -69,7 +69,11 @@ Apply [the final wording and mechanical checks](references/postable-text.md) onl
 head/base adversarial test source and results, earlier-finding status, "Dropped, user's call",
 commands run and limitations. Run the [report voice pass](references/report-voice.md) on the
 report's prose, findings and summary included, keeping code, references, quotes, output, headings
-and markers exact. Then end every report, and the lane's summary for summary-only briefs, with
+and markers exact. Then add the typed [verdict block](../review-core/references/verdict.md) for
+this head. Its findings are the regressions, worsened defects and earlier open items at their
+mapped severity, proven pre-existing issues in touched code as `nit`, and review-intent's ask-user
+findings. Dropped candidates stay out. Its `verdict` is `approve` only when the suggested event is
+`APPROVE`. Then end every report, and the lane's summary for summary-only briefs, with
 exactly one [review log entry](references/review-log.md) for the latest round. The report pass
 skips that entry, which gets its own voice pass and checks. After that, update standalone ledger
 files and append the round as "not posted". In lanes return updates locally without touching the

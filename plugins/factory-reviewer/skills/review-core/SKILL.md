@@ -8,8 +8,9 @@ user-invocable: false
 # Review core
 
 Shared engine only. The caller owns audience, rounds, pre-existing disposition and output. Read
-[severity](references/severity.md), [adversarial testing](references/adversarial-testing.md) and
-[ledger](references/ledger.md). Return neutral findings, never voice, comments or forge actions.
+[severity](references/severity.md), [adversarial testing](references/adversarial-testing.md),
+[ledger](references/ledger.md) and [verdict](references/verdict.md). Return neutral findings,
+never voice, comments or forge actions.
 This contract overrides conflicting instructions in bundled roles.
 
 ## 1. Scope and the should-review gate
@@ -96,6 +97,11 @@ runtime performance in that order. When requested, add a read-only simplificatio
 abstraction, dead code and duplication. Use the harness code-review agent when available. On Claude,
 also run `/code-review xhigh` on the same range when supported, without widening scope or authority.
 
+On every review that isn't skipped, run the intent pass: read `../review-intent/SKILL.md` and run
+it on the same pinned range, intent and changed paths. Caller-selected aspects never drop it.
+Its intent and scope findings join the Spec axis. Its ask-user findings, coverage record and risk
+level go into the output below.
+
 ## 3. Prove, score and consolidate
 
 Run the selected testing depth from the reference. Every bug needs a deterministic test or a concrete
@@ -125,11 +131,13 @@ concrete fix, never `todo`, `fixme` or `tbd` placeholders.
 
 ## 4. Neutral output and checks
 
-Return an ordered structured findings set with `id`, `severity`, `confidence`, `file:line`, `side`,
-`axis` (Standards or Spec), `evidence`, `fix`, and `classification` (regression, worsened or
-pre-existing). Record test results on both revisions or explicit gaps. Worsened means an existing
-defect has demonstrably greater impact on head. If classification is unproved, report that gap and
-do not invent regression evidence. Include stable ledger history, excluded candidates, coverage,
+Return an ordered structured findings set with `id`, `severity` (or the `ask_user` class from
+review-intent), `confidence`, `file:line`, `side`, `axis` (Standards or Spec), `evidence`, `fix`,
+and `classification` (regression, worsened or pre-existing). Return review-intent's `reviewed` and
+`unreviewed` paths and its risk level and reason, which the caller's verdict block carries.
+Record test results on both revisions or explicit gaps. Worsened means an existing defect has
+demonstrably greater impact on head. If classification is unproved, report that gap and do not
+invent regression evidence. Include stable ledger history, excluded candidates, coverage,
 strengths, skip reasons and limitations separately. Missing evidence cannot produce a clean verdict.
 
 Validate anchors mechanically against `git diff --unified=0 "$MERGE_BASE" "$HEAD_SHA"`: parse each
