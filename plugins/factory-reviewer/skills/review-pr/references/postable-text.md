@@ -1,9 +1,9 @@
 # Final pass for text under the user's name
 
 Use only for comments on others' PRs, replies on the user's own PR threads, PR descriptions and
-other text delivered under their name. Never use on worker reports, evidence or kernel verdicts.
-The one exception is the prose of the [review log entry](review-log.md) that ends a review-pr
-report, since it goes into the PR description. Run only check 2 on it.
+other text delivered under their name. Reports, evidence and kernel verdicts get the
+[report voice pass](report-voice.md) instead. The prose of the [review log entry](review-log.md)
+that ends a review-pr report also goes into the PR description, so run only check 2 on it.
 
 Freeze the ordered core findings first: IDs, severity, confidence, path, side, line, evidence,
 classification and fixes. Apply severity prefixes from core before the voice pass.
@@ -14,8 +14,9 @@ descriptions.
 The voice rewrites wording only. It must not add, drop or reorder findings, change severity,
 prefixes or anchors, weaken evidence, or alter the requested fix. Only the voice skill reads the
 user's rules and profile. Ask it to return the banned-word list needed for checking along with its
-rewrite, outside postable text. If unavailable, state the limitation, never claim personal-voice
-compliance.
+rewrite, outside postable text. If unavailable, say so and never claim personal-voice compliance.
+That note alone doesn't block `clean` or `APPROVE`, but check 2 is then incomplete, and an
+incomplete check 2 is a review limitation that does.
 
 After rewriting, run mechanical checks, not just another prose read:
 

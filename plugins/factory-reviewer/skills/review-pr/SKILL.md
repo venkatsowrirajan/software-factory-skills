@@ -67,11 +67,13 @@ Apply [the final wording and mechanical checks](references/postable-text.md) onl
 
 `$OUT/report.md` holds the evidence: summary and overall take, findings table with classifications,
 head/base adversarial test source and results, earlier-finding status, "Dropped, user's call",
-commands run and limitations. No voice pass on this worker report, except its last part. Every
-report, and the lane's summary for summary-only briefs, ends with exactly one
-[review log entry](references/review-log.md) for the latest round, its prose in the user's voice.
-Update standalone ledger files and append the round as "not posted". In lanes return updates
-locally without touching the persistent ledger.
+commands run and limitations. Run the [report voice pass](references/report-voice.md) on the
+report's prose, findings and summary included, keeping code, references, quotes, output, headings
+and markers exact. Then end every report, and the lane's summary for summary-only briefs, with
+exactly one [review log entry](references/review-log.md) for the latest round. The report pass
+skips that entry, which gets its own voice pass and checks. After that, update standalone ledger
+files and append the round as "not posted". In lanes return updates locally without touching the
+persistent ledger.
 
 ## Approval boundary
 
