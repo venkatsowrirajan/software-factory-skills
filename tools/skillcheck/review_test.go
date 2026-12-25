@@ -531,6 +531,28 @@ func TestReviewVerdict(t *testing.T) {
 	if err := json.Unmarshal([]byte(blocks[0][1]), &keys); err != nil {
 		t.Fatal(err)
 	}
+	if string(keys["findings"]) == "null" || v.Findings == nil {
+		t.Error("verdict example findings must be a list, not null")
+	}
+	// The reference itself quotes no other JSON with a top-level schema key.
+	schemaBlocks, fence := 0, []string(nil)
+	for _, line := range strings.Split(ref, "\n") {
+		switch {
+		case fence == nil && strings.HasPrefix(line, "```"):
+			fence = []string{}
+		case fence != nil && line == "```":
+			var obj map[string]json.RawMessage
+			if json.Unmarshal([]byte(strings.Join(fence, "\n")), &obj) == nil && obj["schema"] != nil {
+				schemaBlocks++
+			}
+			fence = nil
+		case fence != nil:
+			fence = append(fence, line)
+		}
+	}
+	if schemaBlocks != 1 {
+		t.Errorf("verdict reference has %d fenced JSON blocks with a schema key, want only the example", schemaBlocks)
+	}
 	var got []string
 	for k := range keys {
 		got = append(got, k)
@@ -564,8 +586,8 @@ func TestReviewVerdict(t *testing.T) {
 			t.Errorf("verdict example finding %+v", f)
 		}
 	}
-	if !seen["ask_user"] || !lineless {
-		t.Error("verdict example needs an ask_user finding and a finding anchored to a path alone")
+	if !seen["ask_user"] || !seen["nit"] || !lineless {
+		t.Error("verdict example needs an ask_user finding, a nit and a finding anchored to a path alone")
 	}
 
 	// The example obeys its own rules.
@@ -610,8 +632,13 @@ func TestReviewVerdict(t *testing.T) {
 		"`verdict` is `approve` only when there is no `blocking`, `should_fix` or `ask_user` finding, `coverage.unreviewed` is empty and no review limitation remains.",
 		"Anything else is `request_changes`. An unreviewed path is a review limitation in every wrapper.",
 		"A `request_changes` with no findings is valid.",
-		"`ask_user` findings force `request_changes` but never go back to the author to fix.",
-		"A skipped review, from review-core's should-review gate or a closed or merged PR, still emits the block: `request_changes`, no findings, every changed path in `unreviewed`, and a `risk.reason` that starts with `Skipped:`",
+		"`ask_user` findings force `request_changes` but never go back to the author to fix. The user answers them.",
+		"Nits alone don't stop `approve`.",
+		"`risk.level` `medium`, and a `risk.reason` that starts with `Skipped:`",
+		"Check before emitting: both SHAs are 40 lowercase hex characters,",
+		"every `path:line` passed review-core's anchor check,",
+		"the two coverage lists together match the deduped output of `git diff -z --name-only \"$MERGE_BASE\" \"$HEAD_SHA\"` exactly.",
+		"A skipped review, from review-core's should-review gate or a closed or merged PR, still emits the block: `request_changes`, no findings, every changed path in `unreviewed`, `risk.level` `medium`, and a `risk.reason` that starts with `Skipped:`",
 		"A skip is never a clean approval.",
 		"Uncommitted scope has no commit that holds what was reviewed, so it emits no block.",
 		"`head_sha` equals `git rev-parse HEAD` in the checkout and the head the caller pinned",
@@ -625,6 +652,7 @@ func TestReviewVerdict(t *testing.T) {
 		"Return review-intent's `reviewed` and `unreviewed` paths and its risk level and reason, which the caller's verdict block carries.",
 		"[verdict](references/verdict.md)",
 		"so it emits no verdict block.",
+		"A finding the verdict reference lets anchor to a `path` alone, such as a missing ask, a deleted line or a whole-file issue, is still a finding, with that path as its `where`.",
 	)
 	intent := read("review-intent/SKILL.md")
 	for _, h := range []string{"## 1. Bind the stated intent", "## 2. Intent and scope pass", "## 3. Ask-user class", "## 4. Coverage record", "## 5. Overall risk"} {
@@ -633,7 +661,10 @@ func TestReviewVerdict(t *testing.T) {
 		}
 	}
 	pinned("review-intent/SKILL.md",
+		"review-core runs this pass on every review that isn't skipped,",
 		"Class such a finding `ask_user` instead of giving it a severity:",
+		"An `ask_user` finding still needs evidence, confidence of at least 80 and an anchor.",
+		"| `medium` | Logic changes in shared or exercised code that the tests or traces cover, or any unreviewed path. |",
 		"never to the author or `pr-fix` as a fix.",
 		"Any open `ask_user` finding forces `request_changes`",
 		"A finding with no added line to point at, such as a missing ask, anchors to the path alone",
@@ -652,6 +683,7 @@ func TestReviewVerdict(t *testing.T) {
 		"| `verdict` `approve` | the `approve` tool, with the block in its summary |",
 		"| `verdict` `request_changes` | the `request_changes` tool, even with no findings |",
 		"| finding `severity` `ask_user` | `should_fix`, with `text` starting `ask_user:` |",
+		"| finding `severity` `blocking`, `should_fix`, `nit` | the same severity |",
 		"Call `request_changes` whenever the block's `verdict` isn't `approve`, and `approve` only when it is.",
 		"Write the block as your last message before that call, so the transcript keeps it.",
 		"with severities mapped by the table, which wins over the block's own severity names.",
@@ -670,5 +702,14 @@ func TestReviewVerdict(t *testing.T) {
 		"Dropped candidates stay out.",
 		"so it is `approve` exactly when the review log result is `clean`, and `request_changes` for `changes requested` and `incomplete`.",
 		"It doesn't follow the suggested GitHub event, so a `COMMENT` draft with only should-fix items still gets `request_changes`.",
+		"If the snapshot is closed or merged, report that state, end with the skip verdict block and the review log entry, and stop.",
+		"Closed or merged means record the state, end the report with the skip verdict block and the review log entry, and stop.",
+		"Review-intent's `ask_user` findings go to **Needs user decision** in the report and the review log entry, never to drafts for the author and never to \"Dropped, user's call\".",
+		"A finding with no valid diff anchor gets no inline comment draft, but it stays a finding with a path-only `where`.",
+		"Everything else, including narrow, duplicate or <80-confidence candidates, goes to",
+	)
+	pinned("review-pr/references/review-log.md",
+		"`clean` needs all of: blocking 0, should-fix 0, no review limitation and no open needs-user-decision item.",
+		"Every open `ask_user` finding in the verdict block is one of these, so `clean` holds exactly when the block's verdict is `approve`.",
 	)
 }

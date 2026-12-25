@@ -31,6 +31,12 @@ such files in prose or quote them without that key.
       "confidence": 85
     },
     {
+      "severity": "nit",
+      "where": "internal/client/retry.go:30",
+      "text": "The name n hides that it counts attempts. Call it attempts.",
+      "confidence": 80
+    },
+    {
       "severity": "ask_user",
       "where": "internal/client/retry.go:12",
       "text": "The task caps retries at 3 on purpose, but the API allows 5. Keep 3?",
@@ -81,13 +87,14 @@ example because of an unreviewed path or a limitation, and the report says why. 
 findings force `request_changes` but never go back to the author to fix. The user answers them.
 
 A skipped review, from review-core's should-review gate or a closed or merged PR, still emits the
-block: `request_changes`, no findings, every changed path in `unreviewed`, and a `risk.reason` that
-starts with `Skipped:` and gives the skip reason. A skip is never a clean approval.
+block: `request_changes`, no findings, every changed path in `unreviewed`, `risk.level` `medium`,
+and a `risk.reason` that starts with `Skipped:` and gives the skip reason. A skip is never a clean
+approval.
 
 Uncommitted scope has no commit that holds what was reviewed, so it emits no block. The report
 says the review was uncommitted and has no verdict block.
 
 Check before emitting: both SHAs are 40 lowercase hex characters, `head_sha` equals
 `git rev-parse HEAD` in the checkout and the head the caller pinned, every `path:line` passed
-review-core's anchor check, and the two coverage lists match the scope command's changed paths
-exactly.
+review-core's anchor check, and the two coverage lists together match the deduped output of
+`git diff -z --name-only "$MERGE_BASE" "$HEAD_SHA"` exactly.
