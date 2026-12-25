@@ -461,9 +461,21 @@ func (r *runner) stopSessions() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	// Stopping a session with no core running is a no-op and starts none.
-	c := exec.CommandContext(ctx, hc, "server", "stop")
+	c := exec.CommandContext(ctx, hc, "server", "stop", "--json")
 	c.Env = append(env, "HC_SESSION="+tag)
-	c.Run()
+	var stderr bytes.Buffer
+	c.Stderr = &stderr
+	out, err := c.Output()
+	if err != nil {
+		r.say("hc server stop for %s: %v: %s", tag, err, strings.TrimSpace(stderr.String()))
+		return
+	}
+	// With the hc backend the supervisor started a core, so one that wasn't
+	// stopped may still be running.
+	var res struct{ Stopped bool }
+	if os.Getenv("AK_SESSION_BACKEND") == "hc" && (json.Unmarshal(out, &res) != nil || !res.Stopped) {
+		r.say("hc server stop for %s stopped no core: %s", tag, strings.TrimSpace(string(out)))
+	}
 }
 
 // lane submits the task and waits for its lane, answering its questions. It
