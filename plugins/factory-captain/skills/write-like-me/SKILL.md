@@ -52,9 +52,9 @@ facts to claim or which actions to take.
 
 ## Reports
 
-When a skill runs the voice pass on a report, follow
-[references/report-voice.md](references/report-voice.md). It keeps code, references, quotes,
-output, headings and machine-read markers exact.
+When a report voice pass invokes this skill, rewrite only the prose it hands you. The pass
+keeps code, references, quotes, output, headings and machine-read markers exact and checks
+them afterwards.
 
 ## Fallback rules
 

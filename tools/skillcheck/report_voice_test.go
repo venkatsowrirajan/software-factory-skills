@@ -156,8 +156,20 @@ func TestSharedReportVoicePass(t *testing.T) {
 	if !strings.Contains(check, "on its own it doesn't change the report's verdict") {
 		t.Error("shared Check section does not scope the missing-voice note to wording")
 	}
-	if !strings.Contains(flat(readRepo(t, "plugins/factory-reviewer/skills/write-like-me/SKILL.md")), "[references/report-voice.md](references/report-voice.md)") {
-		t.Error("write-like-me SKILL.md does not point at its report voice pass")
+	// The full text of each section, so an added bullet or a sentence that
+	// contradicts the pins above fails too.
+	for heading, want := range map[string]string{
+		"## Skip":    "The pass skips text that already passed its own voice pass and checks, and leaves it as it is: - Postable drafts embedded in the report, such as comment bodies, replies, PR descriptions and commit messages. - A review log entry, markers, first line and prose lines alike.",
+		"## Freeze":  "Before the pass, record the facts: the verdict, IDs and their order, severity, confidence, counts, test results and every pass, fail or N/A mark. Also record, byte for byte, every code span, fenced block, quoted passage and heading in the report. Then record these wherever they appear, inside backticks or not: identifiers, commands, SHAs, paths, `file:line` references, URLs, command and error output, template lines, table columns, the brief's verdict field names and enum values, a skill's verdict line and the brief's Final counts section.",
+		"## Rewrite": "Invoke the `write-like-me` skill on the prose only, in the status update register. If the name is ambiguous, use any listed copy. They are identical. The voice changes wording only. Keep these exactly as they are: - Code, identifiers, commands, `file:line` references, SHAs, paths and URLs. - Command output and other error output, such as CI logs, stack traces and test failure text. - Quoted text from a reviewer, the PR or its author, and text from a worker, subagent, the kernel or a tool that the report quotes as data. - Required headings, template lines and table columns. - Machine-read markers and fixed lines, such as the brief's Final counts section, the brief's verdict field names and enum values, and a skill's verdict line.",
+		"## Check":   "After the pass, compare the rewritten report with everything frozen. Compare every code span, fenced block, quoted passage, heading, identifier, command, SHA, path, `file:line` reference, URL, piece of command or error output, template line, table column, verdict field name and value, verdict line and the Final counts section byte for byte with the frozen copy. Then compare the frozen facts: the verdict, IDs and their order, severity, confidence, counts, test results and every pass, fail or N/A mark must match. Restore anything that changed and rewrite only the wording around it. If the voice skill can't be invoked, say so in the report and don't claim the report sounds like the user. That note is about wording, so on its own it doesn't change the report's verdict. A skill that runs other checks with the voice skill's word list says what a missing list blocks.",
+	} {
+		if got := mdSection(t, raw, heading); got != want {
+			t.Errorf("shared %s section changed:\ngot  %s\nwant %s", heading, got, want)
+		}
+	}
+	if !strings.Contains(flat(readRepo(t, "plugins/factory-reviewer/skills/write-like-me/SKILL.md")), "When a report voice pass invokes this skill, rewrite only the prose it hands you.") {
+		t.Error("write-like-me SKILL.md does not limit a report pass to the prose it is handed")
 	}
 	checkLineLength(t, sharedVoice, raw)
 }
@@ -399,13 +411,13 @@ var (
 	negation   = regexp.MustCompile(`(?i)(\b(no|not|never|skip\w*|without|exempt\w*|except|only|optional\w*)\b|n't\b|\bout of\b)`)
 	// asIs matches wording that keeps a report as first written, which
 	// exempts it from the pass even without naming the voice.
-	asIs       = regexp.MustCompile(`(?i)\bas (first |originally )?(drafted|written)\b|\bas[- ]is\b|\bplain wording\b|\bunvoiced\b`)
-	passWord   = regexp.MustCompile(`(?i)\bvoice\b|write-like-me|\b(this|the report) pass\b`)
+	asIs       = regexp.MustCompile(`(?i)\bas (first |originally )?(drafted|written)\b|\bas[- ]is\b|\bplain wording\b|\bunvoiced\b|\b(unedited|untouched|verbatim|excluded|excepted|bypass\w*)\b`)
+	passWord   = regexp.MustCompile(`(?i)\bvoiced?\b|write-like-me|\b(this|the|the report) pass\b`)
 	reportWord = regexp.MustCompile(`(?i)\b(reports?|verdicts?|summar(y|ies)|diagnos[ie]s)\b`)
 )
 
-// exempts reports whether a sentence exempts a report from the voice pass,
-// however it is worded.
+// exempts reports whether a sentence exempts a report from the voice pass in
+// one of the common phrasings the self-test lists. It can't catch every one.
 func exempts(sentence string) bool {
 	if !reportWord.MatchString(sentence) {
 		return false
@@ -428,6 +440,13 @@ func TestExemptsCatchesRewording(t *testing.T) {
 		"Send the report as is",
 		"Keep the summary as written",
 		"Reports to the kernel use plain wording",
+		"The pass doesn't cover diagnosis reports",
+		"Validation reports go out unedited",
+		"Leave the summary untouched",
+		"Paste the verdict verbatim",
+		"Diagnosis reports are excluded",
+		"Captain reports bypass the rewrite",
+		"Worker summaries are excepted",
 	} {
 		if !exempts(s) {
 			t.Errorf("exempts misses %q", s)
@@ -447,13 +466,16 @@ func TestExemptsCatchesRewording(t *testing.T) {
 // doc to exempt a report from the voice pass, except these.
 func TestNoReportExemption(t *testing.T) {
 	allowed := map[string]bool{
-		"The report pass skips that entry, which gets its own voice pass and checks":                                                                                         true,
-		"It gets its own voice pass and checks there, so this pass skips the whole entry, markers, first line and prose lines alike":                                         true,
-		"If the voice skill is unavailable, say so in the report and don't claim the report sounds like the user":                                                            true,
-		"If the voice skill can't be invoked, say so in the report and don't claim the report sounds like the user":                                                          true,
-		"That note is about wording, so on its own it doesn't change the report's verdict":                                                                                   true,
-		"In `review`, that note on its own is about wording, so it is not a review limitation and doesn't block kernel `approve` or a clean standalone report":               true,
-		"Every review-pr report ends with a review log entry that runs postable-text check 2, and without the voice skill check 2 has no banned-word list and is incomplete": true,
+		"When a report voice pass invokes this skill, rewrite only the prose it hands you":                                                                                                    true,
+		"The report pass skips that entry, which gets its own voice pass and checks":                                                                                                          true,
+		"It gets its own voice pass and checks there, so this pass skips the whole entry, markers, first line and prose lines alike":                                                          true,
+		"If the voice skill is unavailable, say so in the report and don't claim the report sounds like the user":                                                                             true,
+		"If the voice skill can't be invoked, say so in the report and don't claim the report sounds like the user":                                                                           true,
+		"That note is about wording, so on its own it doesn't change the report's verdict":                                                                                                    true,
+		"In `review`, that note on its own is about wording, so it is not a review limitation and doesn't block kernel `approve` or a clean standalone report":                                true,
+		"Every review-pr report ends with a review log entry that runs postable-text check 2, and without the voice skill check 2 has no banned-word list and is incomplete":                  true,
+		"`needs_decision` and `blocked` messages, and a captain relay that forwards another skill's report unchanged, have no single skill step to link from, so the pass doesn't cover them": true,
+		"`needs_decision` and `blocked` messages, and a captain relay that forwards another skill's report unchanged, have no such step, so the pass doesn't cover them":                      true,
 	}
 	root := repoRoot()
 	files := []string{"AGENTS.md", "README.md", "VISION.md"}
