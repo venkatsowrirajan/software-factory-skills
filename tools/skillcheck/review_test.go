@@ -189,8 +189,12 @@ func TestReviewLogEntry(t *testing.T) {
 	}
 	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	skill := flat(read("SKILL.md"))
-	if !strings.Contains(skill, "exactly one [review log entry](references/review-log.md)") {
-		t.Error("review-pr SKILL.md does not say every report ends with the review log entry")
+	logStep := strings.Index(skill, "exactly one [review log entry](references/review-log.md)")
+	if logStep < 0 || !regexp.MustCompile(`(?i)every report, and the lane's summary for summary-only briefs`).MatchString(skill) {
+		t.Error("review-pr SKILL.md does not say every report and summary-only summary ends with the review log entry")
+	}
+	if voiceStep := strings.Index(skill, "references/report-voice.md"); voiceStep < 0 || voiceStep > logStep {
+		t.Error("review-pr SKILL.md does not run the report voice pass before appending the review log entry")
 	}
 	ref := read("references/review-log.md")
 	if !invokesVoice([]byte(ref)) {
@@ -206,7 +210,7 @@ func TestReviewLogEntry(t *testing.T) {
 		t.Error("review log reference does not say parsers take the last marker pair")
 	}
 	postable := flat(read("references/postable-text.md"))
-	if !strings.Contains(postable, "review-log.md") || !strings.Contains(postable, "only check 2") {
+	if !strings.Contains(postable, "review-log.md") || !regexp.MustCompile(`(?i)\brun only check 2\b`).MatchString(postable) || regexp.MustCompile(`(?i)\bnot only check 2\b`).MatchString(postable) {
 		t.Error("postable-text.md does not limit the review log prose to check 2")
 	}
 	for _, name := range []string{"SKILL.md", "../review/SKILL.md"} {
@@ -214,20 +218,42 @@ func TestReviewLogEntry(t *testing.T) {
 			t.Errorf("%s does not point at the report voice pass", name)
 		}
 	}
-	voice := flat(read("references/report-voice.md"))
+	rawVoice := read("references/report-voice.md")
+	voice := flat(rawVoice)
 	if !invokesVoice([]byte(voice)) {
 		t.Error("report voice reference does not invoke write-like-me")
 	}
-	for _, want := range []string{"SHAs", "Command output", "error output", "Quoted text", "quotes as data", "byte for byte", "Final counts section", "skips the whole entry"} {
+	for _, want := range []string{"SHAs", "Command output", "error output", "Quoted text", "quotes as data", "Final counts section", "skips the whole entry", "skips postable drafts embedded in the report"} {
 		if !strings.Contains(voice, want) {
 			t.Errorf("report voice reference does not cover %q", want)
 		}
 	}
-	exempt := regexp.MustCompile(`(?i)\b(no|never|skip\w*|without|exempt\w*)\b`)
+	quoted := false
+	for _, line := range strings.Split(rawVoice, "\n- ") {
+		line = flat(line)
+		if strings.Contains(line, "worker") && strings.Contains(line, "subagent") && strings.Contains(line, "kernel") && strings.Contains(line, "tool") && strings.Contains(line, "quotes as data") {
+			quoted = true
+		}
+	}
+	if !quoted {
+		t.Error("report voice reference does not keep worker, subagent, kernel and tool text quoted as data")
+	}
+	_, check, ok := strings.Cut(rawVoice, "## Check")
+	check = flat(check)
+	if !ok || !strings.Contains(check, "byte for byte") {
+		t.Error("report voice Check section does not compare byte for byte")
+	}
+	for _, want := range []string{"code span", "fenced block", "quoted passage", "SHA", "path", "`file:line`", "URL", "CI output", "verdict field", "Final counts section"} {
+		if !strings.Contains(check, want) {
+			t.Errorf("report voice Check section does not compare %q", want)
+		}
+	}
+	exempt := regexp.MustCompile(`(?i)(\b(no|not|never|skip\w*|without|exempt\w*)\b|n't\b)`)
 	about := regexp.MustCompile(`(?i)\b(reports?|verdicts?)\b`)
+	allowed := regexp.MustCompile(`skips (that|the whole) entry|skips postable drafts|voice skill is unavailable`)
 	for _, name := range []string{"SKILL.md", "references/postable-text.md", "references/report-voice.md", "../review/SKILL.md"} {
 		for _, sentence := range strings.Split(flat(read(name)), ". ") {
-			if strings.Contains(sentence, "voice") && exempt.MatchString(sentence) && about.MatchString(sentence) && !strings.Contains(sentence, "entry") {
+			if strings.Contains(sentence, "voice") && exempt.MatchString(sentence) && about.MatchString(sentence) && !allowed.MatchString(sentence) {
 				t.Errorf("%s exempts reports from the voice pass: %q", name, sentence)
 			}
 		}
