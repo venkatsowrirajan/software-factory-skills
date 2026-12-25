@@ -205,8 +205,23 @@ func TestReviewLogEntry(t *testing.T) {
 	if !strings.Contains(flat(ref), "Parsers take the last pair.") {
 		t.Error("review log reference does not say parsers take the last marker pair")
 	}
-	if !strings.Contains(flat(read("references/postable-text.md")), "The one exception is the prose of the [review log entry](review-log.md) that ends a review-pr report, since it goes into the PR description. Run only check 2 on it.") {
-		t.Error("postable-text.md does not carve out the review log prose")
+	if !strings.Contains(flat(read("references/postable-text.md")), "The prose of the [review log entry](review-log.md) that ends a review-pr report also goes into the PR description, so run check 2 on it too.") {
+		t.Error("postable-text.md does not run check 2 on the review log prose")
+	}
+	if !strings.Contains(skill, "Run the [report voice pass](references/report-voice.md) on all of the report's prose, findings and summary included") {
+		t.Error("review-pr SKILL.md does not run the report voice pass on the whole report")
+	}
+	voice := read("references/report-voice.md")
+	if !invokesVoice([]byte(voice)) {
+		t.Error("report voice reference does not invoke write-like-me")
+	}
+	if !strings.Contains(flat(voice), "first line, Final counts lines") {
+		t.Error("report voice reference does not keep the review log's fixed line and Final counts exact")
+	}
+	for _, name := range []string{"SKILL.md", "references/postable-text.md", "../review/SKILL.md"} {
+		if body := flat(read(name)); strings.Contains(body, "No voice pass") || strings.Contains(body, "Never use on worker reports") {
+			t.Errorf("%s still exempts reports from the voice pass", name)
+		}
 	}
 	m := regexp.MustCompile(`markers included, stays under (\d+) lines`).FindStringSubmatch(flat(ref))
 	if m == nil || m[1] != "10" {
