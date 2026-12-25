@@ -248,42 +248,76 @@ func TestReviewLogScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, rest, ok := strings.Cut(string(body), "```bash\n")
+	_, section, ok := strings.Cut(string(body), "### Path and token scan\n")
 	if !ok {
-		t.Fatal("review log reference has no scan script")
+		t.Fatal("review log reference has no path and token scan section")
+	}
+	_, rest, ok := strings.Cut(section, "```bash\n")
+	if !ok {
+		t.Fatal("review log scan section has no script")
 	}
 	script, _, ok := strings.Cut(rest, "\n```")
 	if !ok {
 		t.Fatal("review log scan script has no closing fence")
 	}
+	const unset = "\x00unset"
 	cases := []struct {
 		prose string
 		fail  bool
 	}{
+		{unset, true},
+		{"", true},
 		{"evidence in /private/tmp/x", true},
 		{"wrote /var/folders/ab/T/x", true},
+		{"wrote /var/tmp/x", true},
 		{"see /Users/a/x", true},
 		{"see /root/x", true},
 		{"see /home/a/x", true},
+		{"path=/home/coder", true},
+		{"(/home/x)", true},
 		{"wrote /tmp/x", true},
+		{"cloned into /tmp.", true},
+		{"(/tmp)", true},
 		{"see ~/notes.md", true},
 		{"$HOME/x", true},
+		{"${HOME}/x", true},
 		{"${TMPDIR}/x", true},
 		{"$TMPDIR/x", true},
 		{"left /scratch/review-1/x behind", true},
 		{"read /srv/reviewer/x", true},
-		{"token ghp_abcdefghijklmnopqrstuvwxyz0123456789", true},
+		{"key sk-abc123", true},
+		{"token ghp_abc", true},
+		{"token gho_abc", true},
+		{"token ghu_abc", true},
+		{"token ghs_abc", true},
+		{"token ghr_abc", true},
+		{"token github_pat_abc", true},
+		{"key AKIAABCDEFGH", true},
+		{"key ASIAABCDEFGH", true},
+		{"token xoxa-1", true},
+		{"token xoxb-1", true},
+		{"token xoxp-1", true},
+		{"token xoxr-1", true},
+		{"token xoxs-1", true},
+		{"token glpat-abc", true},
 		{"the task-based runner", false},
 		{"a risk-free change", false},
 		{"AbstractAutowireCapableBeanFactory", false},
 		{"fixed in 3f9c2ab0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6", false},
 		{"plugins/factory-reviewer/skills/review-pr/SKILL.md", false},
 		{"internal/tmpl/x.go", false},
+		{"app/home/page.tsx", false},
+		{"src/Controllers/Users/Index.cs", false},
+		{"internal/private/key.go", false},
+		{"src/root/main.go", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.prose, func(t *testing.T) {
 			cmd := exec.Command("bash", "-c", script)
-			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "PROSE=" + tc.prose, "HOME=/srv/reviewer", "TMPDIR=/scratch/review-1"}
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=/srv/reviewer", "TMPDIR=/scratch/review-1"}
+			if tc.prose != unset {
+				cmd.Env = append(cmd.Env, "PROSE="+tc.prose)
+			}
 			out, err := cmd.CombinedOutput()
 			var exit *exec.ExitError
 			if err != nil && !errors.As(err, &exit) {

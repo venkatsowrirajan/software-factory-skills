@@ -69,14 +69,16 @@ description. If the name is ambiguous, use any listed copy. They are identical. 
 not change the fixed first line. Then run [postable-text check 2](postable-text.md) on the prose
 lines, including the banned-word list from the voice skill, and fail on any match.
 
+### Path and token scan
+
 Also scan the prose lines for local paths and token prefixes. Bind `PROSE` to the prose lines and
-run this check. It prints each match and fails on any, including the literal values of `$HOME`
-and `$TMPDIR` when they are set:
+run this check. It fails when `PROSE` is unset or empty. It prints each match and fails on any,
+including the literal values of `$HOME` and `$TMPDIR` when they are set:
 
 ```bash
 (
-  set -u
-  if printf '%s\n' "$PROSE" | grep -nE '(^|[^A-Za-z0-9])(sk-|gh[pousr]_|github_pat_|AKIA)|/Users/|/home/|/root/|/var/folders/|/private/|(^|[^A-Za-z0-9_-])/tmp(/|$)|~/|\$HOME|\$\{?TMPDIR'; then
+  : "${PROSE:?bind PROSE to the prose lines}"
+  if printf '%s\n' "$PROSE" | grep -nE '(^|[^A-Za-z0-9])(sk-|gh[pousr]_|github_pat_|AKIA|ASIA|xox[abprs]-|glpat-)|(^|[^A-Za-z0-9_./-])(/Users/|/home/|/root/|/var/folders/|/var/tmp/|/private/)|(^|[^A-Za-z0-9_-])/tmp([^A-Za-z0-9_-]|$)|~/|\$\{?HOME|\$\{?TMPDIR'; then
     exit 1
   fi
   for v in "${HOME:-}" "${TMPDIR:-}"; do
