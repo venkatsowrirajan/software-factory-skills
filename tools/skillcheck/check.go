@@ -38,9 +38,10 @@ var (
 	creditLikeRe   = regexp.MustCompile(`(?i)^skills?\b`)
 	noticeHeadRe   = regexp.MustCompile(`^\S.* \(https://github\.com/([\w.-]+/[\w.-]+)\)$`)
 	creditRe       = regexp.MustCompile(`^Skill ([\w-]+): repo ([\w.-]+/[\w.-]+), path (\S+), commit (\S+), license (\S+)$`)
-	// siblingRefRe matches a whitespace- or quote-delimited token with a ../
-	// segment anywhere in it, including after a placeholder like ${DIR}/.
-	siblingRefRe = regexp.MustCompile("[^\\s`'\"()\\[\\]]*\\.\\./[^\\s`'\"()\\[\\]]*")
+	// siblingRefRe matches a path with a ../ segment anywhere in it. The path
+	// starts after any character that can't be in a path, as in **../x** or
+	// --dir=../x, and may begin with a placeholder like ${DIR}/ or <dir>/.
+	siblingRefRe = regexp.MustCompile(`(?:^|[^\w./-])((?:(?:\$\{[^}\s]*\}|\$\w+|\{[^}\s]*\}|<[^>\s]*>)/)?(?:[\w.-]+/)*?\.\./[\w./-]*)`)
 	// placeholderRe matches a leading placeholder segment such as $DIR/,
 	// ${CLAUDE_SKILL_DIR}/, {skill}/ or <skill-dir>/.
 	placeholderRe = regexp.MustCompile(`^(?:\$\{[^}]*\}|\$\w+|\{[^}]*\}|<[^>]*>)/`)
@@ -398,8 +399,8 @@ func checkSiblingRefs(root, roleName string, e entry, in map[string]bool, byName
 		rel = filepath.ToSlash(rel)
 		relDir, _ := filepath.Rel(skills, filepath.Dir(path))
 		for i, line := range strings.Split(string(body), "\n") {
-			for _, ref := range siblingRefRe.FindAllString(line, -1) {
-				ref = trimSentenceEnd(ref)
+			for _, m := range siblingRefRe.FindAllStringSubmatch(line, -1) {
+				ref := trimSentenceEnd(m[1])
 				// A placeholder stands for the skill's own dir, wherever the
 				// file that names it sits.
 				from, rest := relDir, ref

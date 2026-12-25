@@ -570,6 +570,12 @@ func TestRoleSiblingRefs(t *testing.T) {
 			"Read `references/../../review-core/SKILL.md`.\n", "review/SKILL.md:5: references/../../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
 		{"path that is not a skill", strings.Replace(reg, `"skills":["review"]`, `"skills":["review","review-core"]`, 1),
 			"Clone upstream into `../upstream-repo` and diff it.\n", "", ""},
+		{"bold path", reg,
+			"Read **../review-core/SKILL.md** first.\n", "review/SKILL.md:5: ../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
+		{"italic path", reg,
+			"See *../review-core/SKILL.md*\n", "review/SKILL.md:5: ../review-core/SKILL.md points at skill review-core", ""},
+		{"flag value", reg,
+			"Use --dir=../review-core/SKILL.md\n", "review/SKILL.md:5: ../review-core/SKILL.md points at skill review-core", ""},
 		{"braced placeholder", reg,
 			"Read `${CLAUDE_SKILL_DIR}/../review-core/SKILL.md`.\n", "review/SKILL.md:5: ${CLAUDE_SKILL_DIR}/../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
 		// From references/, a file-relative read would land inside review.
