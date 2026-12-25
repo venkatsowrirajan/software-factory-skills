@@ -102,7 +102,7 @@ func TestSharedReportVoicePass(t *testing.T) {
 			"Then record these wherever they appear, inside backticks or not: identifiers, commands, SHAs, paths, `file:line` references, URLs, command and error output, template lines, table columns, the brief's verdict field names and enum values, a skill's verdict line and the brief's Final counts section.",
 		},
 		rewrite: {
-			"Invoke the `write-like-me` skill on the prose only, in the status update register.",
+			"Invoke the `write-like-me` skill on the prose only, in the status update register unless the linking step names another.",
 			"The voice changes wording only. Keep these exactly as they are:",
 			"- Code, identifiers, commands, `file:line` references, SHAs, paths and URLs.",
 			"- Command output and other error output, such as CI logs, stack traces and test failure text.",
@@ -161,15 +161,26 @@ func TestSharedReportVoicePass(t *testing.T) {
 	for heading, want := range map[string]string{
 		"## Skip":    "The pass skips text that already passed its own voice pass and checks, and leaves it as it is: - Postable drafts embedded in the report, such as comment bodies, replies, PR descriptions and commit messages. - A review log entry, markers, first line and prose lines alike.",
 		"## Freeze":  "Before the pass, record the facts: the verdict, IDs and their order, severity, confidence, counts, test results and every pass, fail or N/A mark. Also record, byte for byte, every code span, fenced block, quoted passage and heading in the report. Then record these wherever they appear, inside backticks or not: identifiers, commands, SHAs, paths, `file:line` references, URLs, command and error output, template lines, table columns, the brief's verdict field names and enum values, a skill's verdict line and the brief's Final counts section.",
-		"## Rewrite": "Invoke the `write-like-me` skill on the prose only, in the status update register. If the name is ambiguous, use any listed copy. They are identical. The voice changes wording only. Keep these exactly as they are: - Code, identifiers, commands, `file:line` references, SHAs, paths and URLs. - Command output and other error output, such as CI logs, stack traces and test failure text. - Quoted text from a reviewer, the PR or its author, and text from a worker, subagent, the kernel or a tool that the report quotes as data. - Required headings, template lines and table columns. - Machine-read markers and fixed lines, such as the brief's Final counts section, the brief's verdict field names and enum values, and a skill's verdict line.",
+		"## Rewrite": "Invoke the `write-like-me` skill on the prose only, in the status update register unless the linking step names another. If the name is ambiguous, use any listed copy. They are identical. The voice changes wording only. Keep these exactly as they are: - Code, identifiers, commands, `file:line` references, SHAs, paths and URLs. - Command output and other error output, such as CI logs, stack traces and test failure text. - Quoted text from a reviewer, the PR or its author, and text from a worker, subagent, the kernel or a tool that the report quotes as data. - Required headings, template lines and table columns. - Machine-read markers and fixed lines, such as the brief's Final counts section, the brief's verdict field names and enum values, and a skill's verdict line.",
 		"## Check":   "After the pass, compare the rewritten report with everything frozen. Compare every code span, fenced block, quoted passage, heading, identifier, command, SHA, path, `file:line` reference, URL, piece of command or error output, template line, table column, verdict field name and value, verdict line and the Final counts section byte for byte with the frozen copy. Then compare the frozen facts: the verdict, IDs and their order, severity, confidence, counts, test results and every pass, fail or N/A mark must match. Restore anything that changed and rewrite only the wording around it. If the voice skill can't be invoked, say so in the report and don't claim the report sounds like the user. That note is about wording, so on its own it doesn't change the report's verdict. A skill that runs other checks with the voice skill's word list says what a missing list blocks.",
 	} {
 		if got := mdSection(t, raw, heading); got != want {
 			t.Errorf("shared %s section changed:\ngot  %s\nwant %s", heading, got, want)
 		}
 	}
-	if !strings.Contains(flat(readRepo(t, "plugins/factory-reviewer/skills/write-like-me/SKILL.md")), "When a report voice pass invokes this skill, rewrite only the prose it hands you.") {
-		t.Error("write-like-me SKILL.md does not limit a report pass to the prose it is handed")
+	// The intro and write-like-me's Reports section, in every mirror.
+	for _, plugin := range []string{"factory-reviewer", "factory-worker", "factory-captain"} {
+		dir := "plugins/" + plugin + "/skills/write-like-me/"
+		head, _, ok := strings.Cut(readRepo(t, dir+"references/report-voice.md"), "\n## Skip\n")
+		if !ok {
+			t.Fatalf("%s report voice pass has no Skip section", plugin)
+		}
+		if got, want := flat(head), "# Voice pass on reports "+"Every report a listed skill writes gets this voice pass on its prose. A listed skill is one that links this file from the step that writes its report. That covers reports for a worker, the kernel, the captain or the user, such as a validation verdict, a diagnosis, a summary of what was built, a review report, a lane's `complete` summary and a voice profile build report. The pass changes wording only. Everything a reader or a parser relies on stays byte for byte. Per VISION.md, this pass is unmeasured until the voice skill has an eval suite."; got != want {
+			t.Errorf("%s report voice intro changed:\ngot  %s\nwant %s", plugin, got, want)
+		}
+		if got, want := mdSection(t, readRepo(t, dir+"SKILL.md"), "## Reports"), "When a report voice pass invokes this skill, rewrite only the prose it hands you. The pass keeps code, references, quotes, output, headings and machine-read markers exact and checks them afterwards."; got != want {
+			t.Errorf("%s write-like-me Reports section changed:\ngot  %s\nwant %s", plugin, got, want)
+		}
 	}
 	checkLineLength(t, sharedVoice, raw)
 }
@@ -208,6 +219,9 @@ func TestReviewReportVoicePass(t *testing.T) {
 	freeze := mdSection(t, raw, "## Freeze")
 	if !strings.Contains(freeze, "finding IDs and order, severity, confidence, classification, path, side, line, test results and counts") {
 		t.Error("review report voice Freeze section does not record the review facts")
+	}
+	if got, want := mdSection(t, raw, "## Rewrite"), "The shared pass covers the prose: the summary and overall take, each finding's description, evidence and fix, earlier-finding status, the reasons under \"Dropped, user's call\", commands-run notes and limitations."; got != want {
+		t.Errorf("review report voice Rewrite section changed:\ngot  %s\nwant %s", got, want)
 	}
 	check := mdSection(t, raw, "## Check")
 	for _, want := range []string{
@@ -411,14 +425,19 @@ var (
 	negation   = regexp.MustCompile(`(?i)(\b(no|not|never|skip\w*|without|exempt\w*|except|only|optional\w*)\b|n't\b|\bout of\b)`)
 	// asIs matches wording that keeps a report as first written, which
 	// exempts it from the pass even without naming the voice.
-	asIs       = regexp.MustCompile(`(?i)\bas (first |originally )?(drafted|written)\b|\bas[- ]is\b|\bplain wording\b|\bunvoiced\b|\b(unedited|untouched|verbatim|excluded|excepted|bypass\w*)\b`)
+	asIs = regexp.MustCompile(`(?i)\bas (first |originally )?(drafted|written)\b|\bas[- ]is\b|\bplain wording\b|\bunvoiced\b|\b(unedited|untouched|unchanged|excluded|excepted|bypass\w*)\b|\b(reports?|summar(y|ies)|verdicts?)\s+verbatim\b`)
+	// notExempt matches wording that only looks like an exemption, such as
+	// "not just review reports" or "never changes the verdict". exempts drops
+	// it before matching.
+	notExempt  = regexp.MustCompile(`(?i)\bnot (just|only)\b|\b(never|doesn't|does not|don't|do not) (change|alter)s?\b`)
 	passWord   = regexp.MustCompile(`(?i)\bvoiced?\b|write-like-me|\b(this|the|the report) pass\b`)
-	reportWord = regexp.MustCompile(`(?i)\b(reports?|verdicts?|summar(y|ies)|diagnos[ie]s)\b`)
+	reportWord = regexp.MustCompile(`(?i)\b(reports?|verdicts?|summar(y|ies)|diagnos[ie]s|findings?|messages?|complete)\b`)
 )
 
 // exempts reports whether a sentence exempts a report from the voice pass in
 // one of the common phrasings the self-test lists. It can't catch every one.
 func exempts(sentence string) bool {
+	sentence = notExempt.ReplaceAllString(sentence, "")
 	if !reportWord.MatchString(sentence) {
 		return false
 	}
@@ -444,6 +463,7 @@ func TestExemptsCatchesRewording(t *testing.T) {
 		"Validation reports go out unedited",
 		"Leave the summary untouched",
 		"Paste the verdict verbatim",
+		"Forward the worker's report unchanged",
 		"Diagnosis reports are excluded",
 		"Captain reports bypass the rewrite",
 		"Worker summaries are excepted",
@@ -454,6 +474,10 @@ func TestExemptsCatchesRewording(t *testing.T) {
 	}
 	for _, s := range []string{
 		"Run the report voice pass on the verdict's prose before you hand it back",
+		"Keep the verdict line verbatim",
+		"Quote the failing test output verbatim in the report",
+		"Run the voice pass on every report, not just review reports",
+		"The voice pass never changes the verdict",
 		"Every report a listed skill writes goes through it too, for a worker, the kernel, the captain or the user",
 	} {
 		if exempts(s) {
@@ -463,9 +487,17 @@ func TestExemptsCatchesRewording(t *testing.T) {
 }
 
 // TestNoReportExemption wants no sentence in any plugin file or top-level
-// doc to exempt a report from the voice pass, except these.
+// doc to exempt a report from the voice pass. The allowed sentences are
+// allowed in every scanned file, and each must still appear somewhere.
 func TestNoReportExemption(t *testing.T) {
 	allowed := map[string]bool{
+		// Not about reports: profile sources, review-core's neutral findings, fix rounds.
+		"A pasted block is not their voice even though it sits in \"their\" message":                                                                                                          true,
+		"The script applies heuristics for this, but spot-check: if a \"message\" is a structured task prompt with `Steps:` and multiple shell commands, it's a template, not their voice":    true,
+		"Return actionable findings to the fix round, do not loop on an unchanged head":                                                                                                       true,
+		"Return neutral findings, never voice, comments or forge actions":                                                                                                                     true,
+		"Keep an audit of every excluded candidate and its reason, not a second low-confidence findings set":                                                                                  true,
+		"If no valid anchor exists, retain the evidence as an unanchored limitation or excluded candidate, not an invented inline finding":                                                    true,
 		"When a report voice pass invokes this skill, rewrite only the prose it hands you":                                                                                                    true,
 		"The report pass skips that entry, which gets its own voice pass and checks":                                                                                                          true,
 		"It gets its own voice pass and checks there, so this pass skips the whole entry, markers, first line and prose lines alike":                                                          true,
@@ -563,7 +595,7 @@ func sentences(body string) []string {
 
 var (
 	blockRe    = regexp.MustCompile(`\n\s*\n|\n(?:#+ |\s*[-*] |\s*\d+\. |\|)`)
-	sentenceRe = regexp.MustCompile(`[.!?:] `)
+	sentenceRe = regexp.MustCompile(`[.!?] `)
 )
 
 func checkLineLength(t *testing.T, name, body string) {

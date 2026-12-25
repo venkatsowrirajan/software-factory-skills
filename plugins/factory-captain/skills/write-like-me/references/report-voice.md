@@ -27,8 +27,8 @@ skill's verdict line and the brief's Final counts section.
 
 ## Rewrite
 
-Invoke the `write-like-me` skill on the prose only, in the status update register. If the name is
-ambiguous, use any listed copy. They are identical.
+Invoke the `write-like-me` skill on the prose only, in the status update register unless the
+linking step names another. If the name is ambiguous, use any listed copy. They are identical.
 
 The voice changes wording only. Keep these exactly as they are:
 

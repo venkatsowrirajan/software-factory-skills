@@ -97,9 +97,9 @@ on. In a review round the kernel posts that summary on the PR as an automated ag
 it for the reviewers. Invoke the `write-like-me` skill for any reviewer reply or PR-body draft the
 kernel will deliver. Name each review or comment by its id and say what you did about it, including
 the comments you left alone and why. Add the side findings from each sibling sweep, and each check
-the brief marked as also failing on the base, which you left alone. Run the [report voice
-pass](../write-like-me/references/report-voice.md) on the summary's prose, keeping review and
-comment ids, commands, output and `file:line` references exact.
+the brief marked as also failing on the base, which you left alone. Run the
+[report voice pass](../write-like-me/references/report-voice.md) on the summary's prose in the reply
+register, keeping review and comment ids, commands, output and `file:line` references exact.
 
 A criteria-only verdict doesn't cover the gates, so don't pass it as `complete`'s `validation`
 field. Say in the summary that `validate` checked criteria only, with its verdict and failure count.
