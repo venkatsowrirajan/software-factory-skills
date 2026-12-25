@@ -71,7 +71,8 @@ func TestSharedReportVoicePass(t *testing.T) {
 		t.Error("shared report voice pass does not invoke write-like-me")
 	}
 	for _, want := range []string{
-		"Every report a skill writes gets this voice pass on its prose.",
+		"Every report a listed skill writes gets this voice pass on its prose.",
+		"A listed skill is one that links this file from the step that writes its report.",
 		"That covers reports for a worker, the kernel, the captain or the user",
 		"The pass changes wording only.",
 		unmeasured,
@@ -257,6 +258,7 @@ var reportSkills = []struct {
 	{"diagnosing-bugs", "plugins/factory-worker/skills/diagnosing-bugs/SKILL.md", "## Phase 6: Cleanup", "../write-like-me/references/report-voice.md"},
 	{"diagnostic-reasoning", "plugins/factory-captain/skills/diagnostic-reasoning/SKILL.md", "## Scope and act on the result", "../write-like-me/references/report-voice.md"},
 	{"validation-supervision", "plugins/factory-captain/skills/validation-supervision/SKILL.md", "", "../write-like-me/references/report-voice.md"},
+	{"build-write-like-me", "plugins/factory-captain/skills/build-write-like-me/SKILL.md", "## Step 6: Self-consistency check and present", "../write-like-me/references/report-voice.md"},
 	{"review", reviewSkill, "## Voice", "../review-pr/references/report-voice.md"},
 	{"review-pr", reviewPR, "", "references/report-voice.md"},
 	{"review-pr", reviewVoice, "", "../../write-like-me/references/report-voice.md"},
@@ -265,13 +267,12 @@ var reportSkills = []struct {
 // noReport lists the registered skills that write no report of their own,
 // with the reason. Every registered skill is in reportSkills or here.
 var noReport = map[string]string{
-	"clarify":             "writes requirements, which invoke write-like-me as prose for people",
-	"plan":                "writes a plan, which invokes write-like-me as prose for people",
-	"to-tickets":          "writes tickets, which invoke write-like-me as prose for people",
-	"grill-me":            "interviews the user and writes no report",
-	"review-core":         "internal engine; review and review-pr write the reports",
-	"write-like-me":       "is the voice skill and holds the shared pass",
-	"build-write-like-me": "writes a voice profile, not a report",
+	"clarify":       "writes requirements, which invoke write-like-me as prose for people",
+	"plan":          "writes a plan, which invokes write-like-me as prose for people",
+	"to-tickets":    "writes tickets, which invoke write-like-me as prose for people",
+	"grill-me":      "interviews the user and writes no report",
+	"review-core":   "internal engine; review and review-pr write the reports",
+	"write-like-me": "is the voice skill and holds the shared pass",
 }
 
 // TestEveryReportSkillListed wants every registered skill either in
@@ -434,7 +435,7 @@ func TestExemptsCatchesRewording(t *testing.T) {
 	}
 	for _, s := range []string{
 		"Run the report voice pass on the verdict's prose before you hand it back",
-		"Every report goes through it too, for a worker, the kernel, the captain or the user",
+		"Every report a listed skill writes goes through it too, for a worker, the kernel, the captain or the user",
 	} {
 		if exempts(s) {
 			t.Errorf("exempts flags %q", s)
@@ -487,11 +488,11 @@ func TestNoReportExemption(t *testing.T) {
 func TestDocsCoverEveryReport(t *testing.T) {
 	for name, want := range map[string][]string{
 		"AGENTS.md": {
-			"Every report, for a worker, the kernel, the captain or the user, also gets the voice pass in `write-like-me/references/report-voice.md`, with code, references, quotes, output, headings and machine-read markers kept exact.",
+			"Every report a listed skill writes, for a worker, the kernel, the captain or the user, also gets the voice pass in `write-like-me/references/report-voice.md`, with code, references, quotes, output, headings and machine-read markers kept exact.",
 			"The pass is unmeasured until the voice skill has an eval suite.",
 		},
 		"README.md": {
-			"Every report goes through it too, for a worker, the kernel, the captain or the user, with code, references, quotes, output, headings and machine-read markers kept exact.",
+			"Every report a listed skill writes goes through it too, for a worker, the kernel, the captain or the user, with code, references, quotes, output, headings and machine-read markers kept exact.",
 			"It is unmeasured until the voice skill has an eval suite.",
 		},
 	} {
@@ -507,7 +508,7 @@ func TestDocsCoverEveryReport(t *testing.T) {
 	}
 	lines := strings.Split(readRepo(t, "VISION.md"), "\n")
 	for _, want := range []string{
-		"Every report goes through it too, for a worker, the kernel, the captain or the user, since what a report says reaches people.",
+		"Every report a listed skill writes goes through it too, for a worker, the kernel, the captain or the user, since what a report says reaches people.",
 		"The voice changes wording only, so code, references, quotes, output, headings and machine-read markers stay exact.",
 		"Those suites are not built yet, so until they are, those changes ship with the docs saying plainly that they are unmeasured.",
 	} {

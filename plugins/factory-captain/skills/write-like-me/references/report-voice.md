@@ -1,8 +1,9 @@
 # Voice pass on reports
 
-Every report a skill writes gets this voice pass on its prose. That covers reports for a worker,
-the kernel, the captain or the user: a validation verdict, a diagnosis, a summary of what was
-built, a review report, a lane's `complete` summary and the captain's write-up of any of these.
+Every report a listed skill writes gets this voice pass on its prose. A listed skill is one that
+links this file from the step that writes its report. That covers reports for a worker, the
+kernel, the captain or the user, such as a validation verdict, a diagnosis, a summary of what was
+built, a review report, a lane's `complete` summary and a voice profile build report.
 The pass changes wording only. Everything a reader or a parser relies on stays byte for byte.
 
 Per VISION.md, this pass is unmeasured until the voice skill has an eval suite.
