@@ -23,6 +23,8 @@ Each job has exactly one skill in `registry.json`, and no description triggers o
 Every skill on disk has a registry entry, and every entry has a skill on disk.
 Every skill we copied is a fork we own: its `source` is null, and NOTICE credits the upstream repo, path, commit and license.
 A method two skills need lives once in an internal engine, such as review-core, not in two copies.
+There is one review: factory-reviewer's review-core, which runs review-intent for intent, scope, coverage and risk.
+Every review ends in a typed, versioned verdict on the exact reviewed head, so nothing that decides a merge rests on prose.
 Mirrored skills stay identical, file for file.
 
 ## A change proves itself before workers load it

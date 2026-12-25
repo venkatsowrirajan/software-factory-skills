@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -467,5 +468,148 @@ func TestReportVoicePass(t *testing.T) {
 		if !regexp.MustCompile("Reports from (the )?`?review`? and `?review-pr`?").MatchString(body) || !strings.Contains(body, "for now") {
 			t.Errorf("%s does not scope the report voice pass to review and review-pr", name)
 		}
+	}
+}
+
+// TestReviewVerdict pins the typed verdict block that review and review-pr
+// end in, which a kernel tool parses and stores against the reviewed head.
+// Changing a field means bumping "schema" and this test with it.
+func TestReviewVerdict(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	skills := filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills")
+	read := func(name string) string {
+		t.Helper()
+		body, err := os.ReadFile(filepath.Join(skills, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+	ref := read("review-core/references/verdict.md")
+	blocks := regexp.MustCompile("(?s)\n```json review-verdict\n(.*?)\n```").FindAllStringSubmatch(ref, -1)
+	if len(blocks) != 1 {
+		t.Fatalf("verdict reference has %d review-verdict blocks, want one example", len(blocks))
+	}
+	type finding struct {
+		Severity   string `json:"severity"`
+		Where      string `json:"where"`
+		Text       string `json:"text"`
+		Confidence *int   `json:"confidence"`
+	}
+	var v struct {
+		Schema  *int   `json:"schema"`
+		HeadSHA string `json:"head_sha"`
+		BaseSHA string `json:"base_sha"`
+		Verdict string `json:"verdict"`
+		Risk    *struct {
+			Level  string `json:"level"`
+			Reason string `json:"reason"`
+		} `json:"risk"`
+		Findings []finding `json:"findings"`
+		Coverage *struct {
+			Reviewed   []string `json:"reviewed"`
+			Unreviewed []string `json:"unreviewed"`
+		} `json:"coverage"`
+	}
+	dec := json.NewDecoder(strings.NewReader(blocks[0][1]))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&v); err != nil {
+		t.Fatalf("verdict example does not match schema 1: %v", err)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(blocks[0][1]), &keys); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for k := range keys {
+		got = append(got, k)
+	}
+	slices.Sort(got)
+	if want := []string{"base_sha", "coverage", "findings", "head_sha", "risk", "schema", "verdict"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("verdict example has keys %v, want %v", got, want)
+	}
+	sha := regexp.MustCompile(`^[0-9a-f]{40}$`)
+	if v.Schema == nil || *v.Schema != 1 || !sha.MatchString(v.HeadSHA) || !sha.MatchString(v.BaseSHA) {
+		t.Errorf("verdict example needs schema 1 and full SHAs, got %v %q %q", v.Schema, v.HeadSHA, v.BaseSHA)
+	}
+	if v.Verdict != "approve" && v.Verdict != "request_changes" {
+		t.Errorf("verdict example verdict %q", v.Verdict)
+	}
+	if v.Risk == nil || !slices.Contains([]string{"low", "medium", "high"}, v.Risk.Level) || v.Risk.Reason == "" {
+		t.Errorf("verdict example risk %+v", v.Risk)
+	}
+	if v.Coverage == nil || v.Coverage.Reviewed == nil || v.Coverage.Unreviewed == nil {
+		t.Errorf("verdict example coverage needs reviewed and unreviewed lists")
+	}
+	severities := []string{"blocking", "should_fix", "nit", "ask_user"}
+	seen := map[string]bool{}
+	for _, f := range v.Findings {
+		seen[f.Severity] = true
+		if !slices.Contains(severities, f.Severity) || !regexp.MustCompile(`^[^:\s]+:[0-9]+$`).MatchString(f.Where) ||
+			f.Text == "" || f.Confidence == nil || *f.Confidence < 80 || *f.Confidence > 100 {
+			t.Errorf("verdict example finding %+v", f)
+		}
+	}
+	if !seen["ask_user"] {
+		t.Error("verdict example has no ask_user finding")
+	}
+	for _, want := range []string{
+		"opening line is exactly ```` ```json review-verdict ````",
+		"Parsers take the last one.",
+		"All fields are required. Add no others: a change to the fields bumps `schema`.",
+		"`schema`: the number `1`.",
+		"`verdict`: `approve` or `request_changes`.",
+		"`level` is `low`, `medium` or `high`",
+		"`severity`: `blocking`, `should_fix`, `nit` or `ask_user`.",
+		"`confidence`: an integer from 80 to 100",
+		"`verdict` is `approve` only when there is no `blocking` finding, `coverage.unreviewed` is empty",
+		"`ask_user` findings never send the change back to the author",
+	} {
+		if !strings.Contains(flat(ref), want) {
+			t.Errorf("verdict reference lacks %q", want)
+		}
+	}
+
+	// review-core runs review-intent on every review and links the schema.
+	core := flat(read("review-core/SKILL.md"))
+	if !strings.Contains(core, "On every review that isn't skipped, run the intent pass: read `../review-intent/SKILL.md`") ||
+		!strings.Contains(core, "Caller-selected aspects never drop it.") {
+		t.Error("review-core does not run review-intent on every review")
+	}
+	if !strings.Contains(core, "[verdict](references/verdict.md)") {
+		t.Error("review-core does not load the verdict reference")
+	}
+	intent := read("review-intent/SKILL.md")
+	for _, h := range []string{"## 1. Bind the stated intent", "## 2. Intent and scope pass", "## 3. Ask-user class", "## 4. Coverage record", "## 5. Overall risk"} {
+		if !strings.Contains(intent, "\n"+h+"\n") {
+			t.Errorf("review-intent lacks section %q", h)
+		}
+	}
+
+	// Both wrappers emit the block, and review-pr puts it before the log entry.
+	review := flat(read("review/SKILL.md"))
+	if !strings.Contains(review, "Every review ends in the typed verdict block that `../review-core/references/verdict.md` defines") ||
+		!strings.Contains(review, "End with the verdict block.") {
+		t.Error("review does not end every review and its standalone report in the verdict block")
+	}
+	for _, row := range []string{
+		"| `verdict` `approve` | the `approve` tool, with the block in its summary |",
+		"| `verdict` `request_changes` | the `request_changes` tool |",
+		"| finding `severity` `ask_user` | `should_fix`, with `text` starting `ask_user:` |",
+	} {
+		if !strings.Contains(review, row) {
+			t.Errorf("review kernel lane does not map %q", row)
+		}
+	}
+	pr := flat(read("review-pr/SKILL.md"))
+	block := strings.Index(pr, "add the typed [verdict block](../review-core/references/verdict.md) for this head")
+	logStep := strings.Index(pr, "exactly one [review log entry](references/review-log.md)")
+	if block < 0 || logStep < 0 || block > logStep {
+		t.Error("review-pr does not add the verdict block before the review log entry")
+	}
+	if !strings.Contains(pr, "drafts, tests, limitations and the verdict block.") {
+		t.Error("review-pr report lanes do not return the verdict block through complete")
 	}
 }

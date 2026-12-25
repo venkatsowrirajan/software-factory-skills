@@ -24,29 +24,42 @@ Default to **light** adversarial testing in ordinary rounds. Default to **thorou
 caller identifies the final pre-merge round. Honor an explicitly requested depth. Do not assume
 every review lane is the final round. No personal persistent ledger in a lane.
 
+## Verdict block
+
+Every review ends in the typed verdict block that `../review-core/references/verdict.md` defines,
+after the human-readable report. Report regressions and worsened defects, and the ask-user findings
+from review-intent. Pre-existing findings stay out, as above. Fill `head_sha`, `base_sha`, `risk`
+and `coverage` from review-core's output, and run that reference's checks before emitting it.
+
 ## Kernel review lane
 
 The brief's output contract overrides standalone Markdown and advisory role wording. The parent
-validates impact before mapping the core's final severity:
+validates impact before mapping the core's final severity. Build the verdict block first, then map
+its fields onto the brief's verdict tools:
 
-| Core severity | Kernel severity |
+| Block field | Kernel verdict |
 |---|---|
-| Critical | `blocking` |
-| Important | `should_fix` |
-| Suggestion | `nit` |
+| `verdict` `approve` | the `approve` tool, with the block in its summary |
+| `verdict` `request_changes` | the `request_changes` tool |
+| finding `severity` `blocking`, `should_fix`, `nit` | the same severity |
+| finding `severity` `ask_user` | `should_fix`, with `text` starting `ask_user:` |
+| finding `where`, `text` | `where`, `text` |
 
-Finish through the brief's terminal `request_changes` for verified blocking findings, otherwise
-`approve`, carrying nonblocking findings in the supported fields. Do not invent fields or replace
-the tool call with Markdown. Complete skips include their reasons. Missing inputs or verdict tools
-go through the brief's reporting mechanism as limitations, never a clean approval.
+`head_sha`, `base_sha`, `risk`, `coverage` and `confidence` have no slot in today's
+`request_changes` tool. Write the block as your last message before that call, so the transcript
+keeps it. Use the block's exact values and severities, and don't invent tool fields. An `ask_user`
+finding stays nonblocking, since the kernel sends back only `blocking` ones. Complete skips include
+their reasons. Missing inputs or verdict tools go through the brief's reporting mechanism as
+limitations, never a clean approval.
 
 ## Standalone report
 
-Emit a terse local report for the author or `pr-fix`, grouped Critical, Important, Suggestion.
-Each item has its ID, confidence, `file:line`, evidence and concrete fix. Keep Standards and Spec
-distinct. Include strengths and test limitations. Even when clean, emit the summary and say no
-findings were found. Requested comment drafts go to a local file with path, side, line and body,
-using core severity prefixes and validated diff anchors, never to GitHub.
+Emit a terse local report for the author or `pr-fix`, grouped Critical, Important, Suggestion,
+then Ask user. Each item has its ID, confidence, `file:line`, evidence and concrete fix, or for
+Ask user the question. Keep Standards and Spec distinct. Include strengths, test limitations, the
+risk level and any unreviewed paths. Even when clean, emit the summary and say no findings were
+found. End with the verdict block. Requested comment drafts go to a local file with path, side,
+line and body, using core severity prefixes and validated diff anchors, never to GitHub.
 
 ## Voice
 

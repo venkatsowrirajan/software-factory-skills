@@ -81,6 +81,7 @@ agent-kernel can override any of them in its own table.
 | `factory-captain:build-write-like-me` | `strong` | None |
 | `write-like-me` (all mirrors) | `strong` | None |
 | `factory-reviewer:review-core` | `strong` | None |
+| `factory-reviewer:review-intent` | `strong` | None |
 | `factory-reviewer:review` | `strong` | None |
 | `factory-reviewer:review-pr` | `frontier` | None |
 | `review-core/agents/code-reviewer` | `frontier` | `independent`, `long_context` |
@@ -98,7 +99,8 @@ reviewers can drop `independent` when there's no provenance to compare.
 
 review-core's shared passes (the code-review pass and the simplification pass)
 have no file of their own. They run under review-core's hint unless agent-kernel
-assigns them one.
+assigns them one. The review-intent pass runs inside review-core too, so its row
+matters only if agent-kernel ever runs it as its own child.
 
 ## Resolution and execution
 
