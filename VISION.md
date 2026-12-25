@@ -52,7 +52,8 @@ Reports for a worker, the kernel or the captain are exempt, since no person read
 
 It is not a merge bot, a lane supervisor, a scheduler or a ticket publisher, agent-kernel and the user own those.
 Skills are harness-agnostic: every step runs the same on Claude and Copilot.
-A skill may hint the capability tier it needs, and agent-kernel decides the model, so routing policy such as roles.json lives in agent-kernel.
+A skill may hint the capability tier it needs, and agent-kernel decides the model, so routing policy lives in agent-kernel.
+The pack declares which skills each role carries and the skill each context starts with (`roles` and `entry` in registry.json), and agent-kernel owns routing and model choice.
 Shared skills carry no personal defaults, such as a user's repos or home-directory paths, and no voice profile, writing corpus or credentials.
 PRs stay at or under about 1,000 changed lines as a rule of thumb, and larger work ships as a stack.
 `go run ./tools/skillcheck` and `go test ./...` pass before every PR.

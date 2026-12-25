@@ -663,3 +663,29 @@ func TestMapKeysDifferingByCase(t *testing.T) {
 		t.Fatal("want role names that differ only by case reported")
 	}
 }
+
+func TestMapOrStructByDepth(t *testing.T) {
+	keysErr := func(errs []error) error {
+		for _, err := range errs {
+			if strings.Contains(err.Error(), "registry.json: keys") {
+				return err
+			}
+		}
+		return nil
+	}
+	t.Run("role named entry is a struct", func(t *testing.T) {
+		files := goodTree()
+		files["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"entry":{"skills":["implement"],"Skills":["implement"]},`, 1)
+		err := keysErr(Check(writeTree(t, files)))
+		if err == nil || !strings.Contains(err.Error(), `keys "skills" and "Skills" match case-insensitively`) {
+			t.Fatalf("want skills and Skills folded inside a role named entry, got %v", err)
+		}
+	})
+	t.Run("Entry key is a map", func(t *testing.T) {
+		files := goodTree()
+		files["registry.json"] = strings.Replace(goodRegistry, `"entry":{"dev":"implement"}`, `"Entry":{"dev":"implement","DEV":"implement"}`, 1)
+		if err := keysErr(Check(writeTree(t, files))); err != nil {
+			t.Fatalf("map keys under Entry must not be folded: %v", err)
+		}
+	})
+}
