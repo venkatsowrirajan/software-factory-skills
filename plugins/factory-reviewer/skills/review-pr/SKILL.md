@@ -69,15 +69,17 @@ Apply [the final wording and mechanical checks](references/postable-text.md) onl
 head/base adversarial test source and results, earlier-finding status, "Dropped, user's call",
 commands run and limitations. Run the [report voice pass](references/report-voice.md) on the
 report's prose, findings and summary included, keeping code, references, quotes, output, headings
-and markers exact. Then add the typed [verdict block](../review-core/references/verdict.md) for
-this head. Its findings are the regressions, worsened defects and earlier open items at their
-mapped severity, proven pre-existing issues in touched code as `nit`, and review-intent's ask-user
-findings. Dropped candidates stay out. Its `verdict` is `approve` only when the suggested event is
-`APPROVE`. Then end every report, and the lane's summary for summary-only briefs, with
-exactly one [review log entry](references/review-log.md) for the latest round. The report pass
-skips that entry, which gets its own voice pass and checks. After that, update standalone ledger
-files and append the round as "not posted". In lanes return updates locally without touching the
-persistent ledger.
+and markers exact. Then add the typed [verdict block](../review-core/references/verdict.md) for this
+head. Its findings are the regressions, worsened defects and earlier open items at their mapped
+severity, proven pre-existing issues in touched code as `nit`, and review-intent's ask-user
+findings. Dropped candidates stay out. Its `verdict` follows the verdict reference's approve rule,
+so it is `approve` exactly when the review log result is `clean`, and `request_changes` for `changes
+requested` and `incomplete`. It doesn't follow the suggested GitHub event, so a `COMMENT` draft with
+only should-fix items still gets `request_changes`. Then end every report, and the lane's summary
+for summary-only briefs, with exactly one [review log entry](references/review-log.md) for the
+latest round. The report pass skips that entry, which gets its own voice pass and checks. After
+that, update standalone ledger files and append the round as "not posted". In lanes return updates
+locally without touching the persistent ledger.
 
 ## Approval boundary
 

@@ -24,7 +24,8 @@ Testing is the isolated exception described in the testing reference.
 
 Set `BASE_REF` to the supplied base and `HEAD_REF` to the supplied head, otherwise `HEAD` in
 standalone use. Run in the named checkout. Uncommitted mode requires an explicit request and covers
-the index, working tree and untracked files even if the committed diff is empty.
+the index, working tree and untracked files even if the committed diff is empty. No commit holds
+what it reviews, so it emits no verdict block.
 
 ```bash
 set -eu

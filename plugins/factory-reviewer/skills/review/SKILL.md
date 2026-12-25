@@ -26,10 +26,12 @@ every review lane is the final round. No personal persistent ledger in a lane.
 
 ## Verdict block
 
-Every review ends in the typed verdict block that `../review-core/references/verdict.md` defines,
-after the human-readable report. Report regressions and worsened defects, and the ask-user findings
-from review-intent. Pre-existing findings stay out, as above. Fill `head_sha`, `base_sha`, `risk`
-and `coverage` from review-core's output, and run that reference's checks before emitting it.
+Every committed-scope review ends in the typed verdict block that
+`../review-core/references/verdict.md` defines, after the human-readable report. Its approve rule
+applies as written: any `blocking`, `should_fix` or `ask_user` finding, unreviewed path or
+limitation makes it `request_changes`. Report regressions and worsened defects, and the ask-user
+findings from review-intent. Pre-existing findings stay out, as above. Fill `head_sha`, `base_sha`,
+`risk` and `coverage` from review-core's output, and run that reference's checks before emitting it.
 
 ## Kernel review lane
 
@@ -40,26 +42,29 @@ its fields onto the brief's verdict tools:
 | Block field | Kernel verdict |
 |---|---|
 | `verdict` `approve` | the `approve` tool, with the block in its summary |
-| `verdict` `request_changes` | the `request_changes` tool |
+| `verdict` `request_changes` | the `request_changes` tool, even with no findings |
 | finding `severity` `blocking`, `should_fix`, `nit` | the same severity |
 | finding `severity` `ask_user` | `should_fix`, with `text` starting `ask_user:` |
 | finding `where`, `text` | `where`, `text` |
 
-`head_sha`, `base_sha`, `risk`, `coverage` and `confidence` have no slot in today's
+Call `request_changes` whenever the block's `verdict` isn't `approve`, and `approve` only when it
+is. `head_sha`, `base_sha`, `risk`, `coverage` and `confidence` have no slot in today's
 `request_changes` tool. Write the block as your last message before that call, so the transcript
-keeps it. Use the block's exact values and severities, and don't invent tool fields. An `ask_user`
-finding stays nonblocking, since the kernel sends back only `blocking` ones. Complete skips include
-their reasons. Missing inputs or verdict tools go through the brief's reporting mechanism as
+keeps it. Pass the block's `where` and `text` exactly, with severities mapped by the table, which
+wins over the block's own severity names. Don't invent tool fields. An `ask_user` finding sent as
+`should_fix` stays nonblocking, since the kernel sends back only `blocking` ones. Complete skips
+include their reasons. Missing inputs or verdict tools go through the brief's reporting mechanism as
 limitations, never a clean approval.
 
 ## Standalone report
 
-Emit a terse local report for the author or `pr-fix`, grouped Critical, Important, Suggestion,
-then Ask user. Each item has its ID, confidence, `file:line`, evidence and concrete fix, or for
-Ask user the question. Keep Standards and Spec distinct. Include strengths, test limitations, the
-risk level and any unreviewed paths. Even when clean, emit the summary and say no findings were
-found. End with the verdict block. Requested comment drafts go to a local file with path, side,
-line and body, using core severity prefixes and validated diff anchors, never to GitHub.
+Emit a terse local report for the author or `pr-fix`, grouped Critical, Important, Suggestion, then
+Ask user. The Ask user group is for the user, not for the author or `pr-fix` to fix. Each item has
+its ID, confidence, `file:line`, evidence and concrete fix, or for Ask user the question. Keep
+Standards and Spec distinct. Include strengths, test limitations, the risk level and any unreviewed
+paths. Even when clean, emit the summary and say no findings were found. In committed scope, end
+with the verdict block. Requested comment drafts go to a local file with path, side, line and body,
+using core severity prefixes and validated diff anchors, never to GitHub.
 
 ## Voice
 
