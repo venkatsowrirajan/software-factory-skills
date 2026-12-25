@@ -198,6 +198,9 @@ func TestReviewLogEntry(t *testing.T) {
 	if !strings.Contains(flat(ref), "the end marker is the last non-blank line") {
 		t.Error("review log reference does not make the end marker the last non-blank line")
 	}
+	if !strings.Contains(flat(ref), "`<result>` is one of `clean`, `changes requested` or `incomplete`.") {
+		t.Error("review log reference does not pin the result values")
+	}
 	m := regexp.MustCompile(`markers included, stays under (\d+) lines`).FindStringSubmatch(flat(ref))
 	if m == nil || m[1] != "10" {
 		t.Fatalf("review log rules do not cap the entry under 10 lines, got %v", m)
@@ -214,6 +217,9 @@ func TestReviewLogEntry(t *testing.T) {
 		if len(lines) < 3 || len(lines) >= 10 {
 			t.Errorf("review log block %d has %d lines, want 3 to 9", i+1, len(lines))
 			continue
+		}
+		if strings.Count(b[1], start) != 1 || strings.Count(b[1], end) != 1 {
+			t.Errorf("review log block %d does not have exactly one start and one end marker", i+1)
 		}
 		if lines[0] != start || lines[len(lines)-1] != end {
 			t.Errorf("review log block %d is not wrapped in the start and end markers:\n%s", i+1, b[1])

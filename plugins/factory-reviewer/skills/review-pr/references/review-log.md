@@ -6,10 +6,13 @@ round. It replaces any earlier entry and never builds a history. Review-pr never
 itself. The full report stays where the caller keeps it.
 
 The entry is for the descriptions of PRs the kernel manages, which the user can edit. For a PR by
-another author, such as an open source contribution, the entry stays in the report. It is never
-copied into that PR unless the user approves that exact text. The HTML comment markers are parse
+another author, such as an open source contribution, the entry stays in the report. No tool copies
+it into a PR the kernel doesn't manage. The user can paste it there themselves after approving that
+exact text. The HTML comment markers are parse
 markers for that copy, not attribution, so they don't break review-pr's rule against markers in
 postable text.
+
+Per VISION.md, this format is unmeasured until review-pr has an eval suite.
 
 ## Format, version 1
 
@@ -40,31 +43,33 @@ prose. The first line follows this grammar exactly:
 
 ## Filling it in
 
-- **Counts:** cover every finding open at this head, both new ones and earlier ones still not
-  fixed. Count regressions and worsened defects by severity: Critical is blocking, Important is
+- **Counts:** cover every finding open at this head, both new ones and earlier ones with ledger
+  status `open` or `partially-addressed`. Count regressions and worsened defects by severity: Critical is blocking, Important is
   should-fix and Suggestion is a nit. Every pre-existing item counts as a nit, and only as a nit.
-- **Result:** `incomplete` when the review could not reach a verdict, such as missing inputs, a
-  head mismatch or code that could not be built or tested. It still prints counts, the ones found
-  so far or 0. `clean` needs all of: blocking 0, should-fix 0, no review limitation (missing
-  evidence, unrun checks, head mismatch) and no open needs-user-decision item. Anything else is
-  `changes requested`. This value is a summary word, not GitHub's `CHANGES_REQUESTED` review state.
+- **Result:** `incomplete` when the review could not reach a verdict: missing inputs, a head
+  mismatch, code that could not be built or tested, or required checks that did not run. It still
+  prints counts, the ones found so far or 0. `clean` needs all of: blocking 0, should-fix 0, no
+  review limitation and no open needs-user-decision item. Anything else, including limitations
+  that don't make the review `incomplete`, is `changes requested`. This value is a summary word, not GitHub's `CHANGES_REQUESTED` review state.
 - **Closed or merged PR:** print `incomplete` with counts of 0 at the snapshot's head, and say in
   the prose that the PR was closed or merged so no review ran.
 - **Earlier items:** one line on the earlier findings, by core ID, saying which are fixed, partly
   fixed or not fixed. Leave the line out on a first review.
-- **Needs user decision:** one line on the "Dropped, user's call" items and any open question only
-  the user can settle. Leave it out when there are none.
+- **Needs user decision:** one line on open questions only the user can settle. Only these keep
+  `clean` from applying. "Dropped, user's call" items stay in the report and are not summarized
+  here. Leave the line out when there are none.
 - You may mention the round number in the prose when you know it. Never count earlier entries to
   find it.
 
 Invoke `write-like-me` for the prose lines, since the text goes out under the user's name in the PR
-description. Any listed copy works, since the copies are identical. The voice pass must not change
+description. If the name is ambiguous, use any listed copy. They are identical. The voice pass must not change
 the fixed first line. Then run [postable-text check 2](postable-text.md) on the prose lines,
 including the banned-word list from the voice skill, and fail on any match. Also scan them for
-local paths and token-like strings, and fail on any match:
+local paths and token-like strings. Bind `PROSE` to the prose lines, pipe them through stdin and
+fail on any match:
 
 ```bash
-grep -nE '/home/|/tmp|~/|\.agent-kernel|\$TMPDIR|gh[pousr]_|github_pat_|sk-[A-Za-z0-9]|AKIA[0-9A-Z]|[A-Za-z0-9+/=_-]{32,}' prose.txt
+printf '%s\n' "$PROSE" | grep -nE '/home/|(^|[^A-Za-z0-9_.-])/tmp([^A-Za-z0-9_-]|$)|~/|\.agent-kernel|\$TMPDIR|gh[pousr]_|github_pat_|sk-[A-Za-z0-9]|AKIA[0-9A-Z]|[A-Za-z0-9+=_-]{32,}'
 ```
 
 ## Rules
@@ -72,7 +77,9 @@ grep -nE '/home/|/tmp|~/|\.agent-kernel|\$TMPDIR|gh[pousr]_|github_pat_|sk-[A-Za
 - The whole entry, markers included, stays under 10 lines. No per-finding list. Findings, evidence
   and method stay in the full report.
 - The entry is the last start and end marker pair in the report, and the end marker is the last
-  non-blank line. Never write the literal markers anywhere else in the report.
+  non-blank line. Never write the literal markers unescaped outside the entry. Quoted evidence may
+  hold them escaped, for example in a code span with the `<!--` broken up. Parsers take the last
+  pair.
 - Plain markdown only. No HTML beyond the two markers, no collapsible sections, no tables.
 - No secrets or tokens, no local paths outside the repo (scratch clones, `$TMPDIR`, home
   directories), and no worker-internal instructions, lane details or prompts. File paths are
