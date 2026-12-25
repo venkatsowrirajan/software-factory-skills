@@ -634,6 +634,7 @@ func TestReviewVerdict(t *testing.T) {
 		"A `request_changes` with no findings is valid.",
 		"`ask_user` findings force `request_changes` but never go back to the author to fix. The user answers them.",
 		"Nits alone don't stop `approve`.",
+		"Its skip block takes `head_sha`, `base_sha` and the changed paths from the PR snapshot, and skips the checkout and diff checks. The SHA format check still applies.",
 		"`risk.level` `medium`, and a `risk.reason` that starts with `Skipped:`",
 		"Check before emitting: both SHAs are 40 lowercase hex characters,",
 		"every `path:line` passed review-core's anchor check,",
@@ -652,7 +653,8 @@ func TestReviewVerdict(t *testing.T) {
 		"Return review-intent's `reviewed` and `unreviewed` paths and its risk level and reason, which the caller's verdict block carries.",
 		"[verdict](references/verdict.md)",
 		"so it emits no verdict block.",
-		"A finding the verdict reference lets anchor to a `path` alone, such as a missing ask, a deleted line or a whole-file issue, is still a finding, with that path as its `where`.",
+		"A finding the verdict reference lets anchor to a `path` alone, such as a missing ask or a whole-file issue, is still a finding, with that path as its `where`.",
+		"A finding on a deleted line keeps its valid left-side anchor for drafts, and its verdict `where` is the path alone",
 	)
 	intent := read("review-intent/SKILL.md")
 	for _, h := range []string{"## 1. Bind the stated intent", "## 2. Intent and scope pass", "## 3. Ask-user class", "## 4. Coverage record", "## 5. Overall risk"} {
@@ -707,9 +709,14 @@ func TestReviewVerdict(t *testing.T) {
 		"Review-intent's `ask_user` findings go to **Needs user decision** in the report and the review log entry, never to drafts for the author and never to \"Dropped, user's call\".",
 		"A finding with no valid diff anchor gets no inline comment draft, but it stays a finding with a path-only `where`.",
 		"Everything else, including narrow, duplicate or <80-confidence candidates, goes to",
+		"Its findings are the regressions, worsened defects and earlier open items at their mapped severity,",
+		"A path-only Critical or Important finding goes in the review body instead, so it still reaches the author.",
+		"review body only for approach-level points, path-only Critical or Important findings, or a clean approval.",
+		"That skip block takes its head, base and changed paths from the PR snapshot, since nothing is checked out.",
 	)
 	pinned("review-pr/references/review-log.md",
 		"`clean` needs all of: blocking 0, should-fix 0, no review limitation and no open needs-user-decision item.",
+		"**Closed or merged PR:** print `incomplete` with counts of 0 at the snapshot's head,",
 		"Every open `ask_user` finding in the verdict block is one of these, so `clean` holds exactly when the block's verdict is `approve`.",
 	)
 }

@@ -98,3 +98,7 @@ Check before emitting: both SHAs are 40 lowercase hex characters, `head_sha` equ
 `git rev-parse HEAD` in the checkout and the head the caller pinned, every `path:line` passed
 review-core's anchor check, and the two coverage lists together match the deduped output of
 `git diff -z --name-only "$MERGE_BASE" "$HEAD_SHA"` exactly.
+
+One exception: a standalone review-pr session that stops on a closed or merged PR has no checkout.
+Its skip block takes `head_sha`, `base_sha` and the changed paths from the PR snapshot, and skips
+the checkout and diff checks. The SHA format check still applies.

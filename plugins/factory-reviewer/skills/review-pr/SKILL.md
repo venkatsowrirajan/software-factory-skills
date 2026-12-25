@@ -27,7 +27,8 @@ drafts, tests, limitations and the verdict block. The live PR moving does not ch
 
 **Standalone captain session:** bind `PR` (URL or owner/repo#number), read the core ledger, PR state,
 live head, every review, inline comment and reply. Closed or merged means record the state, end
-the report with the skip verdict block and the review log entry, and stop.
+the report with the skip verdict block and the review log entry, and stop. That skip block takes
+its head, base and changed paths from the PR snapshot, since nothing is checked out.
 Use the supplied disposable checkout, otherwise create a scratch clone under `$TMPDIR` and remove
 that exact clone after preserving evidence. Fetch with `git fetch origin pull/<n>/head`, resolve
 the PR's actual base branch tip, pin the core's three SHAs, detach at `HEAD_SHA` and verify HEAD
@@ -60,13 +61,16 @@ Draft new regressions and worsened defects. Draft proven pre-existing issues in 
 **fine for a follow-up PR**, not merge blockers. Earlier open items keep their IDs, not new comments.
 Review-intent's `ask_user` findings go to **Needs user decision** in the report and the review log
 entry, never to drafts for the author and never to "Dropped, user's call". A finding with no valid
-diff anchor gets no inline comment draft, but it stays a finding with a path-only `where`.
+diff anchor gets no inline comment draft, but it stays a finding with a path-only `where`. A
+path-only Critical or Important finding goes in the review body instead, so it still reaches the
+author.
 Everything else, including narrow, duplicate or <80-confidence candidates, goes to
 **"Dropped, user's call"** with its reason. Low-confidence candidates never become findings or drafts.
 
 `$OUT/drafts.md` holds only postable text: reviewed head, suggested event (`COMMENT`, or `APPROVE`
-only when no must-fix item or review limitation remains), inline path/side/line/body, and a short review body only for
-approach-level points or a clean approval. Do not claim another reviewer's comments are addressed.
+only when no must-fix item or review limitation remains), inline path/side/line/body, and a short
+review body only for approach-level points, path-only Critical or Important findings, or a clean
+approval. Do not claim another reviewer's comments are addressed.
 No AI disclosure, attribution line or marker anywhere in postable text.
 Apply [the final wording and mechanical checks](references/postable-text.md) only to postable text.
 
