@@ -5,7 +5,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -24,6 +26,11 @@ title=$(cat "$AK_HOME/title" 2>/dev/null)
 case "$1" in
 supervise)
 	[ "$FAKE_AK_BROKEN" = supervise ] && { echo "ak: database is locked" >&2; exit 1; }
+	if [ -n "$FAKE_HC_DIR" ]; then
+		# A core of the home's hc session that daemonizes, as herdr-core does.
+		tag=ak-$(printf %s "$AK_HOME" | sha256sum | cut -c1-8)
+		setsid sh -c "echo \$\$ > '$FAKE_HC_DIR/$tag.pid'; exec sleep 300" </dev/null >/dev/null 2>&1 &
+	fi
 	echo "ak: supervising $AK_HOME (tmux -L x), up to 2 live lanes" >&2
 	trap 'exit 0' TERM INT
 	while :; do sleep 0.05; done ;;
@@ -60,6 +67,17 @@ scorecard)
 	esac ;;
 *) echo "fake ak: unexpected $*" >&2; exit 1 ;;
 esac
+`
+
+// fakeHC stops the core of the hc session it is routed to, HC_SOCKET first
+// as in hc, by killing the pid in $FAKE_HC_DIR/<session>.pid.
+const fakeHC = `#!/bin/sh
+[ "$1 $2" = "server stop" ] || { echo "fake hc: unexpected $*" >&2; exit 1; }
+s=${HC_SOCKET:+$(basename "$HC_SOCKET" .sock)}
+s=${s:-$HC_SESSION}
+p="$FAKE_HC_DIR/$s.pid"
+[ -n "$FAKE_HC_DIR" ] && [ -f "$p" ] && kill "$(cat "$p")" && rm "$p" && { echo '{"stopped":true}'; exit 0; }
+echo '{"stopped":false}'
 `
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -114,11 +132,16 @@ func fakePath(t *testing.T) (log string) {
 	t.Helper()
 	bin := t.TempDir()
 	write(t, filepath.Join(bin, "ak"), fakeAK)
+	write(t, filepath.Join(bin, "hc"), fakeHC)
 	log = filepath.Join(t.TempDir(), "ak.log")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FAKE_AK_LOG", log)
 	t.Setenv("AK_HOME", "/must/not/be/used")
 	t.Setenv("AK_TOKEN", "worker-token")
+	t.Setenv("AK_HC", "hc")
+	for _, k := range []string{"AK_HC_SESSION", "AK_HC_SOCKET", "AK_HC_ENV", "FAKE_HC_DIR"} {
+		t.Setenv(k, "")
+	}
 	return log
 }
 
@@ -411,5 +434,82 @@ func TestRunRecordsTheTaskAndFixtureHashes(t *testing.T) {
 		Fixture: git(t, root, "rev-parse", "HEAD:evals/fixtures/fx.bundle")}}
 	if !reflect.DeepEqual(res.Defs, want) {
 		t.Fatalf("defs %+v, want %+v", res.Defs, want)
+	}
+}
+
+// alive reports whether the process in a pid file runs.
+func alive(t *testing.T, pidFile string) bool {
+	t.Helper()
+	b, err := os.ReadFile(pidFile)
+	if err != nil {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return syscall.Kill(pid, 0) == nil
+}
+
+// fakeCores is where the fake hc keeps its cores' pid files. It kills the
+// cores a failed test leaves running.
+func fakeCores(t *testing.T) string {
+	t.Helper()
+	cores := t.TempDir()
+	t.Setenv("FAKE_HC_DIR", cores)
+	t.Cleanup(func() {
+		pids, _ := filepath.Glob(filepath.Join(cores, "ak-*.pid"))
+		for _, p := range pids {
+			b, _ := os.ReadFile(p)
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
+				syscall.Kill(pid, syscall.SIGTERM)
+			}
+		}
+	})
+	return cores
+}
+
+func TestRunStopsEachHomesHcCoreAndNoOther(t *testing.T) {
+	fakePath(t)
+	cores := fakeCores(t)
+	// The user's own core, which an HC_SOCKET from their terminal routes to.
+	user := exec.Command("sleep", "300")
+	if err := user.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer user.Process.Kill()
+	write(t, filepath.Join(cores, "default.pid"), strconv.Itoa(user.Process.Pid))
+	t.Setenv("HC_SOCKET", filepath.Join(t.TempDir(), "default.sock"))
+	t.Setenv("HC_SESSION", "default")
+
+	root := packRepo(t, "quick", "slow")
+	if _, err := Run(testConfig(root)); err != nil {
+		t.Fatal(err)
+	}
+	pids, _ := filepath.Glob(filepath.Join(cores, "ak-*.pid"))
+	for _, p := range pids {
+		if alive(t, p) {
+			t.Errorf("%s: the home's core outlived its run", filepath.Base(p))
+		}
+	}
+	if len(pids) != 0 {
+		t.Errorf("cores left running: %v", pids)
+	}
+	if !alive(t, filepath.Join(cores, "default.pid")) {
+		t.Error("the user's own core was stopped")
+	}
+}
+
+func TestRunLeavesASharedHcCoreUp(t *testing.T) {
+	fakePath(t)
+	cores := fakeCores(t)
+	t.Setenv("AK_HC_SESSION", "shared")
+	root := packRepo(t, "quick")
+	if _, err := Run(testConfig(root)); err != nil {
+		t.Fatal(err)
+	}
+	pids, _ := filepath.Glob(filepath.Join(cores, "ak-*.pid"))
+	if len(pids) != 1 || !alive(t, pids[0]) {
+		t.Fatalf("with AK_HC_SESSION the core isn't the home's to stop, got %v", pids)
 	}
 }

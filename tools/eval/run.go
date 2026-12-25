@@ -404,10 +404,7 @@ func (r *runner) supervise() (func(), error) {
 			<-done
 		}
 		logf.Close()
-		// The supervisor's tmux server outlives it, with any worker still on it.
-		if tmux, err := exec.LookPath("tmux"); err == nil {
-			exec.Command(tmux, "-L", homeTag(r.home), "kill-server").Run()
-		}
+		r.stopSessions()
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		b, _ := os.ReadFile(r.svLog)
@@ -425,6 +422,48 @@ func (r *runner) supervise() (func(), error) {
 			return nil, fmt.Errorf("didn't start in 30s: %s", strings.TrimSpace(string(b)))
 		}
 	}
+}
+
+// stopSessions stops the session servers the home's supervisor started. Both
+// outlive it with any worker still on them: its tmux server, and its hc core,
+// which daemonizes. A home's core is the hc session ak names after it, unless
+// AK_HC_SESSION or AK_HC_SOCKET puts it on a shared core, which stays up.
+func (r *runner) stopSessions() {
+	tag := homeTag(r.home)
+	if tmux, err := exec.LookPath("tmux"); err == nil {
+		exec.Command(tmux, "-L", tag, "kill-server").Run()
+	}
+	if os.Getenv("AK_HC_SESSION") != "" || os.Getenv("AK_HC_SOCKET") != "" {
+		return
+	}
+	bin := os.Getenv("AK_HC")
+	if bin == "" {
+		bin = "hc"
+	}
+	hc, err := exec.LookPath(bin)
+	if err != nil {
+		return
+	}
+	// hc routes by HC_SOCKET before HC_SESSION, and one set by the user's own
+	// core must not reach this call. AK_HC_ENV carries what ak gave hc when it
+	// started the core, such as XDG dirs that move its socket.
+	var env []string
+	for _, kv := range r.env() {
+		if !strings.HasPrefix(kv, "HC_") {
+			env = append(env, kv)
+		}
+	}
+	for _, kv := range strings.FieldsFunc(os.Getenv("AK_HC_ENV"), func(c rune) bool { return c == ',' || c == '\n' }) {
+		if kv = strings.TrimSpace(kv); strings.Contains(kv, "=") && !strings.HasPrefix(kv, "HC_") {
+			env = append(env, kv)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	// Stopping a session with no core running is a no-op and starts none.
+	c := exec.CommandContext(ctx, hc, "server", "stop")
+	c.Env = append(env, "HC_SESSION="+tag)
+	c.Run()
 }
 
 // lane submits the task and waits for its lane, answering its questions. It
