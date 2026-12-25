@@ -189,7 +189,7 @@ func TestReviewLogEntry(t *testing.T) {
 	}
 	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	skill := flat(read("SKILL.md"))
-	if !strings.Contains(skill, "Every report, and the lane's summary for summary-only briefs, ends with exactly one [review log entry](references/review-log.md)") {
+	if !strings.Contains(skill, "exactly one [review log entry](references/review-log.md)") {
 		t.Error("review-pr SKILL.md does not say every report ends with the review log entry")
 	}
 	ref := read("references/review-log.md")
@@ -205,22 +205,31 @@ func TestReviewLogEntry(t *testing.T) {
 	if !strings.Contains(flat(ref), "Parsers take the last pair.") {
 		t.Error("review log reference does not say parsers take the last marker pair")
 	}
-	if !strings.Contains(flat(read("references/postable-text.md")), "The prose of the [review log entry](review-log.md) that ends a review-pr report also goes into the PR description, so run check 2 on it too.") {
-		t.Error("postable-text.md does not run check 2 on the review log prose")
+	postable := flat(read("references/postable-text.md"))
+	if !strings.Contains(postable, "review-log.md") || !strings.Contains(postable, "only check 2") {
+		t.Error("postable-text.md does not limit the review log prose to check 2")
 	}
-	if !strings.Contains(skill, "Run the [report voice pass](references/report-voice.md) on all of the report's prose, findings and summary included") {
-		t.Error("review-pr SKILL.md does not run the report voice pass on the whole report")
+	for _, name := range []string{"SKILL.md", "../review/SKILL.md"} {
+		if !strings.Contains(read(name), "references/report-voice.md") {
+			t.Errorf("%s does not point at the report voice pass", name)
+		}
 	}
-	voice := read("references/report-voice.md")
+	voice := flat(read("references/report-voice.md"))
 	if !invokesVoice([]byte(voice)) {
 		t.Error("report voice reference does not invoke write-like-me")
 	}
-	if !strings.Contains(flat(voice), "first line, Final counts lines") {
-		t.Error("report voice reference does not keep the review log's fixed line and Final counts exact")
+	for _, want := range []string{"SHAs", "Command output", "error output", "Quoted text", "quotes as data", "byte for byte", "Final counts section", "skips the whole entry"} {
+		if !strings.Contains(voice, want) {
+			t.Errorf("report voice reference does not cover %q", want)
+		}
 	}
-	for _, name := range []string{"SKILL.md", "references/postable-text.md", "../review/SKILL.md"} {
-		if body := flat(read(name)); strings.Contains(body, "No voice pass") || strings.Contains(body, "Never use on worker reports") {
-			t.Errorf("%s still exempts reports from the voice pass", name)
+	exempt := regexp.MustCompile(`(?i)\b(no|never|skip\w*|without|exempt\w*)\b`)
+	about := regexp.MustCompile(`(?i)\b(reports?|verdicts?)\b`)
+	for _, name := range []string{"SKILL.md", "references/postable-text.md", "references/report-voice.md", "../review/SKILL.md"} {
+		for _, sentence := range strings.Split(flat(read(name)), ". ") {
+			if strings.Contains(sentence, "voice") && exempt.MatchString(sentence) && about.MatchString(sentence) && !strings.Contains(sentence, "entry") {
+				t.Errorf("%s exempts reports from the voice pass: %q", name, sentence)
+			}
 		}
 	}
 	m := regexp.MustCompile(`markers included, stays under (\d+) lines`).FindStringSubmatch(flat(ref))

@@ -3,7 +3,7 @@
 Use only for comments on others' PRs, replies on the user's own PR threads, PR descriptions and
 other text delivered under their name. Reports, evidence and kernel verdicts get the
 [report voice pass](report-voice.md) instead. The prose of the [review log entry](review-log.md)
-that ends a review-pr report also goes into the PR description, so run check 2 on it too.
+that ends a review-pr report also goes into the PR description, so run only check 2 on it.
 
 Freeze the ordered core findings first: IDs, severity, confidence, path, side, line, evidence,
 classification and fixes. Apply severity prefixes from core before the voice pass.

@@ -1,7 +1,7 @@
 {
   "name": "factory-reviewer",
   "version": "0.3.1",
-  "description": "Skills for agent-kernel report and review lanes: review and review-pr share an internal review-core, with write-like-me for postable text. Lanes never deliver.",
+  "description": "Skills for agent-kernel report and review lanes: review and review-pr share an internal review-core, with write-like-me for postable text and the voice pass on review reports. Lanes never deliver.",
   "author": {
     "name": "venkatsowrirajan"
   },
