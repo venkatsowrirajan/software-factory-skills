@@ -9,12 +9,16 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -57,8 +61,10 @@ func main() {
 	if *only != "" {
 		ids = strings.Split(*only, ",")
 	}
-	res, err := Run(Config{Pack: *pack, Harnesses: hs, Only: ids, AK: *ak, Work: *work, Out: *out, Label: *label,
-		Parallel: *parallel, Poll: *poll, Minute: time.Minute, Keep: *keep, NoReview: *noReview, Log: os.Stderr})
+	live := newLiveSet()
+	ctx, signalled := interruptible(live)
+	res, err := RunContext(ctx, Config{Pack: *pack, Harnesses: hs, Only: ids, AK: *ak, Work: *work, Out: *out, Label: *label,
+		Parallel: *parallel, Poll: *poll, Minute: time.Minute, Keep: *keep, NoReview: *noReview, Log: os.Stderr, live: live})
 	if res != nil {
 		for _, h := range hs {
 			s := res.Harness[h]
@@ -70,8 +76,36 @@ func main() {
 		}
 	}
 	if err != nil {
+		if s := signalled(); s != 0 {
+			fmt.Fprintln(os.Stderr, "eval:", err)
+			os.Exit(128 + int(s))
+		}
 		fail(err)
 	}
+}
+
+// interruptible returns a context that ends on the first SIGINT, SIGTERM or
+// SIGHUP, and what tells which signal that was. Each task's supervisor runs
+// in a process group of its own, so a Ctrl-C at the terminal doesn't reach
+// it, and the runner has to stop it. The live stops can take a while, so a
+// second signal kills what live still holds, stops its session servers within
+// 10 seconds and exits.
+func interruptible(live *liveSet) (context.Context, func() syscall.Signal) {
+	ctx, cancel := context.WithCancel(context.Background())
+	sigs := make(chan os.Signal, 2)
+	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	var first atomic.Int32
+	go func() {
+		s := (<-sigs).(syscall.Signal)
+		first.Store(int32(s))
+		fmt.Fprintf(os.Stderr, "eval: %v: stopping every live task. A second signal does a fast cleanup and then exits.\n", s)
+		cancel()
+		again := <-sigs
+		fmt.Fprintf(os.Stderr, "eval: %v: fast cleanup, then exiting\n", again)
+		live.kill(10 * time.Second)
+		os.Exit(128 + int(s))
+	}()
+	return ctx, func() syscall.Signal { return syscall.Signal(first.Load()) }
 }
 
 func ratio(f *float64) string {
