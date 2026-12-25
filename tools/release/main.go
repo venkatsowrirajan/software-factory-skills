@@ -3,21 +3,23 @@
 //
 //	go run ./tools/release -tag v0.2.0
 //
-// It wants a clean worktree, a new vX.Y.Z tag, skillcheck passing, and a
-// committed result in evals/results for the pack at HEAD, made by
-// tools/eval locally or downloaded from the eval workflow. It compares
-// that against the result for the latest v* tag's pack and tags HEAD only
-// when no task that finished there failed every run at HEAD and no metric
-// got worse by more than one lane's worth.
+// It wants a clean worktree, a new vX.Y.Z tag, every plugin.json at version
+// X.Y.Z, skillcheck passing, and a committed result in evals/results for
+// the pack at HEAD, made by tools/eval locally or downloaded from the eval
+// workflow. It compares that against the result for the latest v* tag's
+// pack and tags HEAD only when no task that finished there failed every run
+// at HEAD and no metric got worse by more than one lane's worth.
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -64,6 +66,9 @@ func release(c config) error {
 		return err
 	} else if st != "" {
 		return errors.New("the worktree has changes, commit them (and the eval result) first")
+	}
+	if err := checkVersions(c.Dir, strings.TrimPrefix(c.Tag, "v")); err != nil {
+		return err
 	}
 	if c.Skillcheck {
 		cmd := exec.Command("go", "run", "./tools/skillcheck")
@@ -160,6 +165,37 @@ func release(c config) error {
 			return fmt.Errorf("tagged %s but the push failed: %w", c.Tag, err)
 		}
 		fmt.Fprintln(c.Out, "pushed", c.Tag, "to", c.Remote)
+	}
+	return nil
+}
+
+// checkVersions wants every plugin's manifest to carry the version being
+// tagged. Claude Code updates an installed plugin only when that version
+// changes, so a tag without the bump never reaches installs.
+func checkVersions(dir, want string) error {
+	manifests, err := filepath.Glob(filepath.Join(dir, "plugins", "*", ".claude-plugin", "plugin.json"))
+	if err != nil {
+		return err
+	}
+	var wrong []string
+	for _, m := range manifests {
+		b, err := os.ReadFile(m)
+		if err != nil {
+			return err
+		}
+		var pj struct {
+			Version string `json:"version"`
+		}
+		rel, _ := filepath.Rel(dir, m)
+		if err := json.Unmarshal(b, &pj); err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		if pj.Version != want {
+			wrong = append(wrong, fmt.Sprintf("%s has %q", filepath.ToSlash(rel), pj.Version))
+		}
+	}
+	if len(wrong) > 0 {
+		return fmt.Errorf("plugin versions must be %s to tag v%s, so installs pick up the release: %s. Bump them in a commit first", want, want, strings.Join(wrong, ", "))
 	}
 	return nil
 }

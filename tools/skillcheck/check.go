@@ -117,6 +117,7 @@ func Check(root string) []error {
 		return []error{err}
 	}
 	plugins := map[string]bool{}
+	versions := map[string][]string{}
 	for _, p := range mkt.Plugins {
 		plugins[p.Name] = true
 		if want := "./plugins/" + p.Name; p.Source != want {
@@ -124,13 +125,30 @@ func Check(root string) []error {
 		}
 		manifest := filepath.ToSlash(filepath.Join("plugins", p.Name, ".claude-plugin", "plugin.json"))
 		var pj struct {
-			Name string `json:"name"`
+			Name    string `json:"name"`
+			Version string `json:"version"`
 		}
 		if err := readJSON(filepath.Join(root, manifest), &pj); err != nil {
 			bad("%v", err)
-		} else if pj.Name != p.Name {
+			continue
+		}
+		if pj.Name != p.Name {
 			bad("%s: name is %q, want %q", manifest, pj.Name, p.Name)
 		}
+		if pj.Version == "" {
+			bad("%s: no version", manifest)
+		} else {
+			versions[pj.Version] = append(versions[pj.Version], p.Name)
+		}
+	}
+	// Every tag ships all the plugins, so they share its version.
+	if len(versions) > 1 {
+		var vs []string
+		for v, names := range versions {
+			vs = append(vs, fmt.Sprintf("%s %s", strings.Join(names, ", "), v))
+		}
+		sort.Strings(vs)
+		bad("plugin versions differ (%s): set every plugin.json to the release version", strings.Join(vs, "; "))
 	}
 
 	jobs := map[string]string{}

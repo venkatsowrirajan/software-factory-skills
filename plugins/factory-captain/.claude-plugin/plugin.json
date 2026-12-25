@@ -1,6 +1,6 @@
 {
   "name": "factory-captain",
-  "version": "0.0.1",
+  "version": "0.3.0",
   "description": "Skills for the captain session that drives agent-kernel: requirements, plans, tickets and writing. Install factory-reviewer alongside it for PR reviews.",
   "author": {
     "name": "venkatsowrirajan"

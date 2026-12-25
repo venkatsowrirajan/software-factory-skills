@@ -8,7 +8,15 @@ go run ./tools/release -tag v0.2.0
 
 ## What it needs
 
-A release needs a clean worktree, a new `vX.Y.Z` tag, skillcheck passing, and a committed eval result for the pack at HEAD that ran every task in `evals/tasks` as it is now, with no infra failures.
+A release needs a clean worktree, a new `vX.Y.Z` tag, every plugin at version `X.Y.Z`, skillcheck passing, and a committed eval result for the pack at HEAD that ran every task in `evals/tasks` as it is now, with no infra failures.
+
+## Bump the plugin versions
+
+In the release PR, before tagging, set `"version"` in every `plugins/*/.claude-plugin/plugin.json` to the new version without the `v`. For `v0.4.0` that is `"0.4.0"`. `claude plugin update` refreshes an installed plugin only when this version changes, so a tag without the bump never reaches installs. The gate refuses to tag and names each `plugin.json` that doesn't match. It doesn't edit them for you. Skillcheck also wants every plugin to have a version and all of them to match.
+
+Bump first, then run the eval. The worker's `plugin.json` is part of the `plugins/factory-worker` tree that results are matched on, so a result from before the bump doesn't count for HEAD. For the same reason the pack always differs from the last tag's, so each release compares against the tag's result.
+
+## What the tag carries
 
 Each tag contains `factory-worker`, `factory-reviewer` and `factory-captain`. Dev lanes load `factory-worker`. Report and review lanes will load `factory-reviewer` from the same pin once agent-kernel supports it in a separate change. Captain sessions install `factory-captain` alongside `factory-reviewer`.
 
