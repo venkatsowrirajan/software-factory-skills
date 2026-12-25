@@ -5,7 +5,7 @@ other text delivered under their name. Never use on worker reports, evidence or 
 
 Freeze the ordered core findings first: IDs, severity, confidence, path, side, line, evidence,
 classification and fixes. Apply severity prefixes from core before the voice pass.
-Invoke the `write-like-me` skill. Use the **review-comment**
+Invoke the `write-like-me` skill. If the name is ambiguous, use any listed copy. They are identical. Use the **review-comment**
 register for others' code, the corresponding register for replies or PR descriptions.
 
 The voice rewrites wording only. It must not add, drop or reorder findings, change severity,

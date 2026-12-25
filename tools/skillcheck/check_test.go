@@ -558,6 +558,12 @@ func TestRoleSiblingRefs(t *testing.T) {
 		// instead, both of these would leave review.
 		{name: "own dir via parent", registry: strings.Replace(reg, `"skills":["review"]`, `"skills":["review","review-core"]`, 1), line: "Read `references/x.md`.\n",
 			refs: "Back to `../SKILL.md` and `../../review/SKILL.md`.\n"},
+		{"dot prefix", reg,
+			"Read `./../review-core/SKILL.md`.\n", "review/SKILL.md:5: ./../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
+		{"subdir prefix", reg,
+			"Read `references/../../review-core/SKILL.md`.\n", "review/SKILL.md:5: references/../../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
+		{"path that is not a skill", strings.Replace(reg, `"skills":["review"]`, `"skills":["review","review-core"]`, 1),
+			"Clone upstream into `../upstream-repo` and diff it.\n", "", ""},
 		{"trailing punctuation", reg,
 			"Read ../review-core/SKILL.md.\n", "review/SKILL.md:5: ../review-core/SKILL.md points at", ""},
 	} {

@@ -38,7 +38,8 @@ var (
 	creditLikeRe   = regexp.MustCompile(`(?i)^skills?\b`)
 	noticeHeadRe   = regexp.MustCompile(`^\S.* \(https://github\.com/([\w.-]+/[\w.-]+)\)$`)
 	creditRe       = regexp.MustCompile(`^Skill ([\w-]+): repo ([\w.-]+/[\w.-]+), path (\S+), commit (\S+), license (\S+)$`)
-	siblingRefRe   = regexp.MustCompile(`(?:^|[^\w./-])(\.\./[\w./-]+)`)
+	// siblingRefRe matches a path token with a ../ segment anywhere in it.
+	siblingRefRe = regexp.MustCompile(`(?:^|[^\w./-])((?:[\w.-]+/)*?\.\./[\w./-]*)`)
 )
 
 // knownSchemas are the registry.json schema versions this checker understands.
@@ -360,7 +361,7 @@ func checkRoles(root string, reg registry, bad func(string, ...any)) {
 				if e.WritesProse && !in["write-like-me"] {
 					bad("role %s: %s writes prose but the role lacks write-like-me", name, s)
 				}
-				checkSiblingRefs(root, name, e, in, bad)
+				checkSiblingRefs(root, name, e, in, byName, bad)
 			}
 		}
 	}
@@ -371,9 +372,10 @@ func checkRoles(root string, reg registry, bad func(string, ...any)) {
 	}
 }
 
-// checkSiblingRefs wants every relative path in skill e that leaves its own
-// dir to land in a skill of the same role, never outside the skills dir.
-func checkSiblingRefs(root, roleName string, e entry, in map[string]bool, bad func(string, ...any)) {
+// checkSiblingRefs wants every relative path in skill e that names a
+// registered skill to name one in the same role, and no path to leave the
+// skills dir.
+func checkSiblingRefs(root, roleName string, e entry, in map[string]bool, byName map[string]entry, bad func(string, ...any)) {
 	skills := filepath.Join(root, "plugins", e.Plugin, "skills")
 	_ = filepath.WalkDir(filepath.Join(skills, e.Name), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -398,6 +400,9 @@ func checkSiblingRefs(root, roleName string, e entry, in map[string]bool, bad fu
 				switch {
 				case target == "..":
 					bad("%s:%d: %s escapes the skills dir", rel, i+1, ref)
+				case !registered(byName, target):
+					// Not a skill, such as ../upstream-repo for a checkout
+					// beside the repo. Only skill refs must stay in the role.
 				case !in[target]:
 					bad("%s:%d: %s points at skill %s, which is not in role %s", rel, i+1, ref, target, roleName)
 				}
@@ -405,6 +410,11 @@ func checkSiblingRefs(root, roleName string, e entry, in map[string]bool, bad fu
 		}
 		return nil
 	})
+}
+
+func registered(byName map[string]entry, name string) bool {
+	_, ok := byName[name]
+	return ok
 }
 
 // checkDuplicateKeys reports the first object key that appears twice in one
