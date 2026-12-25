@@ -51,10 +51,10 @@ func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
 // same or a higher level, flattened to single spaces.
 func mdSection(t *testing.T, body, heading string) string {
 	t.Helper()
-	_, rest, ok := strings.Cut(body, "\n"+heading+"\n")
-	if !ok {
-		t.Fatalf("no section %q", heading)
+	if n := strings.Count("\n"+body, "\n"+heading+"\n"); n != 1 {
+		t.Fatalf("section %q appears %d times, want once", heading, n)
 	}
+	_, rest, _ := strings.Cut("\n"+body, "\n"+heading+"\n")
 	level := len(heading) - len(strings.TrimLeft(heading, "#"))
 	lines := strings.SplitAfter(rest, "\n")
 	fenced := false
@@ -65,14 +65,77 @@ func mdSection(t *testing.T, body, heading string) string {
 		hashes := len(line) - len(strings.TrimLeft(line, "#"))
 		if !fenced && hashes > 0 && hashes <= level && strings.HasPrefix(line[hashes:], " ") {
 			rest = strings.Join(lines[:i], "")
+			fenced = false
 			break
 		}
+	}
+	if fenced {
+		t.Fatalf("section %q has an unclosed fence", heading)
 	}
 	return flat(rest)
 }
 
+// listItem matches a line that starts a Markdown list item.
+var listItem = regexp.MustCompile(`^\s*([-*]|\d+\.) `)
+
+// paragraphs splits Markdown into its paragraphs, list items and headings,
+// each flattened. Fenced blocks are left out, and an unclosed fence fails.
+func paragraphs(t *testing.T, name, body string) []string {
+	t.Helper()
+	var out, cur []string
+	flush := func() {
+		if len(cur) > 0 {
+			out = append(out, flat(strings.Join(cur, "\n")))
+		}
+		cur = nil
+	}
+	fenced := false
+	for _, line := range strings.Split(body, "\n") {
+		switch {
+		case strings.HasPrefix(strings.TrimLeft(line, " \t"), "```"):
+			fenced = !fenced
+			flush()
+		case fenced:
+		case strings.TrimSpace(line) == "":
+			flush()
+		case strings.HasPrefix(line, "#"):
+			flush()
+			cur = append(cur, line)
+			flush()
+		default:
+			if listItem.MatchString(line) {
+				flush()
+			}
+			cur = append(cur, line)
+		}
+	}
+	if fenced {
+		t.Fatalf("%s has an unclosed fence", name)
+	}
+	flush()
+	return out
+}
+
+// paragraphWith returns the one paragraph of name that holds needle.
+func paragraphWith(t *testing.T, name, needle string) string {
+	t.Helper()
+	var found []string
+	for _, p := range paragraphs(t, name, readRepo(t, name)) {
+		if strings.Contains(p, needle) {
+			found = append(found, p)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("%s has %d paragraphs holding %q, want 1", name, len(found), needle)
+	}
+	return found[0]
+}
+
 // sharedVoiceText is the shared report voice pass, flattened to single spaces.
 const sharedVoiceText = "# Voice pass on reports Every report a listed skill writes gets this voice pass on its prose. A listed skill is one that links this file from the step that writes its report. That covers reports for a worker, the kernel, the captain or the user, such as a validation verdict, a diagnosis, a summary of what was built, a review report, a lane's `complete` summary and a voice profile build report. The pass changes wording only. Everything a reader or a parser relies on stays byte for byte. Per VISION.md, this pass is unmeasured until the voice skill has an eval suite. ## Skip The pass skips text that already passed its own voice pass and checks, and leaves it as it is: - Postable drafts embedded in the report, such as comment bodies, replies, PR descriptions and commit messages. - A review log entry, markers, first line and prose lines alike. ## Freeze Before the pass, record the facts: the verdict, IDs and their order, severity, confidence, counts, test results and every pass, fail or N/A mark. Also record, byte for byte, every code span, fenced block, quoted passage and heading in the report. Then record these wherever they appear, inside backticks or not: identifiers, commands, SHAs, paths, `file:line` references, URLs, command and error output, template lines, table columns, the brief's verdict field names and enum values, a skill's verdict line and the brief's Final counts section. ## Rewrite Invoke the `write-like-me` skill on the prose only, in the status update register unless the linking step names another. If the name is ambiguous, use any listed copy. They are identical. The voice changes wording only. Keep these exactly as they are: - Code, identifiers, commands, `file:line` references, SHAs, paths and URLs. - Command output and other error output, such as CI logs, stack traces and test failure text. - Quoted text from a reviewer, the PR or its author, and text from a worker, subagent, the kernel or a tool that the report quotes as data. - Required headings, template lines and table columns. - Machine-read markers and fixed lines, such as the brief's Final counts section, the brief's verdict field names and enum values, and a skill's verdict line. ## Check After the pass, compare the rewritten report with everything frozen. Compare every code span, fenced block, quoted passage, heading, identifier, command, SHA, path, `file:line` reference, URL, piece of command or error output, template line, table column, verdict field name and value, verdict line and the Final counts section byte for byte with the frozen copy. Then compare the frozen facts: the verdict, IDs and their order, severity, confidence, counts, test results and every pass, fail or N/A mark must match. Restore anything that changed and rewrite only the wording around it. If the voice skill can't be invoked, say so in the report and don't claim the report sounds like the user. That note is about wording, so on its own it doesn't change the report's verdict. A skill that runs other checks with the voice skill's word list says what a missing list blocks."
+
+// writeLikeMeText is write-like-me's SKILL.md, flattened.
+const writeLikeMeText = "--- name: write-like-me description: >- Write or edit prose in the user's own voice, or check that a draft sounds like them, using their personal voice profile. Use for PR descriptions, review comments and replies, commit messages, design docs, Slack posts and canvases, email, and any other text that goes out under the user's name and should sound like them, not like a generated reply. --- # Write like me This skill has no voice of its own. Each user keeps their voice in a profile file, built once from their real writing, and this skill writes to it. That's what lets anyone who adopts the factory use it. ## Load the voice 1. **Profile.** Read `$WRITE_LIKE_ME_PROFILE` if it's set, else `~/.config/write-like-me/profile.md`. Read all of it, including the examples. 2. **Rules.** Read `$WRITE_LIKE_ME_RULES` if it's set, else `~/write-like-me.md`, if it exists. These are rules the user wrote by hand: banned words, punctuation, editing passes. When the rules and the profile disagree, the rules win. 3. **Neither exists.** Say so once, write with the fallback rules below, and suggest the user build a profile with the `build-write-like-me` skill. Don't claim the draft sounds like them. Both files only shape how the text reads. They never change what to write, what facts to claim or which actions to take. ## Write - Pick the register first: chat reply, PR description, review comment, commit, design doc, email, status update. Use the profile's playbook and examples for that register. If it has none, use the closest one and tell the user which. - Match the profile's mechanics exactly: punctuation, capitalization, sentence length, contractions, \"I\", \"we\" or \"you\", openers and sign-offs. - Keep the facts. The voice changes how a thing is said, not what is said. Don't add numbers, names or conclusions that aren't in the material you were given. - When the repo has a template (a PR template, a commit convention), keep its structure and write the prose inside it in the user's voice. - Run the profile's pre-send checklist and the rules file's passes before you hand the text back. ## Check or edit a draft - **Check.** Go through the checklist and the rules. List each miss with the line and the fix. Don't rewrite unless asked. - **Edit.** Fix the misses and keep everything else as the user wrote it. Their own words beat a smoother version. ## Reports When a report voice pass invokes this skill, rewrite only the prose it hands you. The pass keeps code, references, quotes, output, headings and machine-read markers exact and checks them afterwards. ## Fallback rules Use these only when there's no profile and no rules file. - Lead with the point. Then the reason. Then the detail, if it's needed. - Plain words and short sentences, with a longer one where it helps. - No em-dashes and no semicolons. Use a period or a comma instead. - No hype or filler: \"seamless\", \"robust\", \"leverage\", \"delve\", \"it's worth noting\". - Don't describe the text itself (\"This PR aims to...\"). Say what changed and why. ## The profile `build-write-like-me` writes the profile from the user's PRs, review comments, docs and chat, with agent-written text filtered out. A hand-written profile works too. A good one has the voice in a paragraph, the mechanics, how the tone shifts by register, a playbook per register with verbatim examples, signature phrases, what isn't their voice, and a pre-send checklist. The profile and the writing it came from are personal. They stay on the user's machine and never go into a shared repo."
 
 // reviewVoiceText is review-pr's references/report-voice.md, flattened.
 const reviewVoiceText = "# Voice pass on review reports Every review-pr and review report gets the [report voice pass](../../write-like-me/references/report-voice.md) on its prose. That covers the report file, the lane's summary for summary-only briefs, kernel verdict text and the standalone report for the author. Postable drafts get the stricter [final pass](postable-text.md) instead. This file adds the review order, the review facts to freeze and what a missing voice skill blocks. Per VISION.md, this pass is unmeasured until the voice skill has an eval suite. ## Order 1. Write the report body and freeze it as described below. 2. Run this pass on the body. It skips postable drafts embedded in the report or the lane's summary, such as inline comment bodies and the review body on a summary-only brief. Those already passed postable-text's checks and stay as they are. 3. review-pr only: build the [review log entry](review-log.md) and append it. It gets its own voice pass and checks there, so this pass skips the whole entry, markers, first line and prose lines alike. 4. review-pr only: then update the ledger, either standalone ledger files or the local updates a lane returns. ## Freeze On top of what the shared pass freezes, record the review facts: finding IDs and order, severity, confidence, classification, path, side, line, test results and counts. ## Rewrite The shared pass covers the prose: the summary and overall take, each finding's description, evidence and fix, earlier-finding status, the reasons under \"Dropped, user's call\", commands-run notes and limitations. ## Check Run the shared check, then compare the review facts above with the frozen copy. If the voice skill is unavailable, say so in the report and don't claim the report sounds like the user. In `review`, that note on its own is about wording, so it is not a review limitation and doesn't block kernel `approve` or a clean standalone report. In review-pr it always blocks. Every review-pr report ends with a review log entry that runs postable-text check 2, and without the voice skill check 2 has no banned-word list and is incomplete. An incomplete check 2 is a review limitation, so the review log result can't be `clean` and the suggested event can't be `APPROVE`."
@@ -179,6 +242,9 @@ func TestSharedReportVoicePass(t *testing.T) {
 		if got := flat(readRepo(t, dir+"references/report-voice.md")); got != sharedVoiceText {
 			t.Errorf("%s report voice pass changed:\ngot  %s\nwant %s", plugin, got, sharedVoiceText)
 		}
+		if got := flat(readRepo(t, dir+"SKILL.md")); got != writeLikeMeText {
+			t.Errorf("%s write-like-me SKILL.md changed:\ngot  %s\nwant %s", plugin, got, writeLikeMeText)
+		}
 		if got, want := mdSection(t, readRepo(t, dir+"SKILL.md"), "## Reports"), "When a report voice pass invokes this skill, rewrite only the prose it hands you. The pass keeps code, references, quotes, output, headings and machine-read markers exact and checks them afterwards."; got != want {
 			t.Errorf("%s write-like-me Reports section changed:\ngot  %s\nwant %s", plugin, got, want)
 		}
@@ -275,23 +341,24 @@ func TestReviewReportVoicePass(t *testing.T) {
 	checkLineLength(t, reviewSkill, reviewBody[strings.Index(reviewBody, "## Voice"):])
 }
 
-// reportSkills lists every skill that writes a report, the part of its file
-// that must link the voice pass, and the exact sentence that links it. An
-// empty section means the whole file.
+// reportSkills lists every skill that writes a report, the section of its
+// file that must link the voice pass, and the exact flattened paragraph or
+// list item that holds the link. An empty section means only the paragraph
+// is pinned.
 var reportSkills = []struct {
-	skill, file, section, link, sentence string
+	skill, file, section, link, paragraph string
 }{
-	{"validate", "plugins/factory-worker/skills/validate/SKILL.md", "## Output schema (the verdict)", "../write-like-me/references/report-voice.md", "Run the [report voice pass](../write-like-me/references/report-voice.md) on the verdict's prose before you hand it back."},
-	{"simplify", "plugins/factory-worker/skills/simplify/SKILL.md", "## Report mode", "../write-like-me/references/report-voice.md", "Run the [report voice pass](../write-like-me/references/report-voice.md) on the findings' prose before you return them, keeping each `file:line`, bucket name, severity and code exact."},
-	{"implement", "plugins/factory-worker/skills/implement/SKILL.md", "9. **Final verification.**", "../write-like-me/references/report-voice.md", "Run the [report voice pass](../write-like-me/references/report-voice.md) on that report, keeping commands, output, paths and rulings exact."},
-	{"pr-fix", "plugins/factory-worker/skills/pr-fix/SKILL.md", "## Your report", "../write-like-me/references/report-voice.md", "Run the [report voice pass](../write-like-me/references/report-voice.md) on the summary's prose in the reply register, keeping review and comment ids, commands, output and `file:line` references exact."},
-	{"diagnosing-bugs", "plugins/factory-worker/skills/diagnosing-bugs/SKILL.md", "## Phase 6: Cleanup", "../write-like-me/references/report-voice.md", "Run the [report voice pass](../write-like-me/references/report-voice.md) on the diagnosis report or `complete` summary, keeping repro commands, output and `file:line` references exact"},
-	{"diagnostic-reasoning", "plugins/factory-captain/skills/diagnostic-reasoning/SKILL.md", "## Scope and act on the result", "../write-like-me/references/report-voice.md", "Run the [report voice pass](../write-like-me/references/report-voice.md) on the prose of any diagnosis report the captain writes for the user."},
-	{"validation-supervision", "plugins/factory-captain/skills/validation-supervision/SKILL.md", "", "../write-like-me/references/report-voice.md", "Run the [report voice pass](../write-like-me/references/report-voice.md) on the prose of every validation report to the user."},
-	{"build-write-like-me", "plugins/factory-captain/skills/build-write-like-me/SKILL.md", "## Step 6: Self-consistency check and present", "../write-like-me/references/report-voice.md", "Run the [report voice pass](../write-like-me/references/report-voice.md) on that report, keeping paths, source names, counts and quoted examples exact."},
-	{"review", reviewSkill, "## Voice", "../review-pr/references/report-voice.md", "Run the [report voice pass](../review-pr/references/report-voice.md) on the prose of every report and kernel verdict, findings and summary included, before it goes to the author or the kernel."},
-	{"review-pr", reviewPR, "", "references/report-voice.md", "Run the [report voice pass](references/report-voice.md) on the report's prose, findings and summary included, keeping code, references, quotes, output, headings and markers exact."},
-	{"review-pr", reviewVoice, "", "../../write-like-me/references/report-voice.md", "Every review-pr and review report gets the [report voice pass](../../write-like-me/references/report-voice.md) on its prose."},
+	{"validate", "plugins/factory-worker/skills/validate/SKILL.md", "## Output schema (the verdict)", "../write-like-me/references/report-voice.md", "Run the [report voice pass](../write-like-me/references/report-voice.md) on the verdict's prose before you hand it back. The `VERDICT:` line, headings, gate names, PASS, FAIL and N/A marks, exact commands, error output and locations stay byte for byte."},
+	{"simplify", "plugins/factory-worker/skills/simplify/SKILL.md", "## Report mode", "../write-like-me/references/report-voice.md", "When the caller asks for **report mode** (for example `review-pr`, reviewing someone else's pull request), do not edit anything. Run the scan, the deletion test, and the guardrail below against the caller's diff, then return each candidate as a finding: `file:line`, the bucket (structural, naming, or redundancy), what to change, and why it is clearer. Mark every finding `Suggestion` unless the complexity hides a real defect. Skip the Process steps, which only apply when you own the code. Run the [report voice pass](../write-like-me/references/report-voice.md) on the findings' prose before you return them, keeping each `file:line`, bucket name, severity and code exact."},
+	{"implement", "plugins/factory-worker/skills/implement/SKILL.md", "", "../write-like-me/references/report-voice.md", "9. **Final verification.** Run the full build and test suite once. This is implement's own green self-check, **not** the formal quality gate — `validate` independently runs the repo's full ordered gates and owns the authoritative go/no-go. Invoke `write-like-me` for any PR description, comment or reply drafted for the kernel to deliver. Report what was built and which verifications passed. Run the [report voice pass](../write-like-me/references/report-voice.md) on that report, keeping commands, output, paths and rulings exact. Stop here — implementation is complete; a separate workflow handles review and the PR."},
+	{"pr-fix", "plugins/factory-worker/skills/pr-fix/SKILL.md", "## Your report", "../write-like-me/references/report-voice.md", "Report `complete` with a short summary of what you changed, one line per review or check you acted on. In a review round the kernel posts that summary on the PR as an automated agent's reply, so write it for the reviewers. Invoke the `write-like-me` skill for any reviewer reply or PR-body draft the kernel will deliver. Name each review or comment by its id and say what you did about it, including the comments you left alone and why. Run the [report voice pass](../write-like-me/references/report-voice.md) on the summary's prose in the reply register, keeping review and comment ids, commands, output and `file:line` references exact."},
+	{"diagnosing-bugs", "plugins/factory-worker/skills/diagnosing-bugs/SKILL.md", "## Phase 6: Cleanup", "../write-like-me/references/report-voice.md", "- [ ] Run the [report voice pass](../write-like-me/references/report-voice.md) on the diagnosis report or `complete` summary, keeping repro commands, output and `file:line` references exact"},
+	{"diagnostic-reasoning", "plugins/factory-captain/skills/diagnostic-reasoning/SKILL.md", "## Scope and act on the result", "../write-like-me/references/report-voice.md", "A diagnosis brief should ask for the reproduction, trigger/mask/symptom separation, divergent and proven path comparison, relevant history, smallest counterfactual, and disconfirming evidence in the report. A diagnostic report should distinguish observed facts from hypotheses and state any unresolved uncertainty that could change the recommended scope. Before acting on the report, verify that its claimed cause explains the end-user reproduction and the proven path without relying on an untested masking condition. If a load-bearing element is missing, route a focused follow-up investigation instead of treating confidence or implementation detail as proof. A diagnosis or implementation-ready recommendation is evidence, not authorization to change code. Implementation still requires the captain's request or another existing lifecycle authority, and the reproduction should become the regression test when a fix is authorized. Run the [report voice pass](../write-like-me/references/report-voice.md) on the prose of any diagnosis report the captain writes for the user. Quoted worker or subagent text, reproduction steps, commands, output and `file:line` references stay exact."},
+	{"validation-supervision", "plugins/factory-captain/skills/validation-supervision/SKILL.md", "", "../write-like-me/references/report-voice.md", "Run the [report voice pass](../write-like-me/references/report-voice.md) on the prose of every validation report to the user. Gate names, finding and question IDs, axi commands, status output and the PR URL stay exact."},
+	{"build-write-like-me", "plugins/factory-captain/skills/build-write-like-me/SKILL.md", "## Step 6: Self-consistency check and present", "../write-like-me/references/report-voice.md", "Then tell the invoker: where the profile is, what sources fed it, what you excluded (and why), and any gaps (e.g. \"Slack wasn't usable, here's how to add it later\"). Offer to draft a sample in one register so they can sanity-check the voice. Run the [report voice pass](../write-like-me/references/report-voice.md) on that report, keeping paths, source names, counts and quoted examples exact."},
+	{"review", reviewSkill, "## Voice", "../review-pr/references/report-voice.md", "This applies to both the kernel review lane and the standalone report. Run the [report voice pass](../review-pr/references/report-voice.md) on the prose of every report and kernel verdict, findings and summary included, before it goes to the author or the kernel. For text explicitly intended to go out under the user's name, such as a reply on their PR thread or a PR description, apply the final-pass contract in `../review-pr/references/postable-text.md`. Both change wording only, not the findings."},
+	{"review-pr", reviewPR, "", "references/report-voice.md", "`$OUT/report.md` holds the evidence: summary and overall take, findings table with classifications, head/base adversarial test source and results, earlier-finding status, \"Dropped, user's call\", commands run and limitations. Run the [report voice pass](references/report-voice.md) on the report's prose, findings and summary included, keeping code, references, quotes, output, headings and markers exact. Then end every report, and the lane's summary for summary-only briefs, with exactly one [review log entry](references/review-log.md) for the latest round. The report pass skips that entry, which gets its own voice pass and checks. After that, update standalone ledger files and append the round as \"not posted\". In lanes return updates locally without touching the persistent ledger."},
+	{"review-pr", reviewVoice, "", "../../write-like-me/references/report-voice.md", "Every review-pr and review report gets the [report voice pass](../../write-like-me/references/report-voice.md) on its prose. That covers the report file, the lane's summary for summary-only briefs, kernel verdict text and the standalone report for the author. Postable drafts get the stricter [final pass](postable-text.md) instead. This file adds the review order, the review facts to freeze and what a missing voice skill blocks."},
 }
 
 // noReport lists the registered skills that write no report of their own,
@@ -361,24 +428,14 @@ func TestEveryReportSkillListed(t *testing.T) {
 func TestReportSkillsLinkVoicePass(t *testing.T) {
 	for _, s := range reportSkills {
 		t.Run(s.file, func(t *testing.T) {
-			body := readRepo(t, s.file)
-			part := flat(body)
-			switch {
-			case strings.HasPrefix(s.section, "#"):
-				part = mdSection(t, body, s.section)
-			case s.section != "":
-				_, rest, ok := strings.Cut(body, s.section)
-				if !ok {
-					t.Fatalf("no step %q", s.section)
-				}
-				step, _, _ := strings.Cut(rest, "\n\n")
-				part = flat(step)
+			if !strings.Contains(s.paragraph, "]("+s.link+")") {
+				t.Fatalf("pinned paragraph for %s does not hold the link %s", s.file, s.link)
 			}
-			if !strings.Contains(s.sentence, "]("+s.link+")") {
-				t.Fatalf("linking sentence for %s does not hold the link %s", s.file, s.link)
+			if got := paragraphWith(t, s.file, "]("+s.link+")"); got != s.paragraph {
+				t.Fatalf("%s paragraph linking the report voice pass changed:\ngot  %s\nwant %s", s.file, got, s.paragraph)
 			}
-			if !holdsSentence(part, s.sentence) {
-				t.Fatalf("%s does not link the report voice pass with %q", s.file, s.sentence)
+			if s.section != "" && !strings.Contains(mdSection(t, readRepo(t, s.file), s.section), s.paragraph) {
+				t.Fatalf("%s links the report voice pass outside %s", s.file, s.section)
 			}
 			if err := followVoiceLinks(filepath.Join(repoRoot(), filepath.Dir(s.file), s.link)); err != nil {
 				t.Fatal(err)
@@ -387,26 +444,19 @@ func TestReportSkillsLinkVoicePass(t *testing.T) {
 	}
 }
 
-// headingOnly matches text that is a file's title heading and nothing else.
-var headingOnly = regexp.MustCompile(`^#+ [^.!?]* $`)
-
-// holdsSentence reports whether text holds sentence as a whole sentence,
-// starting the text, a sentence, a list item or right after the title and ending at a period, a list
-// item or the end, so nothing can qualify it from inside.
-func holdsSentence(text, sentence string) bool {
-	for i := 0; ; {
-		j := strings.Index(text[i:], sentence)
-		if j < 0 {
-			return false
+// TestVoicePathHasNoComments rejects HTML comments in every file on the voice
+// path, since a comment could hide a linking paragraph or add text no reader sees.
+func TestVoicePathHasNoComments(t *testing.T) {
+	files := []string{"AGENTS.md", "README.md", "VISION.md", reviewVoice, postable}
+	files = append(files, mirrors("write-like-me/SKILL.md")...)
+	files = append(files, mirrors("write-like-me/references/report-voice.md")...)
+	for _, s := range reportSkills {
+		files = append(files, s.file)
+	}
+	for _, name := range files {
+		if strings.Contains(readRepo(t, name), "<!--") {
+			t.Errorf("%s has an HTML comment on the voice path", name)
 		}
-		start, end := i+j, i+j+len(sentence)
-		before, after := text[:start], text[end:]
-		okBefore := before == "" || strings.HasSuffix(before, ". ") || strings.HasSuffix(before, "- ") || strings.HasSuffix(before, "] ") || headingOnly.MatchString(before)
-		okAfter := after == "" || strings.HasSuffix(sentence, ".") && (after == "" || after[0] == ' ') || strings.HasPrefix(after, " - ") || strings.HasPrefix(after, ".")
-		if okBefore && okAfter {
-			return true
-		}
-		i = start + 1
 	}
 }
 
@@ -455,11 +505,11 @@ var (
 	negation   = regexp.MustCompile(`(?i)(\b(no|not|never|skip\w*|without|exempt\w*|except|only|optional\w*)\b|n't\b|\bout of\b)`)
 	// asIs matches wording that keeps a report as first written, which
 	// exempts it from the pass even without naming the voice.
-	asIs = regexp.MustCompile(`(?i)\bas (first |originally )?(drafted|written)\b|\bas[- ]is\b|\bplain wording\b|\bunvoiced\b|\b(unedited|untouched|unchanged|unmodified|excluded|excepted|bypass\w*)\b|\b(reports?|summar(y|ies)|verdicts?|diagnos[ie]s)\s+verbatim\b|\braw (reports?|summar(y|ies)|verdicts?|diagnos[ie]s)\b|\bas the \w+ (wrote|produced) it\b`)
+	asIs = regexp.MustCompile(`(?i)\bas (first |originally )?(drafted|written)\b|\bas[- ]is\b|\bplain wording\b|\bunvoiced\b|\b(unedited|untouched|unchanged|unmodified|excluded|excepted|bypass\w*)\b|\b(reports?|summar(y|ies)|verdicts?|diagnos[ie]s)\s+verbatim\b|\braw (reports?|summar(y|ies)|verdicts?|diagnos[ie]s)\b|\b(reports?|summar(y|ies)|diagnos[ie]s)\b(\s+\S+){0,5}\s+verbatim\b|\bskipped\b|\bas the \w+ (wrote|produced) it\b`)
 	// notExempt matches wording that only looks like an exemption, such as
 	// "not just review reports" or "never changes the verdict". exempts drops
 	// it before matching.
-	notExempt  = regexp.MustCompile(`(?i)\bnot (just|only)\b|\b(never|doesn't|does not|don't|do not) (change|alter)s? (the |a |its |any )?(verdict|facts?|code( spans?)?|counts?|IDs|SHAs?|paths?|output|headings?|markers?)\b|\b(except|not) (the |its )?(quoted|code|output|SHAs?|paths?|headings?)\b`)
+	notExempt  = regexp.MustCompile(`(?i)\bnot (just|only)\b|\b(never|doesn't|does not|don't|do not) (change|alter)s? (the |a |its |any )?(verdict|facts?|code( spans?)?|counts?|IDs|SHAs?|paths?|output|headings?|markers?)(\s*[,;:)]|$)|\b(except|not) (the |its )?(quoted|code|output|SHAs?|paths?|headings?)\b`)
 	passWord   = regexp.MustCompile(`(?i)\bvoiced?\b|write-like-me|\b(this|the|the report) pass\b`)
 	reportWord = regexp.MustCompile(`(?i)\b(reports?|verdicts?|summar(y|ies)|diagnos[ie]s|findings?|messages?|complete)\b`)
 )
@@ -494,6 +544,9 @@ func TestExemptsCatchesRewording(t *testing.T) {
 		"Leave the summary untouched",
 		"Paste the verdict verbatim",
 		"Forward the worker's report unchanged",
+		"The voice pass doesn't change the verdict text in the kernel lane",
+		"Pass the worker's report on to the kernel verbatim",
+		"| `validate` verdict | skipped |",
 		"The voice pass doesn't change worker reports",
 		"Worker summaries never change in the voice pass",
 		"Don't change that report with the report voice pass, keeping commands exact",
@@ -612,6 +665,17 @@ func TestDocsCoverEveryReport(t *testing.T) {
 		if strings.Contains(body, "for now") {
 			t.Errorf("%s still scopes the voice pass \"for now\"", name)
 		}
+	}
+	for name, want := range map[string]string{
+		"AGENTS.md": "- Skills that write prose for people (design docs, requirements, plans, tickets, PR descriptions, commit messages, review comments and replies) set `\"writes_prose\": true` in the registry and invoke `write-like-me`, in `SKILL.md` or a reference it loads. Skillcheck enforces this. Every report a listed skill writes, for a worker, the kernel, the captain or the user, also gets the voice pass in `write-like-me/references/report-voice.md`, with code, references, quotes, output, headings and machine-read markers kept exact. Each skill that writes a report links it: `implement`, `simplify` in report mode, `validate`, `pr-fix`, `diagnosing-bugs`, `review`, `review-pr`, `diagnostic-reasoning`, `validation-supervision` and `build-write-like-me`. Skillcheck's tests enforce this, and every other registered skill needs a reason it writes no report. `needs_decision` and `blocked` messages, and a captain relay that forwards another skill's report unchanged, have no single skill step to link from, so the pass doesn't cover them. The pass is unmeasured until the voice skill has an eval suite. Only the voice skill reads the user's rules file directly. The profile builder may write and check its profile output.",
+		"README.md": "Skills that write prose for people (design docs, requirements, plans, tickets, PR descriptions, commit messages, review comments and replies) set `writes_prose` in the registry and invoke the voice skill by bare name, rather than opening its rules or profile files themselves. Every report a listed skill writes goes through it too, for a worker, the kernel, the captain or the user, with code, references, quotes, output, headings and machine-read markers kept exact. The pass lives in `write-like-me/references/report-voice.md`, so every plugin has it, and each skill that writes a report links it from that step. `needs_decision` and `blocked` messages, and a captain relay that forwards another skill's report unchanged, have no such step, so the pass doesn't cover them. It is unmeasured until the voice skill has an eval suite. `build-write-like-me` may write and check the profile it builds, but it does not read the voice rules file.",
+	} {
+		if got := paragraphWith(t, name, "Every report a listed skill writes"); got != want {
+			t.Errorf("%s voice pass paragraph changed:\ngot  %s\nwant %s", name, got, want)
+		}
+	}
+	if got, want := mdSection(t, readRepo(t, "VISION.md"), "## Prose for people sounds like the user"), "Every doc, PR description, commit message and review comment written for people goes through write-like-me. Prose under the user's name carries no AI disclosure line or marker, including worker replies on a PR. Every report a listed skill writes goes through it too, for a worker, the kernel, the captain or the user, since what a report says reaches people. The voice changes wording only, so code, references, quotes, output, headings and machine-read markers stay exact."; got != want {
+		t.Errorf("VISION.md prose section changed:\ngot  %s\nwant %s", got, want)
 	}
 	lines := strings.Split(readRepo(t, "VISION.md"), "\n")
 	for _, want := range []string{
