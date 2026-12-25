@@ -45,11 +45,20 @@ type Config struct {
 	Keep      bool          // keep each task's kernel home and checkout
 	NoReview  bool          // submit every task without a review, whatever the task says
 	Log       io.Writer
+
+	live *liveSet // the tasks with a supervisor up, for main's fast cleanup
 }
 
 // Run gives every task to a worker on each harness, each in a kernel home
 // of its own with the pack pinned, and writes the result.
 func Run(cfg Config) (*result.Result, error) {
+	return RunContext(context.Background(), cfg)
+}
+
+// RunContext is Run until ctx ends. Then it cancels each live task's lane,
+// stops its supervisor and session server, starts no more tasks and returns
+// an error without writing a result.
+func RunContext(ctx context.Context, cfg Config) (*result.Result, error) {
 	if cfg.Log == nil {
 		cfg.Log = io.Discard
 	}
@@ -146,7 +155,15 @@ func Run(cfg Config) (*result.Result, error) {
 		harness string
 		task    Task
 	}
-	jobs := make(chan job)
+	// Every job is queued up front, so a worker that sees the run
+	// interrupted only has to stop taking them.
+	jobs := make(chan job, len(cfg.Harnesses)*len(tasks))
+	for _, h := range cfg.Harnesses {
+		for _, t := range tasks {
+			jobs <- job{h, t}
+		}
+	}
+	close(jobs)
 	var mu sync.Mutex
 	outcomes := map[string][]outcome{}
 	var wg sync.WaitGroup
@@ -162,12 +179,16 @@ func Run(cfg Config) (*result.Result, error) {
 				// that broke on infrastructure isn't rerun: no release
 				// counts the result anyway.
 				for n := 1; n <= runsPerTask; n++ {
+					// Once interrupted, no task or rerun starts.
+					if ctx.Err() != nil {
+						return
+					}
 					dir := filepath.Join(work, j.harness+"-"+j.task.ID)
 					if n > 1 {
 						dir += fmt.Sprintf("-run%d", n)
 					}
 					r := &runner{cfg: cfg, root: root, pack: clone, tag: tag, harness: j.harness, dir: dir}
-					o = r.run(j.task)
+					o = r.run(ctx, j.task)
 					if o.failed == "" {
 						runs = append(runs, "passed")
 						break
@@ -189,13 +210,10 @@ func Run(cfg Config) (*result.Result, error) {
 			}
 		}()
 	}
-	for _, h := range cfg.Harnesses {
-		for _, t := range tasks {
-			jobs <- job{h, t}
-		}
-	}
-	close(jobs)
 	wg.Wait()
+	if ctx.Err() != nil {
+		return nil, errors.New("interrupted: stopped every live task and wrote no result")
+	}
 	for _, h := range cfg.Harnesses {
 		res.Harness[h] = tally(outcomes[h])
 		res.Harness[h].NoReview = cfg.NoReview
@@ -319,7 +337,7 @@ func (r *runner) say(format string, a ...any) {
 	fmt.Fprintf(r.cfg.Log, "%s %s: %s\n", r.harness, r.task, fmt.Sprintf(format, a...))
 }
 
-func (r *runner) run(t Task) outcome {
+func (r *runner) run(ctx context.Context, t Task) outcome {
 	r.task = t.ID
 	o := outcome{task: t.ID}
 	start := time.Now()
@@ -331,15 +349,25 @@ func (r *runner) run(t Task) outcome {
 		r.say("failed: %s", o.failed)
 		return o
 	}
-	stop, err := r.supervise()
+	// Setup doesn't watch ctx, so an interrupt during it lands here, before
+	// a supervisor starts.
+	if ctx.Err() != nil {
+		return o
+	}
+	stop, err := r.supervise(ctx)
 	if err != nil {
 		o.failed, o.infra = "supervisor: "+err.Error(), true
 		r.say("failed: %s", o.failed)
 		return o
 	}
-	o.failed, o.infra = r.lane(t)
+	o.failed, o.infra = r.lane(ctx, t)
+	if ctx.Err() != nil {
+		stop()
+		r.say("interrupted, stopped the lane and its supervisor")
+		return o
+	}
 	// Without the scorecard there is nothing to count, whatever the lane did.
-	if out, err := r.ak("scorecard", "-json", "-failures"); err != nil {
+	if out, err := r.ak(ctx, "scorecard", "-json", "-failures"); err != nil {
 		o.failed, o.infra = "scorecard: "+err.Error(), true
 	} else if err := json.Unmarshal([]byte(out), &o.score); err != nil {
 		o.failed, o.infra = "scorecard: "+err.Error(), true
@@ -376,12 +404,15 @@ func (r *runner) setup(t Task) error {
 			return err
 		}
 	}
-	_, err := r.ak("skills", "pin", "-repo", r.pack, r.tag)
+	// The pin is quick and local, so it runs to the end even when the run
+	// is interrupted.
+	_, err := r.ak(context.Background(), "skills", "pin", "-repo", r.pack, r.tag)
 	return err
 }
 
-// supervise starts a supervisor for the home and returns what stops it.
-func (r *runner) supervise() (func(), error) {
+// supervise starts a supervisor for the home and returns what stops it. If
+// ctx ends before the supervisor is up, it stops it and returns an error.
+func (r *runner) supervise(ctx context.Context) (func(), error) {
 	logf, err := os.Create(r.svLog)
 	if err != nil {
 		return nil, err
@@ -393,6 +424,7 @@ func (r *runner) supervise() (func(), error) {
 		logf.Close()
 		return nil, err
 	}
+	r.cfg.live.add(r, c.Process.Pid)
 	done := make(chan struct{})
 	go func() { c.Wait(); close(done) }()
 	stop := func() {
@@ -404,7 +436,10 @@ func (r *runner) supervise() (func(), error) {
 			<-done
 		}
 		logf.Close()
-		r.stopSessions()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		r.stopSessions(ctx)
+		r.cfg.live.remove(r)
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		b, _ := os.ReadFile(r.svLog)
@@ -414,7 +449,11 @@ func (r *runner) supervise() (func(), error) {
 		select {
 		case <-done:
 			logf.Close()
+			r.cfg.live.remove(r)
 			return nil, fmt.Errorf("exited: %s", strings.TrimSpace(string(b)))
+		case <-ctx.Done():
+			stop()
+			return nil, fmt.Errorf("interrupted while starting")
 		default:
 		}
 		if time.Now().After(deadline) {
@@ -428,10 +467,19 @@ func (r *runner) supervise() (func(), error) {
 // outlive it with any worker still on them: its tmux server, and its hc core,
 // which daemonizes. A home's core is the hc session ak names after it, unless
 // AK_HC_SESSION or AK_HC_SOCKET puts it on a shared core, which stays up.
-func (r *runner) stopSessions() {
+// Each command runs in a process group of its own, so a Ctrl-C at the
+// terminal doesn't kill a stop halfway.
+func (r *runner) stopSessions(ctx context.Context) {
 	tag := homeTag(r.home)
 	if tmux, err := exec.LookPath("tmux"); err == nil {
-		exec.Command(tmux, "-L", tag, "kill-server").Run()
+		c := groupCommand(ctx, tmux, "-L", tag, "kill-server")
+		var stderr bytes.Buffer
+		c.Stderr = &stderr
+		// tmux exits 1 when the home has no server, which is fine.
+		var ee *exec.ExitError
+		if err := c.Run(); err != nil && !(errors.As(err, &ee) && ee.ExitCode() == 1) {
+			r.say("tmux -L %s kill-server: %v: %s", tag, err, strings.TrimSpace(stderr.String()))
+		}
 	}
 	if os.Getenv("AK_HC_SESSION") != "" || os.Getenv("AK_HC_SOCKET") != "" {
 		return
@@ -458,10 +506,8 @@ func (r *runner) stopSessions() {
 			env = append(env, kv)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
 	// Stopping a session with no core running is a no-op and starts none.
-	c := exec.CommandContext(ctx, hc, "server", "stop", "--json")
+	c := groupCommand(ctx, hc, "server", "stop", "--json")
 	c.Env = append(env, "HC_SESSION="+tag)
 	var stderr bytes.Buffer
 	c.Stderr = &stderr
@@ -476,12 +522,89 @@ func (r *runner) stopSessions() {
 	if os.Getenv("AK_SESSION_BACKEND") == "hc" && (json.Unmarshal(out, &res) != nil || !res.Stopped) {
 		r.say("hc server stop for %s stopped no core: %s", tag, strings.TrimSpace(string(out)))
 	}
+	// hc leaves the session's state dir behind after a stop. Only this
+	// home's own session dir goes: the user's kernel names its sessions
+	// ak-<hash> too.
+	if dir := hcStateDir(env); dir != "" {
+		if err := os.RemoveAll(filepath.Join(dir, "herdr-core", tag)); err != nil {
+			r.say("removing the hc state of %s: %v", tag, err)
+		}
+	}
+}
+
+// hcStateDir is the XDG state dir hc sees in env, where the last
+// XDG_STATE_HOME wins, or else ~/.local/state.
+func hcStateDir(env []string) string {
+	dir := ""
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "XDG_STATE_HOME="); ok {
+			dir = v
+		}
+	}
+	if dir != "" {
+		return dir
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".local", "state")
+}
+
+// liveSet is the tasks whose supervisor is up, with its process group.
+// Its methods do nothing on a nil set.
+type liveSet struct {
+	mu sync.Mutex
+	m  map[*runner]int
+}
+
+func newLiveSet() *liveSet { return &liveSet{m: map[*runner]int{}} }
+
+func (l *liveSet) add(r *runner, pgid int) {
+	if l != nil {
+		l.mu.Lock()
+		l.m[r] = pgid
+		l.mu.Unlock()
+	}
+}
+
+func (l *liveSet) remove(r *runner) {
+	if l != nil {
+		l.mu.Lock()
+		delete(l.m, r)
+		l.mu.Unlock()
+	}
+}
+
+// kill is the fast cleanup for a second signal. It kills each live
+// supervisor's process group at once and stops its session servers, all
+// within d.
+func (l *liveSet) kill(d time.Duration) {
+	if l == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	defer cancel()
+	l.mu.Lock()
+	var wg sync.WaitGroup
+	for r, pgid := range l.m {
+		syscall.Kill(-pgid, syscall.SIGKILL)
+		wg.Add(1)
+		go func() { defer wg.Done(); r.stopSessions(ctx) }()
+	}
+	l.mu.Unlock()
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
 // lane submits the task and waits for its lane, answering its questions. It
 // returns why the lane failed, or "" when it finished done, and whether ak
-// broke rather than the worker.
-func (r *runner) lane(t Task) (string, bool) {
+// broke rather than the worker. If ctx ends, it cancels the lane and returns.
+func (r *runner) lane(ctx context.Context, t Task) (string, bool) {
 	args := []string{"submit", "-repo", r.repo, "-base", t.Base, "-deliver", "local", "-harness", harnessArg[r.harness]}
 	if t.Review && !r.cfg.NoReview {
 		args = append(args, "-review")
@@ -492,7 +615,12 @@ func (r *runner) lane(t Task) (string, bool) {
 		args = append(args, "-check", c)
 	}
 	args = append(args, "-title", t.ID, t.Task)
-	out, err := r.ak(args...)
+	if ctx.Err() != nil {
+		return "interrupted", true
+	}
+	// Submit runs to the end even when the run is interrupted, so a lane it
+	// made is always there for the loop below to cancel.
+	out, err := r.ak(context.Background(), args...)
 	if err != nil {
 		return "submit: " + err.Error(), true
 	}
@@ -504,15 +632,21 @@ func (r *runner) lane(t Task) (string, bool) {
 	answered := map[int64]bool{}
 	seen := false // whether ak status ever showed the lane
 	deadline := time.Now().Add(time.Duration(t.TimeoutMin) * r.cfg.Minute)
-	for ; ; time.Sleep(r.cfg.Poll) {
+	for ; ; sleep(ctx, r.cfg.Poll) {
+		if ctx.Err() != nil {
+			cctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			r.ak(cctx, "cancel", id)
+			cancel()
+			return "interrupted", true
+		}
 		if time.Now().After(deadline) {
-			r.ak("cancel", id)
+			r.ak(ctx, "cancel", id)
 			if !seen {
 				return fmt.Sprintf("ak status never showed %s in %d min", id, t.TimeoutMin), true
 			}
 			return fmt.Sprintf("timed out after %d min", t.TimeoutMin), false
 		}
-		out, err := r.ak("status", "-json")
+		out, err := r.ak(ctx, "status", "-json")
 		if err != nil {
 			continue
 		}
@@ -536,7 +670,7 @@ func (r *runner) lane(t Task) (string, bool) {
 			if answered[q.ID] || (q.Status != "" && q.Status != "open") {
 				continue
 			}
-			if _, err := r.ak("answer", id, answer); err == nil {
+			if _, err := r.ak(ctx, "answer", id, answer); err == nil {
 				answered[q.ID] = true
 			} else {
 				r.say("answering question %d failed, trying again: %v", q.ID, err)
@@ -553,11 +687,33 @@ func (r *runner) lane(t Task) (string, bool) {
 	}
 }
 
-// ak runs one ak command against the task's home.
-func (r *runner) ak(args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+// sleep waits for d, or until ctx ends.
+func sleep(ctx context.Context, d time.Duration) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	}
+}
+
+// groupCommand is a command in a process group of its own, so a Ctrl-C at
+// the terminal doesn't reach it and only the runner decides when it stops.
+// When ctx ends, the whole group is killed.
+func groupCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
+	c := exec.CommandContext(ctx, name, args...)
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
+	c.WaitDelay = 5 * time.Second
+	return c
+}
+
+// ak runs one ak command against the task's home, for up to 2 minutes or
+// until ctx ends.
+func (r *runner) ak(ctx context.Context, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	c := exec.CommandContext(ctx, r.cfg.AK, args...)
+	c := groupCommand(ctx, r.cfg.AK, args...)
 	c.Env = r.env()
 	var stderr bytes.Buffer
 	c.Stderr = &stderr

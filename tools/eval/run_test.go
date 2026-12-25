@@ -16,10 +16,19 @@ import (
 
 // fakeAK records each call as "AK_HOME<TAB>args" in $FAKE_AK_LOG. The lane
 // it plays is named by submit's -title: "asks" asks a question until it is
-// answered, "flaky" does too but its first answer fails, "slow" never ends,
-// "blocked" parks blocked, "flicker" fails its first lane and finishes the
-// rest, and the rest finish. FAKE_AK_BROKEN=pin fails
+// answered, "flaky" does too but its first answer fails, "slow" and any
+// "slow..." never end, "blocked" parks blocked, "flicker" fails its first
+// lane and finishes the rest, and the rest finish. FAKE_AK_BROKEN=pin fails
 // skills pin, and FAKE_AK_BROKEN=supervise makes the supervisor exit.
+//
+// With FAKE_HC_DIR set, the supervisor starts a core of the home's hc session
+// and gives it a state dir under the XDG_STATE_HOME that AK_HC_ENV, or else
+// the environment, names. FAKE_AK_SLOW_START keeps the supervisor from ever
+// saying it is up, FAKE_AK_STUBBORN makes it ignore SIGTERM, and
+// FAKE_AK_PIN_WAIT holds each skills pin until $FAKE_AK_LOG.go exists, and
+// FAKE_AK_STATUS_HANG makes status hang on a child once a lane is submitted.
+// Each touches $FAKE_AK_LOG.starting or .pinning when it waits, and the hang
+// writes its child's pid in $FAKE_AK_LOG.hanging.
 const fakeAK = `#!/bin/sh
 printf '%s\t%s\n' "$AK_HOME" "$*" >> "$FAKE_AK_LOG"
 title=$(cat "$AK_HOME/title" 2>/dev/null)
@@ -38,12 +47,24 @@ supervise)
 		i=0
 		while [ ! -f "$p" ] && [ $i -lt 200 ]; do sleep 0.01; i=$((i+1)); done
 		[ -f "$p" ] && echo "start $tag" >> "$FAKE_HC_DIR/cores.log"
+		xdg=$(printf %s "$AK_HC_ENV" | tr ',' '\n' | sed -n 's/^ *XDG_STATE_HOME=//p')
+		xdg=${xdg:-$XDG_STATE_HOME}
+		[ -n "$xdg" ] && mkdir -p "$xdg/herdr-core/$tag" && : > "$xdg/herdr-core/$tag/core.json"
+	fi
+	trap 'exit 0' TERM INT
+	[ -n "$FAKE_AK_STUBBORN" ] && trap '' TERM INT
+	if [ -n "$FAKE_AK_SLOW_START" ]; then
+		touch "$FAKE_AK_LOG.starting"
+		while :; do sleep 0.05; done
 	fi
 	echo "ak: supervising $AK_HOME (tmux -L x), up to 2 live lanes" >&2
-	trap 'exit 0' TERM INT
 	while :; do sleep 0.05; done ;;
 skills)
 	[ "$FAKE_AK_BROKEN" = pin ] && { echo "ak: no such tag" >&2; exit 1; }
+	if [ -n "$FAKE_AK_PIN_WAIT" ]; then
+		touch "$FAKE_AK_LOG.pinning"
+		while [ ! -f "$FAKE_AK_LOG.go" ]; do sleep 0.02; done
+	fi
 	echo "skills: pinned $4" ;;
 submit)
 	prev=""
@@ -52,9 +73,14 @@ submit)
 	echo "lane-$title"
 	echo "accepted" ;;
 status)
+	if [ -n "$FAKE_AK_STATUS_HANG" ] && [ -n "$title" ]; then
+		sleep 300 &
+		echo $! > "$FAKE_AK_LOG.hanging"
+		wait
+	fi
 	state=done q='[]' why=''
 	case "$title" in
-	slow) state=running ;;
+	slow*) state=running ;;
 	flicker) [ -f "$FAKE_AK_LOG.flickered" ] || { touch "$FAKE_AK_LOG.flickered"; state=failed; } ;;
 	blocked) state=parked why=blocked ;;
 	asks|flaky) [ -f "$AK_HOME/answered" ] || { state=parked why=decision q='[{"ID":7,"Question":"which one?","Status":"open"}]'; } ;;
@@ -80,9 +106,16 @@ esac
 // fakeHC stops the core of the hc session it is routed to, HC_SOCKET first
 // as in hc, by killing the pid in $FAKE_HC_DIR/$FAKE_HC_STATE/<session>.pid.
 // It logs "stop <session>" in $FAKE_HC_DIR/cores.log and keeps the pid file
-// as <session>.stopped.
+// as <session>.stopped. With FAKE_HC_SLOW it first touches
+// $FAKE_HC_DIR/stopping.<pid> and takes a second. With FAKE_HC_FAIL it
+// fails and stops nothing.
 const fakeHC = `#!/bin/sh
 [ "$1 $2 $3" = "server stop --json" ] || { echo "fake hc: unexpected $*" >&2; exit 1; }
+[ -n "$FAKE_HC_FAIL" ] && { echo "fake hc: cannot reach the core" >&2; exit 1; }
+if [ -n "$FAKE_HC_SLOW" ]; then
+	touch "$FAKE_HC_DIR/stopping.$$"
+	sleep 1
+fi
 s=${HC_SOCKET:+$(basename "$HC_SOCKET" .sock)}
 s=${s:-$HC_SESSION}
 p="$FAKE_HC_DIR/$FAKE_HC_STATE/$s.pid"
@@ -154,7 +187,11 @@ func fakePath(t *testing.T) (log string) {
 	t.Setenv("AK_HOME", "/must/not/be/used")
 	t.Setenv("AK_TOKEN", "worker-token")
 	t.Setenv("AK_HC", "hc")
-	for _, k := range []string{"AK_HC_SESSION", "AK_HC_SOCKET", "AK_HC_ENV", "AK_SESSION_BACKEND", "FAKE_HC_DIR", "FAKE_HC_STATE"} {
+	// The runner removes a home's hc state dir under XDG_STATE_HOME, so
+	// keep it off the real ~/.local/state.
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	for _, k := range []string{"AK_HC_SESSION", "AK_HC_SOCKET", "AK_HC_ENV", "AK_SESSION_BACKEND", "FAKE_HC_DIR", "FAKE_HC_STATE",
+		"FAKE_HC_SLOW", "FAKE_HC_FAIL", "FAKE_AK_SLOW_START", "FAKE_AK_STUBBORN", "FAKE_AK_PIN_WAIT", "FAKE_AK_STATUS_HANG"} {
 		t.Setenv(k, "")
 	}
 	return log
@@ -491,9 +528,15 @@ func TestRunStopsEachHomesHcCoreAndNoOther(t *testing.T) {
 	fakePath(t)
 	cores := fakeCores(t)
 	t.Setenv("AK_SESSION_BACKEND", "hc")
-	// The cores live in a state dir only AK_HC_ENV tells hc about.
-	t.Setenv("AK_HC_ENV", "FAKE_HC_STATE=xdg")
+	// The cores live in a state dir only AK_HC_ENV tells hc about, and so
+	// does the XDG_STATE_HOME that holds their state dirs.
+	xdg := filepath.Join(t.TempDir(), "xdg-state")
+	t.Setenv("AK_HC_ENV", "FAKE_HC_STATE=xdg, XDG_STATE_HOME="+xdg)
 	state := filepath.Join(cores, "xdg")
+	// The user's own sessions, one named like an ak home's.
+	for _, s := range []string{"default", "ak-00000000"} {
+		write(t, filepath.Join(xdg, "herdr-core", s, "core.json"), "{}")
+	}
 	// The user's own core, which an HC_SOCKET from their terminal routes to.
 	user := exec.Command("sleep", "300")
 	if err := user.Start(); err != nil {
@@ -536,6 +579,14 @@ func TestRunStopsEachHomesHcCoreAndNoOther(t *testing.T) {
 		if alive(t, filepath.Join(state, tag+".stopped")) {
 			t.Errorf("%s: the home's core outlived its run", tag)
 		}
+		if _, err := os.Stat(filepath.Join(xdg, "herdr-core", tag)); !os.IsNotExist(err) {
+			t.Errorf("%s: the home's hc state dir outlived its run: %v", tag, err)
+		}
+	}
+	for _, s := range []string{"default", "ak-00000000"} {
+		if _, err := os.Stat(filepath.Join(xdg, "herdr-core", s, "core.json")); err != nil {
+			t.Errorf("the user's hc state dir %s was touched: %v", s, err)
+		}
 	}
 	if !alive(t, filepath.Join(state, "default.pid")) {
 		t.Error("the user's own core was stopped")
@@ -556,5 +607,8 @@ func TestRunLeavesASharedHcCoreUp(t *testing.T) {
 	pids, _ := filepath.Glob(filepath.Join(cores, "ak-*.pid"))
 	if len(pids) != 1 || !alive(t, pids[0]) {
 		t.Fatalf("with AK_HC_SESSION the core isn't the home's to stop, got %v", pids)
+	}
+	if dirs, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_STATE_HOME"), "herdr-core", "ak-*")); len(dirs) != 1 {
+		t.Fatalf("with AK_HC_SESSION the state dir isn't the home's to remove, got %v", dirs)
 	}
 }
