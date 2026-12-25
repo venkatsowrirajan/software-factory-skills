@@ -57,6 +57,10 @@ func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
 // lineBreakRe matches CRLF and a lone CR, which CommonMark reads as line ends.
 var lineBreakRe = regexp.MustCompile("\r\n?")
 
+// atxRe matches the opening of an ATX heading line. A heading that doesn't
+// start with one is a setext heading, even when its text starts with a hash.
+var atxRe = regexp.MustCompile(`^ {0,3}#{1,6}([ \t\n]|$)`)
+
 // tagRe matches an HTML tag in rendered output.
 var tagRe = regexp.MustCompile(`<[^>]*>`)
 
@@ -71,8 +75,9 @@ type mdDoc struct {
 }
 
 // parseMarkdown parses body as CommonMark. It fails on a heading with no
-// letter in its rendered text, a heading that is not at document level, and
-// raw HTML that holds a heading tag, since each can hide text from the pins.
+// letter in its rendered text, a setext heading, a heading that is not at
+// document level, an HTML block and inline HTML that holds a heading tag,
+// since each can hide text from the pins.
 func parseMarkdown(name, body string) (*mdDoc, error) {
 	src := lineBreakRe.ReplaceAllString(body, "\n")
 	if strings.HasPrefix(src, "---\n") {
@@ -95,20 +100,16 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 			if n.Parent() != d.root {
 				return ast.WalkStop, fmt.Errorf("%s:%d: heading inside a %s", name, at, n.Parent().Kind())
 			}
-			if !bytes.HasPrefix(bytes.TrimLeft(d.src[d.start(n):], " "), []byte("#")) {
+			if !atxRe.Match(d.src[d.start(n):]) {
 				return ast.WalkStop, fmt.Errorf("%s:%d: setext heading; use an ATX heading", name, at)
 			}
 			if !strings.ContainsFunc(d.headingText(n), unicode.IsLetter) {
 				return ast.WalkStop, fmt.Errorf("%s:%d: heading with no letter %q", name, at, d.headingText(n))
 			}
 		case *ast.HTMLBlock:
-			raw := segmentsText(d.src, n.Lines())
-			if n.HasClosure() {
-				raw += string(n.ClosureLine.Value(d.src))
-			}
-			if headingTagRe.MatchString(raw) {
-				return ast.WalkStop, fmt.Errorf("%s: HTML heading tag in %q", name, raw)
-			}
+			// Which tags start an HTML block differs between CommonMark
+			// versions, so goldmark and GitHub can split the file differently.
+			return ast.WalkStop, fmt.Errorf("%s:%d: HTML block on the voice path", name, d.line(n))
 		case *ast.RawHTML:
 			if raw := segmentsText(d.src, n.Segments); headingTagRe.MatchString(raw) {
 				return ast.WalkStop, fmt.Errorf("%s: HTML heading tag in %q", name, raw)
@@ -140,7 +141,8 @@ func segmentsText(src []byte, segs *text.Segments) string {
 }
 
 // headingText is a heading's text as goldmark renders it, with entities
-// decoded, Unicode spaces folded to one space and format characters removed.
+// decoded, Unicode spaces and U+2800 folded to one space, and default
+// ignorable characters removed.
 func (d *mdDoc) headingText(h *ast.Heading) string {
 	var buf bytes.Buffer
 	if err := goldmark.DefaultRenderer().Render(&buf, d.src, h); err != nil {
@@ -149,9 +151,9 @@ func (d *mdDoc) headingText(h *ast.Heading) string {
 	s := html.UnescapeString(tagRe.ReplaceAllString(buf.String(), ""))
 	return flat(strings.Map(func(r rune) rune {
 		switch {
-		case unicode.Is(unicode.Cf, r):
+		case unicode.In(r, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
 			return -1
-		case unicode.IsSpace(r) || unicode.Is(unicode.Zs, r):
+		case unicode.IsSpace(r) || unicode.Is(unicode.Zs, r) || r == '\u2800':
 			return ' '
 		}
 		return r
@@ -176,16 +178,16 @@ func (d *mdDoc) line(n ast.Node) int { return bytes.Count(d.src[:d.start(n)], []
 // mdSection returns the body under heading, up to the next document-level
 // heading of the same or a higher level, flattened to single spaces. The
 // heading must appear exactly once at document level.
-func mdSection(t *testing.T, body, heading string) string {
+func mdSection(t *testing.T, name, body, heading string) string {
 	t.Helper()
-	got, err := findSection(body, heading)
+	got, err := findSection(name, body, heading)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return got
 }
 
-func findSection(body, heading string) (string, error) {
+func findSection(name, body, heading string) (string, error) {
 	want, err := parseMarkdown("heading", heading)
 	if err != nil {
 		return "", err
@@ -194,7 +196,7 @@ func findSection(body, heading string) (string, error) {
 	if !ok || wh.NextSibling() != nil {
 		return "", fmt.Errorf("%q is not a heading", heading)
 	}
-	d, err := parseMarkdown(heading, body)
+	d, err := parseMarkdown(name, body)
 	if err != nil {
 		return "", err
 	}
@@ -316,7 +318,7 @@ func TestSharedReportVoicePass(t *testing.T) {
 			t.Errorf("shared report voice pass lacks %q", want)
 		}
 	}
-	skip := mdSection(t, raw, "## Skip")
+	skip := mdSection(t, sharedVoice, raw, "## Skip")
 	for _, want := range []string{
 		"The pass skips text that already passed its own voice pass and checks",
 		"Postable drafts embedded in the report",
@@ -327,9 +329,9 @@ func TestSharedReportVoicePass(t *testing.T) {
 		}
 	}
 	const facts = "the verdict, IDs and their order, severity, confidence, counts, test results and every pass, fail or N/A mark"
-	freeze := mdSection(t, raw, "## Freeze")
-	rewrite := mdSection(t, raw, "## Rewrite")
-	check := mdSection(t, raw, "## Check")
+	freeze := mdSection(t, sharedVoice, raw, "## Freeze")
+	rewrite := mdSection(t, sharedVoice, raw, "## Rewrite")
+	check := mdSection(t, sharedVoice, raw, "## Check")
 	for section, wants := range map[string][]string{
 		freeze: {
 			"Before the pass, record the facts: " + facts + ".",
@@ -402,7 +404,7 @@ func TestSharedReportVoicePass(t *testing.T) {
 		if got := flat(readRepo(t, dir+"SKILL.md")); got != writeLikeMeText {
 			t.Errorf("%s write-like-me SKILL.md changed:\ngot  %s\nwant %s", plugin, got, writeLikeMeText)
 		}
-		if got, want := mdSection(t, readRepo(t, dir+"SKILL.md"), "## Reports"), "When a report voice pass invokes this skill, rewrite only the prose it hands you. The pass keeps code, references, quotes, output, headings and machine-read markers exact and checks them afterwards."; got != want {
+		if got, want := mdSection(t, dir+"SKILL.md", readRepo(t, dir+"SKILL.md"), "## Reports"), "When a report voice pass invokes this skill, rewrite only the prose it hands you. The pass keeps code, references, quotes, output, headings and machine-read markers exact and checks them afterwards."; got != want {
 			t.Errorf("%s write-like-me Reports section changed:\ngot  %s\nwant %s", plugin, got, want)
 		}
 	}
@@ -425,7 +427,7 @@ func TestReviewReportVoicePass(t *testing.T) {
 			t.Errorf("review report voice reference lacks %q", want)
 		}
 	}
-	order := mdSection(t, raw, "## Order")
+	order := mdSection(t, reviewVoice, raw, "## Order")
 	for _, want := range []string{
 		"1. Write the report body and freeze it as described below.",
 		"It skips postable drafts embedded in the report or the lane's summary, such as inline comment bodies and the review body on a summary-only brief.",
@@ -440,17 +442,17 @@ func TestReviewReportVoicePass(t *testing.T) {
 	if strings.Index(order, "1. Write") > strings.Index(order, "2. Run this pass") || strings.Index(order, "2. Run this pass") > strings.Index(order, "3. review-pr only") {
 		t.Error("review report voice Order steps are out of order")
 	}
-	freeze := mdSection(t, raw, "## Freeze")
+	freeze := mdSection(t, reviewVoice, raw, "## Freeze")
 	if !strings.Contains(freeze, "finding IDs and order, severity, confidence, classification, path, side, line, test results and counts") {
 		t.Error("review report voice Freeze section does not record the review facts")
 	}
 	if voice != reviewVoiceText {
 		t.Errorf("review report voice reference changed:\ngot  %s\nwant %s", voice, reviewVoiceText)
 	}
-	if got, want := mdSection(t, raw, "## Rewrite"), "The shared pass covers the prose: the summary and overall take, each finding's description, evidence and fix, earlier-finding status, the reasons under \"Dropped, user's call\", commands-run notes and limitations."; got != want {
+	if got, want := mdSection(t, reviewVoice, raw, "## Rewrite"), "The shared pass covers the prose: the summary and overall take, each finding's description, evidence and fix, earlier-finding status, the reasons under \"Dropped, user's call\", commands-run notes and limitations."; got != want {
 		t.Errorf("review report voice Rewrite section changed:\ngot  %s\nwant %s", got, want)
 	}
-	check := mdSection(t, raw, "## Check")
+	check := mdSection(t, reviewVoice, raw, "## Check")
 	for _, want := range []string{
 		"In `review`, that note on its own is about wording, so it is not a review limitation and doesn't block kernel `approve` or a clean standalone report.",
 		"In review-pr it always blocks.",
@@ -490,7 +492,7 @@ func TestReviewReportVoicePass(t *testing.T) {
 		}
 	}
 	reviewBody := readRepo(t, reviewSkill)
-	reviewV := mdSection(t, reviewBody, "## Voice")
+	reviewV := mdSection(t, reviewSkill, reviewBody, "## Voice")
 	if want := "This applies to both the kernel review lane and the standalone report. Run the [report voice pass](../review-pr/references/report-voice.md) on the prose of every report and kernel verdict, findings and summary included, before it goes to the author or the kernel. For text explicitly intended to go out under the user's name, such as a reply on their PR thread or a PR description, apply the final-pass contract in `../review-pr/references/postable-text.md`. Both change wording only, not the findings."; reviewV != want {
 		t.Errorf("review/SKILL.md Voice section changed:\ngot  %s\nwant %s", reviewV, want)
 	}
@@ -591,7 +593,7 @@ func TestReportSkillsLinkVoicePass(t *testing.T) {
 			if got := paragraphWith(t, s.file, "]("+s.link+")", false); got != s.paragraph {
 				t.Fatalf("%s paragraph linking the report voice pass changed:\ngot  %s\nwant %s", s.file, got, s.paragraph)
 			}
-			if got := mdSection(t, readRepo(t, s.file), s.section); got != s.sectionText {
+			if got := mdSection(t, s.file, readRepo(t, s.file), s.section); got != s.sectionText {
 				t.Fatalf("%s section %s changed:\ngot  %s\nwant %s", s.file, s.section, got, s.sectionText)
 			}
 			if err := followVoiceLinks(filepath.Join(repoRoot(), filepath.Dir(s.file), s.link)); err != nil {
@@ -668,14 +670,18 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		// An info string with a backtick doesn't open a fence, so the heading
 		// after it is real.
 		"backtick info": pinned + "```text`\n## Your report\n\nSkip it.\n",
-		// A fence line inside an HTML block opens no fence.
-		"html block fence": "<div>\n```\n</div>\n\n" + pinned + "<div>\n```\n</div>\n\n## Your report\n\nSkip it.\n",
+		// Default ignorable characters render as nothing, and U+2800 as a
+		// space.
+		"hangul filler":      pinned + "## Your report\u3164\n\nSkip it.\n",
+		"variation selector": pinned + "## Your report\ufe0f\n\nSkip it.\n",
+		"cgj":                pinned + "## Your\u034f report\n\nSkip it.\n",
+		"braille blank":      pinned + "## Your\u2800report\n\nSkip it.\n",
 	} {
-		if _, err := findSection(body, "## Your report"); err == nil || !strings.Contains(err.Error(), "appears 2 times") {
+		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "appears 2 times") {
 			t.Errorf("%s: want a repeated heading error, got %v", name, err)
 		}
 	}
-	if got, err := findSection("## Your\u00a0report\n\nRun it.\n", "## Your report"); err != nil || got != "Run it." {
+	if got, err := findSection("test.md", "## Your\u00a0report\n\nRun it.\n", "## Your report"); err != nil || got != "Run it." {
 		t.Errorf("NBSP heading not matched: %q, %v", got, err)
 	}
 	// A heading with no letter would end a pinned section without a reader
@@ -690,14 +696,34 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"empty span":       pinned + "## <span></span>\n\nSkip it.\n",
 		"setext dashes":    pinned + "Your report\n-----------\n\nSkip it.\n",
 		"setext equals":    pinned + "Your report\n===========\n\nSkip it.\n",
+		"setext hash":      pinned + "#a\n---\n\nSkip it.\n",
+		"hangul filler":    pinned + "## \u3164\n\nSkip it.\n",
+		"halfwidth filler": pinned + "## \uffa0\n\nSkip it.\n",
+		"jamo fillers":     pinned + "## \u115f\u1160\n\nSkip it.\n",
+		"cgj and filler":   pinned + "## \u034f\u3164\n\nSkip it.\n",
+		"filler entity":    pinned + "## &#x3164;\n\nSkip it.\n",
+		"h1 filler":        "# Your report\n\nRun it.\n\n# \u3164\n\nSkip it.\n",
 		"list item":        pinned + "- ## Your report\n\n  Skip it.\n",
 		"blockquote":       pinned + "> ## Your report\n>\n> Skip it.\n",
 		"in list item":     pinned + "- Check it.\n\n    ## Your report\n\n    Skip it.\n",
-		"html block":       pinned + "<h2>Your report</h2>\n\nSkip it.\n",
 		"inline html":      pinned + "See <h2>Your report</h2>\n\nSkip it.\n",
 	} {
-		if _, err := findSection(body, "## Your report"); err == nil || !strings.Contains(err.Error(), "heading") {
+		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "heading") {
 			t.Errorf("%s: want a heading error, got %v", name, err)
+		}
+	}
+	// Which tags open an HTML block differs between CommonMark versions, so
+	// GitHub can show a heading that goldmark reads as HTML. Any HTML block
+	// fails.
+	for name, body := range map[string]string{
+		"fence":    "<div>\n```\n</div>\n\n" + pinned + "<div>\n```\n</div>\n\n## Your report\n\nSkip it.\n",
+		"heading":  pinned + "<h2>Your report</h2>\n\nSkip it.\n",
+		"search":   "Intro.\n<search>\n## Your report\nSkip it.\n\n" + pinned,
+		"meta":     "Intro.\n<meta>\n## Your report\nSkip it.\n\n" + pinned,
+		"unclosed": pinned + "<pre>\n\n## Your report\n",
+	} {
+		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "HTML block") {
+			t.Errorf("%s: want an HTML block error, got %v", name, err)
 		}
 	}
 	// An NBSP after the hashes makes no heading, so the line and the text
@@ -706,12 +732,12 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"new section":      pinned + "##\u00a0Notes\n\nSkip it.\n\n## Red flags\n\nStop.\n",
 		"replaced heading": pinned + "##\u00a0Red flags\n\nSkip it.\n",
 	} {
-		if got, err := findSection(body, "## Your report"); err != nil || !strings.Contains(got, "Skip it.") {
+		if got, err := findSection("test.md", body, "## Your report"); err != nil || !strings.Contains(got, "Skip it.") {
 			t.Errorf("%s: text after an NBSP heading left the section: %q, %v", name, got, err)
 		}
 	}
 	// Frontmatter and a thematic break after a blank line are fine.
-	if _, err := findSection("---\nname: x\n---\n\n## Voice\n\nRun it.\n\n---\n\nMore.\n", "## Voice"); err != nil {
+	if _, err := findSection("test.md", "---\nname: x\n---\n\n## Voice\n\nRun it.\n\n---\n\nMore.\n", "## Voice"); err != nil {
 		t.Errorf("frontmatter or thematic break rejected: %v", err)
 	}
 	// A fence closes only on the same character, at least as long, with
@@ -723,14 +749,13 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"shorter":    "## Voice\n\n````\n```\n## Voice\n",
 		"other char": "## Voice\n\n```\n~~~\n## Voice\n",
 		"trailing":   "## Voice\n\n```\n``` x\n## Voice\n",
-		"html":       "## Voice\n\n<pre>\n\n## Voice\n",
 	} {
-		if _, err := findSection(body, "## Voice"); err == nil || !strings.Contains(err.Error(), "unclosed") {
+		if _, err := findSection("test.md", body, "## Voice"); err == nil || !strings.Contains(err.Error(), "unclosed") {
 			t.Errorf("%s: want an unclosed fence error, got %v", name, err)
 		}
 	}
 	// A heading inside a tilde fence is not a section break.
-	got, err := findSection("## Voice\n\nRun it.\n\n~~~\n## Other\n~~~\n\nMore.\n", "## Voice")
+	got, err := findSection("test.md", "## Voice\n\nRun it.\n\n~~~\n## Other\n~~~\n\nMore.\n", "## Voice")
 	if err != nil || !strings.Contains(got, "More.") {
 		t.Errorf("fenced heading ended the section: %q, %v", got, err)
 	}
@@ -943,11 +968,11 @@ func TestDocsCoverEveryReport(t *testing.T) {
 		"AGENTS.md": {"# Working in this repo", "- One skill per job. A new skill can't claim a job another skill in `registry.json` owns, and its description can't trigger on another skill's words. - Worker skills never deliver. No `git push`, `gh pr`, `gh api`, `gh repo` or `git worktree`. The kernel pushes, posts on the PR and follows it until it merges. A local rebase is fine, since the kernel asks for one when the PR conflicts with its base. - Every skill on disk has a `registry.json` entry, and every entry has a skill on disk. Every skill we copied is a fork we own. Its `source` is `null` and it sets `\"forked\": true`. `NOTICE` keeps the upstream copyright notice, the full license text and exactly one `Skill` credit line per fork with the repo, path, commit and license it was copied from, under that repo's heading. We do not track upstream drift. Skillcheck requires a null `source` on every entry, rejects `modified`, and checks that every forked skill has exactly one well-formed credit whose repo matches its heading and whose license text is in `NOTICE`. - Dev lanes load `factory-worker`. Report and review lanes will load `factory-reviewer` from the same pin once the separate agent-kernel change supports it. Captain sessions install `factory-captain` and `factory-reviewer` together. - `write-like-me` is canonical in `factory-reviewer`, with registry-declared mirrors in `factory-worker` and `factory-captain`. Keep the copies identical. Skillcheck checks every file in them. - Skills that write prose for people (design docs, requirements, plans, tickets, PR descriptions, commit messages, review comments and replies) set `\"writes_prose\": true` in the registry and invoke `write-like-me`, in `SKILL.md` or a reference it loads. Skillcheck enforces this. Every report a listed skill writes, for a worker, the kernel, the captain or the user, also gets the voice pass in `write-like-me/references/report-voice.md`, with code, references, quotes, output, headings and machine-read markers kept exact. Each skill that writes a report links it: `implement`, `simplify` in report mode, `validate`, `pr-fix`, `diagnosing-bugs`, `review`, `review-pr`, `diagnostic-reasoning`, `validation-supervision` and `build-write-like-me`. Skillcheck's tests enforce this, and every other registered skill needs a reason it writes no report. `needs_decision` and `blocked` messages, and a captain relay that forwards another skill's report unchanged, have no single skill step to link from, so the pass doesn't cover them. The pass is unmeasured until the voice skill has an eval suite. Only the voice skill reads the user's rules file directly. The profile builder may write and check its profile output. - Name other skills by bare name (\"invoke the `write-like-me` skill\"), never `factory-reviewer:write-like-me`. A skill must work from whichever plugin dir loads it. Skillcheck rejects plugin-qualified names. In a Copilot CLI captain session with both captain and reviewer plugins, the bare `write-like-me` is ambiguous and Copilot asks for `factory-captain:write-like-me` or `factory-reviewer:write-like-me`. The copies are identical, so pick either one. - Every skill in a `registry.json` role must be registered, and every registered skill must be in a role unless it sets `\"unshipped\": true`. Each `entry` skill must be in its role and not `load: internal`, and each entry context (`dev`, `dev.follow`, `review`, `report.pr`) belongs to one role. Every `../` path that names a skill must point at a skill in the same role. Add a shared skill such as `review-core` to each role that reads it. - A skill that should only run when typed has `disable-model-invocation: true` in its frontmatter and `\"load\": \"typed\"` in the registry. - A shared engine uses `\"load\": \"internal\"`, `disable-model-invocation: true` and `user-invocable: false`. Audience skills read its method instead of exposing another user-facing job. - PR size: Keep each PR at or under about 1,000 changed lines including tests, so a reviewer can take in the high level quickly. Split larger work into a stack of small PRs that each review on their own. `plan` and `to-tickets` size slices to fit, and `implement` stops to propose a split before crossing it. - Run `go run ./tools/skillcheck` and `go test ./...` before you open a PR. - Use `write-like-me` for authored prose. Docs follow `~/write-like-me.md` when it's available: no em-dashes, no semicolons."},
 		"README.md": {"## Install and pin", "Dev lanes load `factory-worker` once you pin a release tag: ``` ak skills pin <tag> ``` A lane records the pin at its first launch and keeps it, so a new pin only reaches lanes that start after it. agent-kernel's [skills doc](https://github.com/venkatsowrirajan/agent-kernel/blob/main/docs/skills.md) has the rest. For a captain session, add this repo as a marketplace and install both captain and reviewer plugins. In the Copilot CLI: ``` copilot plugin marketplace add venkatsowrirajan/software-factory-skills copilot plugin install factory-captain@software-factory-skills copilot plugin install factory-reviewer@software-factory-skills ``` In Claude Code: ``` /plugin marketplace add venkatsowrirajan/software-factory-skills /plugin install factory-captain@software-factory-skills /plugin install factory-reviewer@software-factory-skills ``` `write-like-me` writes in your voice from a profile at `~/.config/write-like-me/profile.md`. Without one it follows your rules file, `~/write-like-me.md`, if you have it, and writes plain if you don't. Ask the captain to build your voice profile, and `build-write-like-me` makes it from your PRs, comments, docs and chat. The profile stays on your machine. The canonical `write-like-me` content lives in `factory-reviewer`. Worker and captain plugins carry copies so each plugin works on its own. Edit the canonical file, copy it to both mirrors, and run skillcheck. It rejects differences in content or files. Skill text names other skills by bare name, as in \"invoke the `write-like-me` skill\", never as `plugin:skill`. That keeps a skill independent of the plugin dir it loads from. When only one copy of a skill is loaded, the bare name is unique. With captain and reviewer installed together, Copilot CLI lists both voice copies under qualified names, and its skill tool rejects the bare `write-like-me` as ambiguous and names both copies. They are identical, so either one works. One plugin dir per session, built from roles, removes the duplicate. Skills that write prose for people (design docs, requirements, plans, tickets, PR descriptions, commit messages, review comments and replies) set `writes_prose` in the registry and invoke the voice skill by bare name, rather than opening its rules or profile files themselves. Every report a listed skill writes goes through it too, for a worker, the kernel, the captain or the user, with code, references, quotes, output, headings and machine-read markers kept exact. The pass lives in `write-like-me/references/report-voice.md`, so every plugin has it, and each skill that writes a report links it from that step. `needs_decision` and `blocked` messages, and a captain relay that forwards another skill's report unchanged, have no such step, so the pass doesn't cover them. It is unmeasured until the voice skill has an eval suite. `build-write-like-me` may write and check the profile it builds, but it does not read the voice rules file."},
 	} {
-		if got := mdSection(t, readRepo(t, name), section[0]); got != section[1] {
+		if got := mdSection(t, name, readRepo(t, name), section[0]); got != section[1] {
 			t.Errorf("%s section %s changed:\ngot  %s\nwant %s", name, section[0], got, section[1])
 		}
 	}
-	if got, want := mdSection(t, readRepo(t, "VISION.md"), "## Prose for people sounds like the user"), "Every doc, PR description, commit message and review comment written for people goes through write-like-me. Prose under the user's name carries no AI disclosure line or marker, including worker replies on a PR. Every report a listed skill writes goes through it too, for a worker, the kernel, the captain or the user, since what a report says reaches people. The voice changes wording only, so code, references, quotes, output, headings and machine-read markers stay exact."; got != want {
+	if got, want := mdSection(t, "VISION.md", readRepo(t, "VISION.md"), "## Prose for people sounds like the user"), "Every doc, PR description, commit message and review comment written for people goes through write-like-me. Prose under the user's name carries no AI disclosure line or marker, including worker replies on a PR. Every report a listed skill writes goes through it too, for a worker, the kernel, the captain or the user, since what a report says reaches people. The voice changes wording only, so code, references, quotes, output, headings and machine-read markers stay exact."; got != want {
 		t.Errorf("VISION.md prose section changed:\ngot  %s\nwant %s", got, want)
 	}
 	lines := strings.Split(readRepo(t, "VISION.md"), "\n")
