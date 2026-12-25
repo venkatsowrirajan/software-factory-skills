@@ -1,10 +1,12 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -166,6 +168,163 @@ func TestReviewGuidanceSource(t *testing.T) {
 			}
 			if string(out) != want {
 				t.Fatalf("want baseline guidance %q, got %q", want, out)
+			}
+		})
+	}
+}
+
+// TestReviewLogEntry pins the parsed part of the review log entry another tool
+// copies into the PR body, and checks that review-pr tells every report to end
+// with it.
+func TestReviewLogEntry(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	dir := filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills/review-pr")
+	read := func(name string) string {
+		t.Helper()
+		body, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	skill := flat(read("SKILL.md"))
+	if !strings.Contains(skill, "Every report, and the lane's summary for summary-only briefs, ends with exactly one [review log entry](references/review-log.md)") {
+		t.Error("review-pr SKILL.md does not say every report ends with the review log entry")
+	}
+	ref := read("references/review-log.md")
+	if !invokesVoice([]byte(ref)) {
+		t.Error("review log reference does not invoke write-like-me for its prose")
+	}
+	if !strings.Contains(flat(ref), "the end marker is the last non-blank line") {
+		t.Error("review log reference does not make the end marker the last non-blank line")
+	}
+	if !strings.Contains(flat(ref), "`<result>` is one of `clean`, `changes requested` or `incomplete`.") {
+		t.Error("review log reference does not pin the result values")
+	}
+	if !strings.Contains(flat(ref), "Parsers take the last pair.") {
+		t.Error("review log reference does not say parsers take the last marker pair")
+	}
+	if !strings.Contains(flat(read("references/postable-text.md")), "The one exception is the prose of the [review log entry](review-log.md) that ends a review-pr report, since it goes into the PR description. Run only check 2 on it.") {
+		t.Error("postable-text.md does not carve out the review log prose")
+	}
+	m := regexp.MustCompile(`markers included, stays under (\d+) lines`).FindStringSubmatch(flat(ref))
+	if m == nil || m[1] != "10" {
+		t.Fatalf("review log rules do not cap the entry under 10 lines, got %v", m)
+	}
+
+	blocks := regexp.MustCompile("(?s)```markdown\n(.*?)\n```").FindAllStringSubmatch(ref, -1)
+	if len(blocks) != 2 {
+		t.Fatalf("review log reference has %d markdown blocks, want the template and an example", len(blocks))
+	}
+	const start, end = "<!-- review-log:entry v1 -->", "<!-- review-log:end -->"
+	firstLine := regexp.MustCompile(`^\*\*Review at [0-9a-f]{7}:\*\* (clean|changes requested|incomplete)\. Blocking [0-9]+, should-fix [0-9]+, nits [0-9]+\.$`)
+	for i, b := range blocks {
+		lines := strings.Split(b[1], "\n")
+		if len(lines) < 3 || len(lines) >= 10 {
+			t.Errorf("review log block %d has %d lines, want 3 to 9", i+1, len(lines))
+			continue
+		}
+		if strings.Count(b[1], start) != 1 || strings.Count(b[1], end) != 1 {
+			t.Errorf("review log block %d does not have exactly one start and one end marker", i+1)
+		}
+		if lines[0] != start || lines[len(lines)-1] != end {
+			t.Errorf("review log block %d is not wrapped in the start and end markers:\n%s", i+1, b[1])
+		}
+		if i == 0 && lines[1] != "**Review at <sha>:** <result>. Blocking <b>, should-fix <s>, nits <n>." {
+			t.Errorf("review log template first line is %q", lines[1])
+		}
+		if i == 1 && !firstLine.MatchString(lines[1]) {
+			t.Errorf("review log example first line %q does not match the grammar", lines[1])
+		}
+	}
+}
+
+// TestReviewLogScan runs the review log's path and token scan on prose that
+// must fail and prose that must pass.
+func TestReviewLogScan(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	body, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills/review-pr/references/review-log.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(body), "### Path and token scan\n")
+	if !ok {
+		t.Fatal("review log reference has no path and token scan section")
+	}
+	_, rest, ok := strings.Cut(section, "```bash\n")
+	if !ok {
+		t.Fatal("review log scan section has no script")
+	}
+	script, _, ok := strings.Cut(rest, "\n```")
+	if !ok {
+		t.Fatal("review log scan script has no closing fence")
+	}
+	const unset = "\x00unset"
+	cases := []struct {
+		prose string
+		fail  bool
+	}{
+		{unset, true},
+		{"", true},
+		{"evidence in /private/tmp/x", true},
+		{"wrote /var/folders/ab/T/x", true},
+		{"wrote /var/tmp/x", true},
+		{"see /Users/a/x", true},
+		{"see /root/x", true},
+		{"see /home/a/x", true},
+		{"path=/home/coder", true},
+		{"(/home/x)", true},
+		{"wrote /tmp/x", true},
+		{"cloned into /tmp.", true},
+		{"(/tmp)", true},
+		{"see ~/notes.md", true},
+		{"$HOME/x", true},
+		{"${HOME}/x", true},
+		{"${TMPDIR}/x", true},
+		{"$TMPDIR/x", true},
+		{"left /scratch/review-1/x behind", true},
+		{"read /srv/reviewer/x", true},
+		{"key sk-abc123", true},
+		{"token ghp_abc", true},
+		{"token gho_abc", true},
+		{"token ghu_abc", true},
+		{"token ghs_abc", true},
+		{"token ghr_abc", true},
+		{"token github_pat_abc", true},
+		{"key AKIAABCDEFGH", true},
+		{"key ASIAABCDEFGH", true},
+		{"token xoxa-1", true},
+		{"token xoxb-1", true},
+		{"token xoxp-1", true},
+		{"token xoxr-1", true},
+		{"token xoxs-1", true},
+		{"token glpat-abc", true},
+		{"the task-based runner", false},
+		{"a risk-free change", false},
+		{"AbstractAutowireCapableBeanFactory", false},
+		{"fixed in 3f9c2ab0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6", false},
+		{"plugins/factory-reviewer/skills/review-pr/SKILL.md", false},
+		{"internal/tmpl/x.go", false},
+		{"app/home/page.tsx", false},
+		{"src/Controllers/Users/Index.cs", false},
+		{"internal/private/key.go", false},
+		{"src/root/main.go", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.prose, func(t *testing.T) {
+			cmd := exec.Command("bash", "-c", script)
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=/srv/reviewer", "TMPDIR=/scratch/review-1"}
+			if tc.prose != unset {
+				cmd.Env = append(cmd.Env, "PROSE="+tc.prose)
+			}
+			out, err := cmd.CombinedOutput()
+			var exit *exec.ExitError
+			if err != nil && !errors.As(err, &exit) {
+				t.Fatalf("scan: %v\n%s", err, out)
+			}
+			if failed := err != nil; failed != tc.fail {
+				t.Errorf("scan failed=%v, want %v\n%s", failed, tc.fail, out)
 			}
 		})
 	}
