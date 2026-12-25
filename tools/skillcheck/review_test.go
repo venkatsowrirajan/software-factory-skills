@@ -171,8 +171,9 @@ func TestReviewGuidanceSource(t *testing.T) {
 	}
 }
 
-// TestReviewLogEntry pins the review log format another tool copies into the
-// PR body, and checks that review-pr tells every report to end with it.
+// TestReviewLogEntry pins the parsed part of the review log entry another tool
+// copies into the PR body, and checks that review-pr tells every report to end
+// with it.
 func TestReviewLogEntry(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	dir := filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills/review-pr")
@@ -187,7 +188,11 @@ func TestReviewLogEntry(t *testing.T) {
 	if skill := read("SKILL.md"); !strings.Contains(skill, "(references/review-log.md)") {
 		t.Fatal("review-pr SKILL.md does not link references/review-log.md")
 	}
-	_, rest, ok := strings.Cut(read("references/review-log.md"), "```markdown\n")
+	ref := read("references/review-log.md")
+	if !invokesVoice([]byte(ref)) {
+		t.Error("review log reference does not invoke write-like-me for its prose")
+	}
+	_, rest, ok := strings.Cut(ref, "```markdown\n")
 	if !ok {
 		t.Fatal("review log reference has no markdown template")
 	}
@@ -196,24 +201,17 @@ func TestReviewLogEntry(t *testing.T) {
 		t.Fatal("review log template has no closing fence")
 	}
 	lines := strings.Split(template, "\n")
+	if len(lines) >= 10 {
+		t.Errorf("review log template has %d lines, want under 10", len(lines))
+	}
 	want := []string{
 		"<!-- review-log:entry v1 -->",
-		"### Round <N> at <short sha> (<YYYY-MM-DD>)",
-		"**Result:** ",
-		"**Counts:** blocking <b>, should-fix <s>, nits <n>, needs user decision <d>",
-		"**Method:** review-pr (<depth>); independent sub-agent: ",
-		"**Earlier items:** ",
-		"**Findings:**",
-		"- <id> (<severity>) <one-line summary> (<file:line>)",
-		"**Needs user decision:** ",
-		"<!-- review-log:end -->",
+		"**Review at <short sha>:** <clean | changes requested | blocked>. Blocking <b>, should-fix <s>, nits <n>.",
 	}
-	if len(lines) != len(want) {
-		t.Fatalf("review log template has %d lines, want %d:\n%s", len(lines), len(want), template)
+	if !slices.Equal(lines[:2], want) {
+		t.Errorf("review log template starts %q, want %q", lines[:2], want)
 	}
-	for i, prefix := range want {
-		if !strings.HasPrefix(lines[i], prefix) {
-			t.Errorf("review log line %d: want prefix %q, got %q", i+1, prefix, lines[i])
-		}
+	if end := lines[len(lines)-1]; end != "<!-- review-log:end -->" {
+		t.Errorf("review log template ends %q, want the end marker", end)
 	}
 }
