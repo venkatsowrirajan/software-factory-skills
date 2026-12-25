@@ -94,6 +94,11 @@ func interruptible(live *liveSet) (context.Context, func() syscall.Signal) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	// With output piped, as in "eval ... 2>&1 | tee run.log", a Ctrl-C kills
+	// the reader too, and the next write to a broken stdout or stderr would
+	// kill the runner with SIGPIPE before it cleans up. Notified, the write
+	// fails with EPIPE. Ignoring SIGPIPE instead would pass on to children.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	var first atomic.Int32
 	go func() {
 		s := (<-sigs).(syscall.Signal)

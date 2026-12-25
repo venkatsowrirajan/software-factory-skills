@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -156,11 +157,18 @@ func assertAllStopped(t *testing.T, dir, xdg string) {
 // shell would, and returns it with its output and a channel of its exit.
 func startRunner(t *testing.T, root string, args ...string) (*exec.Cmd, *strings.Builder, chan error) {
 	t.Helper()
+	out := &strings.Builder{}
+	c, exited := launch(t, root, out, args...)
+	return c, out, exited
+}
+
+// launch starts the eval command with its stdout and stderr on out.
+func launch(t *testing.T, root string, out io.Writer, args ...string) (*exec.Cmd, chan error) {
+	t.Helper()
 	work := filepath.Join(root, "evals", ".work")
 	c := exec.Command(os.Args[0], append([]string{"-pack", root, "-ak", "ak", "-work", work, "-label", "test", "-poll", "20ms"}, args...)...)
 	c.Env = append(os.Environ(), "EVAL_TEST_MAIN=1")
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	out := &strings.Builder{}
 	c.Stdout, c.Stderr = out, out
 	if err := c.Start(); err != nil {
 		t.Fatal(err)
@@ -168,7 +176,7 @@ func startRunner(t *testing.T, root string, args ...string) (*exec.Cmd, *strings
 	exited := make(chan error, 1)
 	go func() { exited <- c.Wait() }()
 	t.Cleanup(func() { syscall.Kill(-c.Process.Pid, syscall.SIGKILL) })
-	return c, out, exited
+	return c, exited
 }
 
 func waitExit(t *testing.T, exited chan error, out *strings.Builder, within time.Duration, code int) {
@@ -244,6 +252,30 @@ func TestSignalStopsEveryLiveTask(t *testing.T) {
 			assertNoResult(t, root)
 		})
 	}
+}
+
+// A Ctrl-C that also ends the reader of the runner's piped output, as with
+// "eval ... 2>&1 | tee run.log", still stops every live task.
+func TestCtrlCWithABrokenOutputPipe(t *testing.T) {
+	log, dir, xdg := sessions(t)
+	root := packRepo(t, "slow-a", "slow-b")
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, exited := launch(t, root, pw, "-parallel", "2")
+	pw.Close()
+	go io.Copy(io.Discard, pr)
+	var out strings.Builder
+	liveTasks(t, log, dir, 2, exited, &out)
+	pr.Close()
+	syscall.Kill(-c.Process.Pid, syscall.SIGINT)
+	waitExit(t, exited, &out, 60*time.Second, 130)
+	assertAllStopped(t, dir, xdg)
+	if n := count(t, log, "cancel lane-slow-"); n != 2 {
+		t.Errorf("want both live lanes cancelled, got %d", n)
+	}
+	assertNoResult(t, root)
 }
 
 // A second signal cleans up fast, even when a supervisor ignores SIGTERM and
@@ -405,6 +437,27 @@ func TestInterruptEndsAHungAkCall(t *testing.T) {
 	}
 	defer syscall.Kill(pid, syscall.SIGKILL)
 	waitFor(t, 5*time.Second, "the hung call's child to go", func() bool { return !procAlive(pid) })
+}
+
+// When hc server stop fails, the core may still run, so its state dir stays.
+func TestFailedHcStopKeepsTheStateDir(t *testing.T) {
+	fakePath(t)
+	fakeCores(t)
+	t.Setenv("AK_SESSION_BACKEND", "hc")
+	t.Setenv("FAKE_HC_FAIL", "1")
+	root := packRepo(t, "quick")
+	cfg := testConfig(root)
+	var out strings.Builder
+	cfg.Log = &out
+	if _, err := Run(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if dirs, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_STATE_HOME"), "herdr-core", "ak-*")); len(dirs) != 1 {
+		t.Errorf("want the home's state dir kept after a failed stop, got %v", dirs)
+	}
+	if !strings.Contains(out.String(), "fake hc: cannot reach the core") {
+		t.Errorf("the failed stop went unreported:\n%s", out.String())
+	}
 }
 
 func TestStopReportsAFailedTmuxKill(t *testing.T) {

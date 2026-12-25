@@ -615,6 +615,9 @@ func (r *runner) lane(ctx context.Context, t Task) (string, bool) {
 		args = append(args, "-check", c)
 	}
 	args = append(args, "-title", t.ID, t.Task)
+	if ctx.Err() != nil {
+		return "interrupted", true
+	}
 	// Submit runs to the end even when the run is interrupted, so a lane it
 	// made is always there for the loop below to cancel.
 	out, err := r.ak(context.Background(), args...)

@@ -107,9 +107,11 @@ esac
 // as in hc, by killing the pid in $FAKE_HC_DIR/$FAKE_HC_STATE/<session>.pid.
 // It logs "stop <session>" in $FAKE_HC_DIR/cores.log and keeps the pid file
 // as <session>.stopped. With FAKE_HC_SLOW it first touches
-// $FAKE_HC_DIR/stopping.<pid> and takes a second.
+// $FAKE_HC_DIR/stopping.<pid> and takes a second. With FAKE_HC_FAIL it
+// fails and stops nothing.
 const fakeHC = `#!/bin/sh
 [ "$1 $2 $3" = "server stop --json" ] || { echo "fake hc: unexpected $*" >&2; exit 1; }
+[ -n "$FAKE_HC_FAIL" ] && { echo "fake hc: cannot reach the core" >&2; exit 1; }
 if [ -n "$FAKE_HC_SLOW" ]; then
 	touch "$FAKE_HC_DIR/stopping.$$"
 	sleep 1
@@ -189,7 +191,7 @@ func fakePath(t *testing.T) (log string) {
 	// keep it off the real ~/.local/state.
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	for _, k := range []string{"AK_HC_SESSION", "AK_HC_SOCKET", "AK_HC_ENV", "AK_SESSION_BACKEND", "FAKE_HC_DIR", "FAKE_HC_STATE",
-		"FAKE_HC_SLOW", "FAKE_AK_SLOW_START", "FAKE_AK_STUBBORN", "FAKE_AK_PIN_WAIT", "FAKE_AK_STATUS_HANG"} {
+		"FAKE_HC_SLOW", "FAKE_HC_FAIL", "FAKE_AK_SLOW_START", "FAKE_AK_STUBBORN", "FAKE_AK_PIN_WAIT", "FAKE_AK_STATUS_HANG"} {
 		t.Setenv(k, "")
 	}
 	return log
