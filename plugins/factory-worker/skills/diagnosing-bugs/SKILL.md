@@ -127,12 +127,27 @@ If a correct seam exists:
 4. Watch it pass.
 5. Re-run the Phase 1 feedback loop against the original (un-minimised) scenario.
 
+### Sweep the siblings
+
+A bug the brief names in one file is often in its siblings too. Once you know the root cause, name
+the pattern behind it, such as a file left open on an error path or a byte count where a character
+count belongs. Then search sibling modules for it: files and functions that share the faulty code's
+shape, helpers or callers, or were copied from it. Search for the pattern, not only the symbol name.
+
+- **Fix every in-scope occurrence in this PR**, each with a regression test that goes red before
+  the fix and green after. In scope means the same defect with the same fix, in code this change
+  can reach, while the diff stays within the PR size limit.
+- **List the rest as side findings** in your report, each with its `file:line` and why you left it:
+  a different fix, code this change doesn't own, or past the size limit. Stop fixing before the diff
+  would cross the limit, and list what's left instead.
+
 ## Phase 6: Cleanup
 
 Required before declaring done:
 
 - [ ] Original repro no longer reproduces (re-run the Phase 1 loop)
 - [ ] Regression test passes (or absence of seam is documented)
+- [ ] Siblings swept: every in-scope occurrence is fixed and tested, and the rest are side findings
 - [ ] All `[DEBUG-...]` instrumentation removed (`grep` the prefix)
 - [ ] Throwaway prototypes deleted (or moved to a clearly-marked debug location)
 - [ ] Invoke `write-like-me` for commit messages, PR descriptions and review replies. State the hypothesis that turned out correct in the commit / PR message, so the next debugger learns

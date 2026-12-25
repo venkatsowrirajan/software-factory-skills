@@ -28,7 +28,7 @@ Dev lanes load `factory-worker` from that pin. Report and review lanes will load
 
 Ctrl-C, SIGINT, SIGTERM or SIGHUP stops the run cleanly. The runner cancels each live lane, stops its supervisor and session servers, starts no more tasks and exits with 128 plus the signal number (130 for Ctrl-C) without writing a result. A clean stop waits for what is in flight, so it can take a few minutes: a `skills pin` or `submit` that is running gets up to 2 minutes, then each lane is cancelled, each supervisor gets up to 30 seconds to exit on SIGTERM, and the tmux and hc stops run. A second signal does a fast cleanup instead: it kills each live supervisor's process group, stops its session servers within 10 seconds and exits. It leaves the run's `evals/.work/run-*` dir behind, so delete that yourself.
 
-`factory-reviewer` contains `review`, `review-pr`, the internal `review-core` and the canonical `write-like-me`. The worker and captain plugins carry identical voice-skill copies checked by skillcheck. Current eval tasks measure dev-worker behavior only. Review and voice tasks are a follow-up, so these results do not establish reviewer or voice quality.
+`factory-reviewer` contains `review`, `review-pr`, the internal `review-core` and the canonical `write-like-me`. The worker and captain plugins carry identical voice-skill copies checked by skillcheck. Current eval tasks measure dev-worker behavior only. Review and voice tasks are a follow-up, so these results do not establish reviewer or voice quality. That includes review-core's check for the same defect in a diff's siblings and its rules for long test runs, which are unmeasured.
 
 agent-kernel runs every review lane on Claude Code, whatever harness the task ran on. So a Copilot eval with review on needs a working `claude` too. Without one, pass `-no-review`. The result then says `"no_review": true`, and the release gate doesn't compare its blocking findings with a reviewed run's.
 
@@ -52,7 +52,7 @@ Before the eval, the job sends Copilot one prompt, so a token it rejects fails i
 
 There are two fixture repos, kept as git bundles so they stay small:
 
-- `go-kit.bundle`: a tiny `lanes` CLI in Go. Branch `main`, plus `bug-clip`, where `Clip` counts bytes and a test with accents fails.
+- `go-kit.bundle`: a tiny `lanes` CLI in Go. Branch `main`, plus `bug-clip`, where `Clip` counts bytes and a test with accents fails, and `bug-leak`, where three sibling CSV writers each leave their file open when a write fails. Only `WriteStatusCSV` has a failing test. The tests for the other two sit behind the `full` build tag, so `go test ./...` misses them and the `go-csv-close` task's checks (`go test -tags full ./...`) catch a worker that fixes only the writer its brief names.
 - `py-notes.bundle`: a tiny `notes` package in Python. Branch `main`, plus `bug-dedupe`, where `dedupe` compares raw text and a spacing test fails.
 
 To change a fixture, clone it, commit on the branch you need, and write the bundle back with every branch:

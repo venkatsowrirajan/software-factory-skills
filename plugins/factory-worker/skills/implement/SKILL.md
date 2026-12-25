@@ -44,7 +44,9 @@ stalls") rather than inventing a different design.
    their own. Check `git diff --stat <base>` as you go. Before the diff passes about 1,000 lines,
    stop and raise `needs_decision` with a proposed split point instead of continuing.
 8. **Next slice.** Repeat 4–7 until every task in the plan is done. Hold scope: implement the plan, not
-   adjacent improvements you notice along the way (note them for later).
+   adjacent improvements you notice along the way (note them for later). The bug you are fixing,
+   found again in a sibling module, isn't an adjacent improvement. Fix it in this PR within the PR
+   size limit, as the `diagnosing-bugs` skill's sibling sweep says, and list the rest as side findings.
 9. **Final verification.** Run the full build and test suite once. This is implement's own green
    self-check, **not** the formal quality gate — `validate` independently runs the repo's full ordered
    gates and owns the authoritative go/no-go. Invoke `write-like-me` for any PR description,

@@ -25,11 +25,19 @@ error-feedback to `pr-fix` or `implement` and stops. It does **not** edit code a
    sequence is the *reporting/intent order*, not a stop-on-first-failure barrier: run independent gates
    in parallel when the tooling allows (dispatch sub-agents when available; otherwise inline), **never
    stop at the first failure**, and capture every gate's output so the report is complete in one pass.
+   **Long runs:** run a gate that can take minutes in the background, with an explicit timeout sized
+   for the machine's current load, such as Go's `-timeout` or the runner's equivalent, not the
+   tool's default. Before you wait on it, tell the host how long you expect to wait when it takes
+   such a report, such as agent-kernel's `progress` with `wait_minutes`. A gate its timeout killed
+   is TIMEOUT, not FAIL: report the command, the limit and how far it got, so the fixer reruns it
+   with more time instead of hunting a bug that may not exist.
 4. **Check each acceptance criterion, goal-backward.** For each criterion, name the test, command, or
    direct observation that demonstrates it holds — and run/observe it. A criterion with no evidence is
    a FAIL, not a pass-by-assertion; "looks done" is not evidence.
-5. **Render the verdict.** PASS only if every applicable gate is green AND every acceptance criterion
-   has passing evidence. Otherwise FAIL. Report, for each failure: the **exact command run**, its
+5. **Render the verdict.** Wait until every run you launched has finished and you have read its
+   result. Never render a verdict or report complete while one is still going. PASS only if every
+   applicable gate is green AND every acceptance criterion has passing evidence. Otherwise FAIL, and
+   a TIMEOUT gate is not green. Report, for each failure: the **exact command run**, its
    **error output**, and the **location** (file/line/criterion) — this is the error-feedback `pr-fix`
    or `implement` consumes. Do not attempt deep fixes here; a one-line obvious typo is still routed
    out, not silently patched.
@@ -46,7 +54,7 @@ not define, recorded as not-applicable.
 ```markdown
 # Validation: <task>  — VERDICT: PASS | FAIL
 ## Gates
-  - <gate>: PASS | FAIL | N/A — `<exact command>`  (on FAIL: error + location)
+  - <gate>: PASS | FAIL | TIMEOUT | N/A — `<exact command>`  (on FAIL: error + location; on TIMEOUT: limit + how far it got)
 ## Acceptance criteria
   - [x] <criterion> — evidence: <test/command/observation>
   - [ ] <criterion> — FAIL: <what's missing + where>
@@ -65,6 +73,7 @@ pass should give the fixer everything to act on.
 - Marking an acceptance criterion PASS without a test/command/observation behind it.
 - Editing code to fix a failure here instead of routing it to `pr-fix`/`implement`.
 - Reporting only the first failure when later gates also failed — the fixer needs the whole set.
+- Calling a run its timeout killed a FAIL, or rendering the verdict while a launched run is still going.
 - Shipping, merging, or invoking the next skill — `validate` returns a verdict and stops.
 
 ## Verification checklist
@@ -72,6 +81,8 @@ pass should give the fixer everything to act on.
 - [ ] Acceptance criteria came from the `clarify`/`plan` artifact (or were reconstructed and listed).
 - [ ] Gate commands are the repo's own, discovered from its config — not generic or invented.
 - [ ] Every applicable gate ran in order; results captured; none skipped or masked to go green.
+- [ ] Long gates ran in the background with an explicit timeout, and every one finished before the verdict.
+- [ ] A gate its timeout killed is reported as TIMEOUT with its limit, not as FAIL.
 - [ ] Each acceptance criterion is backed by a named test/command/observation, not assertion.
 - [ ] The verdict is PASS only with all gates green and all criteria evidenced; else FAIL.
 - [ ] Each failure reports exact command + error + location for `pr-fix`/`implement` to consume.

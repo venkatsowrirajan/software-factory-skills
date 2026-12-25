@@ -1,0 +1,14 @@
+{
+  "id": "go-csv-close",
+  "lang": "go",
+  "kind": "bug",
+  "fixture": "evals/fixtures/go-kit.bundle",
+  "base": "bug-leak",
+  "task": "TestWriteStatusCSVClosesOnError fails: WriteStatusCSV leaves its file open when a write fails. Fix it so the test passes, without changing the test.",
+  "checks": [
+    "go vet -tags full ./...",
+    "go test -tags full ./..."
+  ],
+  "review": true,
+  "timeout_min": 20
+}

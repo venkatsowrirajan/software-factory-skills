@@ -49,6 +49,13 @@ test command.
    - **Localize, then minimize.** Find the failing layer (table below), then shrink to the smallest
      failing case: one test, one file.
    - **Fix the root cause**, not the symptom.
+   - **Sweep the siblings.** Name the pattern behind the root cause and search sibling modules for
+     it: files and functions that share the faulty code's shape, helpers or callers. Fix every
+     occurrence of the same defect with the same fix in this PR, within the PR size limit, each with
+     its own regression test. List the rest as side findings in your report, with `file:line` and
+     why you left each.
+   - **Red on the base too.** A check the brief marks as also failing on the base branch isn't
+     this PR's to fix. Leave it, and cite it in your completion report by name.
    - **Regression test, red before and green after.** Add or adjust a test that fails without your
      fix and passes with it. Re-run the repo's full check command until it's green.
    - **Never silence a failure.** No deleting or skipping a test, no lint suppression, no loosened
@@ -67,7 +74,7 @@ test command.
      automated "no findings" reports, or anything with no concrete defect, question, requested
      change or decision): change nothing for it.
    - **Obvious fix** (a clear bug, a missing test, a style or rule violation, a change with one right
-     answer): make it.
+     answer): make it. For a bug, sweep its siblings as in step 3.
    - **Author decision** (it changes intended behavior, API shape or scope, or has two or more
      reasonable answers): don't guess. Ask with `needs_decision`, quoting the comment and the options
      you see. Your session resumes with the answer.
@@ -83,7 +90,8 @@ Report `complete` with a short summary of what you changed, one line per review 
 on. In a review round the kernel posts that summary on the PR as an automated agent's reply, so write
 it for the reviewers. Invoke the `write-like-me` skill for that summary and any reviewer reply or
 PR-body draft the kernel will deliver. Name each review or comment by its id and say what you did about it, including
-the comments you left alone and why.
+the comments you left alone and why. Add the side findings from each sibling sweep, and each check the
+brief marked as also failing on the base, which you left alone.
 
 If nothing needs to change, commit nothing and report `complete` with `no_change`, giving the reason.
 
@@ -102,6 +110,8 @@ If nothing needs to change, commit nothing and report `complete` with `no_change
 
 - [ ] Every review, comment and check the round showed is covered in the summary.
 - [ ] Each check fix reproduced a local red loop and has a red-before, green-after regression test.
+- [ ] Each bug fix swept its siblings: in-scope occurrences fixed, the rest listed as side findings.
+- [ ] Checks the brief marked as failing on the base too are cited in the report, not fixed here.
 - [ ] No failure was silenced (no skipped or deleted test, no lint suppression, no loosened assertion).
 - [ ] Every author decision went to `needs_decision`, not into the code as a guess.
 - [ ] After a rebase, your commits survived and the net diff still carries your changes.
