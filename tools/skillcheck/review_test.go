@@ -193,9 +193,6 @@ func TestReviewLogEntry(t *testing.T) {
 	if logStep < 0 || !regexp.MustCompile(`(?i)every report, and the lane's summary for summary-only briefs`).MatchString(skill) {
 		t.Error("review-pr SKILL.md does not say every report and summary-only summary ends with the review log entry")
 	}
-	if voiceStep := strings.Index(skill, "references/report-voice.md"); voiceStep < 0 || voiceStep > logStep {
-		t.Error("review-pr SKILL.md does not run the report voice pass before appending the review log entry")
-	}
 	ref := read("references/review-log.md")
 	if !invokesVoice([]byte(ref)) {
 		t.Error("review log reference does not invoke write-like-me for its prose")
@@ -212,51 +209,6 @@ func TestReviewLogEntry(t *testing.T) {
 	postable := flat(read("references/postable-text.md"))
 	if !strings.Contains(postable, "review-log.md") || !regexp.MustCompile(`(?i)\brun only check 2\b`).MatchString(postable) || regexp.MustCompile(`(?i)\bnot only check 2\b`).MatchString(postable) {
 		t.Error("postable-text.md does not limit the review log prose to check 2")
-	}
-	for _, name := range []string{"SKILL.md", "../review/SKILL.md"} {
-		if !strings.Contains(read(name), "references/report-voice.md") {
-			t.Errorf("%s does not point at the report voice pass", name)
-		}
-	}
-	rawVoice := read("references/report-voice.md")
-	voice := flat(rawVoice)
-	if !invokesVoice([]byte(voice)) {
-		t.Error("report voice reference does not invoke write-like-me")
-	}
-	for _, want := range []string{"SHAs", "Command output", "error output", "Quoted text", "quotes as data", "Final counts section", "skips the whole entry", "skips postable drafts embedded in the report"} {
-		if !strings.Contains(voice, want) {
-			t.Errorf("report voice reference does not cover %q", want)
-		}
-	}
-	quoted := false
-	for _, line := range strings.Split(rawVoice, "\n- ") {
-		line = flat(line)
-		if strings.Contains(line, "worker") && strings.Contains(line, "subagent") && strings.Contains(line, "kernel") && strings.Contains(line, "tool") && strings.Contains(line, "quotes as data") {
-			quoted = true
-		}
-	}
-	if !quoted {
-		t.Error("report voice reference does not keep worker, subagent, kernel and tool text quoted as data")
-	}
-	_, check, ok := strings.Cut(rawVoice, "## Check")
-	check = flat(check)
-	if !ok || !strings.Contains(check, "byte for byte") {
-		t.Error("report voice Check section does not compare byte for byte")
-	}
-	for _, want := range []string{"code span", "fenced block", "quoted passage", "SHA", "path", "`file:line`", "URL", "CI output", "verdict field", "Final counts section"} {
-		if !strings.Contains(check, want) {
-			t.Errorf("report voice Check section does not compare %q", want)
-		}
-	}
-	exempt := regexp.MustCompile(`(?i)(\b(no|not|never|skip\w*|without|exempt\w*)\b|n't\b)`)
-	about := regexp.MustCompile(`(?i)\b(reports?|verdicts?)\b`)
-	allowed := regexp.MustCompile(`skips (that|the whole) entry|skips postable drafts|voice skill is unavailable`)
-	for _, name := range []string{"SKILL.md", "references/postable-text.md", "references/report-voice.md", "../review/SKILL.md"} {
-		for _, sentence := range strings.Split(flat(read(name)), ". ") {
-			if strings.Contains(sentence, "voice") && exempt.MatchString(sentence) && about.MatchString(sentence) && !allowed.MatchString(sentence) {
-				t.Errorf("%s exempts reports from the voice pass: %q", name, sentence)
-			}
-		}
 	}
 	m := regexp.MustCompile(`markers included, stays under (\d+) lines`).FindStringSubmatch(flat(ref))
 	if m == nil || m[1] != "10" {
@@ -377,5 +329,143 @@ func TestReviewLogScan(t *testing.T) {
 				t.Errorf("scan failed=%v, want %v\n%s", failed, tc.fail, out)
 			}
 		})
+	}
+}
+
+// TestReportVoicePass pins the voice pass that review and review-pr run on
+// their reports: its order, what it skips, what stays exact and the docs
+// that scope it.
+func TestReportVoicePass(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Join(filepath.Dir(file), "../..")
+	read := func(name string) string {
+		t.Helper()
+		body, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	section := func(body, heading string) string {
+		t.Helper()
+		_, rest, ok := strings.Cut(body, "\n"+heading+"\n")
+		if !ok {
+			t.Fatalf("no section %q", heading)
+		}
+		if i := strings.Index(rest, "\n## "); i >= 0 {
+			rest = rest[:i]
+		}
+		return flat(rest)
+	}
+	const (
+		reviewPR = "plugins/factory-reviewer/skills/review-pr/SKILL.md"
+		review   = "plugins/factory-reviewer/skills/review/SKILL.md"
+		postable = "plugins/factory-reviewer/skills/review-pr/references/postable-text.md"
+		voiceRef = "plugins/factory-reviewer/skills/review-pr/references/report-voice.md"
+	)
+	rawVoice := read(voiceRef)
+	voice := flat(rawVoice)
+
+	// review-pr runs the pass, then appends the log entry, which the pass skips.
+	skill := flat(read(reviewPR))
+	logStep := strings.Index(skill, "exactly one [review log entry](references/review-log.md)")
+	lastVoice := strings.LastIndex(skill, "](references/report-voice.md)")
+	if logStep < 0 || lastVoice < 0 || lastVoice > logStep {
+		t.Error("review-pr SKILL.md does not link the report voice pass before the review log entry step")
+	}
+	if !strings.Contains(skill, "The report pass skips that entry, which gets its own voice pass and checks.") {
+		t.Error("review-pr SKILL.md does not say the report pass skips the review log entry")
+	}
+	reviewSkill := read(review)
+	reviewVoice := section(reviewSkill, "## Voice")
+	if !strings.HasPrefix(reviewVoice, "This applies to both the kernel review lane and the standalone report.") ||
+		!strings.Contains(reviewVoice, "../review-pr/references/report-voice.md") {
+		t.Error("review/SKILL.md Voice section does not apply the report pass to both the kernel lane and the standalone report")
+	}
+
+	if !invokesVoice([]byte(voice)) {
+		t.Error("report voice reference does not invoke write-like-me")
+	}
+	if !strings.Contains(voice, "Per VISION.md, this pass is unmeasured until review and review-pr have an eval suite.") {
+		t.Error("report voice reference does not say the pass is unmeasured")
+	}
+	order := section(rawVoice, "## Order")
+	for _, want := range []string{
+		"It skips postable drafts embedded in the report or the lane's summary, such as inline comment bodies and the review body on a summary-only brief.",
+		"3. review-pr only: build the [review log entry](review-log.md) and append it.",
+		"so this pass skips the whole entry, markers, first line and prose lines alike.",
+		"4. review-pr only: then update the ledger",
+	} {
+		if !strings.Contains(order, want) {
+			t.Errorf("report voice Order section lacks %q", want)
+		}
+	}
+	if regexp.MustCompile(`(?i)never skips|does(n't| not) skip`).MatchString(voice) {
+		t.Error("report voice reference negates a skip")
+	}
+	freeze := section(rawVoice, "## Freeze")
+	for _, want := range []string{"code span", "fenced block", "quoted passage", "heading", "inside backticks or not", "SHAs", "paths", "`file:line` references", "URLs", "command and CI output", "verdict field names and enum values", "Final counts section"} {
+		if !strings.Contains(freeze, want) {
+			t.Errorf("report voice Freeze section does not record %q", want)
+		}
+	}
+	rewrite := section(rawVoice, "## Rewrite")
+	for _, want := range []string{"SHAs, paths and URLs", "Command output and other error output, such as CI logs, stack traces and test failure text.", "verdict field names and enum values", "Final counts section", "Required headings"} {
+		if !strings.Contains(rewrite, want) {
+			t.Errorf("report voice Rewrite section does not keep %q exact", want)
+		}
+	}
+	quoted := false
+	for _, bullet := range strings.Split(rawVoice, "\n- ") {
+		bullet = flat(bullet)
+		if strings.HasPrefix(bullet, "Quoted text from a reviewer, the PR or its author") && strings.Contains(bullet, "a worker, subagent, the kernel or a tool that the report quotes as data") {
+			quoted = true
+		}
+	}
+	if !quoted {
+		t.Error("report voice reference does not keep reviewer, PR, worker, subagent, kernel and tool quotes exact")
+	}
+	check := section(rawVoice, "## Check")
+	if !regexp.MustCompile(`Compare every code span, fenced block, quoted passage, heading, SHA, path, ` + "`file:line`" + ` reference, URL, piece of command or CI output, verdict field name and value, and the Final counts section byte for byte with the frozen copy\.`).MatchString(check) {
+		t.Error("report voice Check section does not compare every kept item byte for byte")
+	}
+	if !strings.Contains(check, "it is not a review limitation and doesn't block `clean` or `APPROVE`") ||
+		!strings.Contains(check, "an incomplete check 2 is a review limitation that does block `clean` and `APPROVE`") {
+		t.Error("report voice Check section does not separate the voice note from an incomplete check 2")
+	}
+	if !strings.Contains(flat(read(postable)), "incomplete check 2 is a review limitation that does.") {
+		t.Error("postable-text.md does not say an incomplete check 2 is a review limitation")
+	}
+	for _, line := range strings.Split(rawVoice+reviewSkill[strings.Index(reviewSkill, "## Voice"):], "\n") {
+		if len(line) > 100 {
+			t.Errorf("line over 100 characters: %q", line)
+		}
+	}
+
+	// No sentence exempts reports or verdicts from the pass, except these.
+	allowed := map[string]bool{
+		"The report pass skips that entry, which gets its own voice pass and checks":                                                 true,
+		"If the voice skill is unavailable, say so in the report and don't claim the report sounds like the user":                    true,
+		"It gets its own voice pass and checks there, so this pass skips the whole entry, markers, first line and prose lines alike": true,
+	}
+	exempt := regexp.MustCompile(`(?i)(\b(no|not|never|skip\w*|without|exempt\w*)\b|n't\b)`)
+	pass := regexp.MustCompile(`(?i)\bvoice\b|\b(this|the report) pass\b`)
+	about := regexp.MustCompile(`(?i)\b(reports?|verdicts?)\b`)
+	for _, name := range []string{reviewPR, postable, voiceRef, review} {
+		for _, sentence := range regexp.MustCompile(`[.!?] `).Split(flat(read(name)), -1) {
+			sentence = strings.TrimSuffix(sentence, ".")
+			if pass.MatchString(sentence) && exempt.MatchString(sentence) && about.MatchString(sentence) && !allowed[sentence] {
+				t.Errorf("%s exempts reports from the voice pass: %q", name, sentence)
+			}
+		}
+	}
+
+	// The docs scope the pass to review and review-pr reports for now.
+	for _, name := range []string{"AGENTS.md", "README.md", "VISION.md"} {
+		body := flat(read(name))
+		if !regexp.MustCompile("Reports from (the )?`?review`? and `?review-pr`?").MatchString(body) || !strings.Contains(body, "for now") {
+			t.Errorf("%s does not scope the report voice pass to review and review-pr", name)
+		}
 	}
 }

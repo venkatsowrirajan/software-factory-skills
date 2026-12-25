@@ -14,8 +14,9 @@ descriptions.
 The voice rewrites wording only. It must not add, drop or reorder findings, change severity,
 prefixes or anchors, weaken evidence, or alter the requested fix. Only the voice skill reads the
 user's rules and profile. Ask it to return the banned-word list needed for checking along with its
-rewrite, outside postable text. If unavailable, state the limitation, never claim personal-voice
-compliance.
+rewrite, outside postable text. If unavailable, say so and never claim personal-voice compliance.
+That note alone doesn't block `clean` or `APPROVE`, but check 2 is then incomplete, and an
+incomplete check 2 is a review limitation that does.
 
 After rewriting, run mechanical checks, not just another prose read:
 

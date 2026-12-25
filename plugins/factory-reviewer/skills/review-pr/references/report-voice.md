@@ -4,6 +4,8 @@ Every review-pr and review report gets a voice pass on its prose. That covers th
 lane's summary for summary-only briefs, kernel verdict text and the standalone report for the
 author. Postable drafts get the stricter [final pass](postable-text.md) instead.
 
+Per VISION.md, this pass is unmeasured until review and review-pr have an eval suite.
+
 ## Order
 
 1. Write the report body and freeze it as described below.
@@ -49,5 +51,7 @@ output, verdict field name and value, and the Final counts section byte for byte
 copy. Restore anything that changed and rewrite only the wording around it.
 
 If the voice skill is unavailable, say so in the report and don't claim the report sounds like the
-user. That note is about wording only, so it is not a review limitation and doesn't block `clean`
-or `APPROVE`.
+user. That note on its own is about wording, so it is not a review limitation and doesn't block
+`clean` or `APPROVE`. Postable text differs: without the voice skill, postable-text check 2 has no
+banned-word list and is incomplete, and an incomplete check 2 is a review limitation that does
+block `clean` and `APPROVE`.
