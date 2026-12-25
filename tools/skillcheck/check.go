@@ -38,8 +38,12 @@ var (
 	creditLikeRe   = regexp.MustCompile(`(?i)^skills?\b`)
 	noticeHeadRe   = regexp.MustCompile(`^\S.* \(https://github\.com/([\w.-]+/[\w.-]+)\)$`)
 	creditRe       = regexp.MustCompile(`^Skill ([\w-]+): repo ([\w.-]+/[\w.-]+), path (\S+), commit (\S+), license (\S+)$`)
-	// siblingRefRe matches a path token with a ../ segment anywhere in it.
-	siblingRefRe = regexp.MustCompile(`(?:^|[^\w./-])((?:[\w.-]+/)*?\.\./[\w./-]*)`)
+	// siblingRefRe matches a whitespace- or quote-delimited token with a ../
+	// segment anywhere in it, including after a placeholder like ${DIR}/.
+	siblingRefRe = regexp.MustCompile("[^\\s`'\"()\\[\\]]*\\.\\./[^\\s`'\"()\\[\\]]*")
+	// placeholderRe matches a leading placeholder segment such as $DIR/,
+	// ${CLAUDE_SKILL_DIR}/, {skill}/ or <skill-dir>/.
+	placeholderRe = regexp.MustCompile(`^(?:\$\{[^}]*\}|\$\w+|\{[^}]*\}|<[^>]*>)/`)
 )
 
 // knownSchemas are the registry.json schema versions this checker understands.
@@ -394,9 +398,15 @@ func checkSiblingRefs(root, roleName string, e entry, in map[string]bool, byName
 		rel = filepath.ToSlash(rel)
 		relDir, _ := filepath.Rel(skills, filepath.Dir(path))
 		for i, line := range strings.Split(string(body), "\n") {
-			for _, m := range siblingRefRe.FindAllStringSubmatch(line, -1) {
-				ref := strings.TrimRight(m[1], ".,:;!?")
-				target, _, _ := strings.Cut(filepath.ToSlash(filepath.Join(relDir, ref)), "/")
+			for _, ref := range siblingRefRe.FindAllString(line, -1) {
+				ref = trimSentenceEnd(ref)
+				// A placeholder stands for the skill's own dir, wherever the
+				// file that names it sits.
+				from, rest := relDir, ref
+				if p := placeholderRe.FindString(ref); p != "" {
+					from, rest = e.Name, ref[len(p):]
+				}
+				target, _, _ := strings.Cut(filepath.ToSlash(filepath.Join(from, rest)), "/")
 				switch {
 				case target == "..":
 					bad("%s:%d: %s escapes the skills dir", rel, i+1, ref)
@@ -410,6 +420,18 @@ func checkSiblingRefs(root, roleName string, e entry, in map[string]bool, byName
 		}
 		return nil
 	})
+}
+
+// trimSentenceEnd drops one trailing punctuation mark, as in "see ../x/SKILL.md.",
+// but keeps a path that ends in "..", like "cd ../..".
+func trimSentenceEnd(ref string) string {
+	if ref == ".." || strings.HasSuffix(ref, "/..") {
+		return ref
+	}
+	if n := len(ref); n > 0 && strings.ContainsRune(".,:;!?", rune(ref[n-1])) {
+		return ref[:n-1]
+	}
+	return ref
 }
 
 func registered(byName map[string]entry, name string) bool {
@@ -427,8 +449,12 @@ func checkDuplicateKeys(path string) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	type frame struct {
 		object bool
-		keys   map[string]string // lowercased key to the key as written
-		key    bool              // the next token in this object is a key
+		// fold is set for objects decoded into structs, where encoding/json
+		// matches keys case-insensitively. Maps (roles, entry) keep keys as is.
+		fold bool
+		keys []string
+		key  bool   // the next token in this object is a key
+		last string // the last key read, which names the next value
 	}
 	var stack []*frame
 	for {
@@ -444,20 +470,22 @@ func checkDuplicateKeys(path string) error {
 			top = stack[len(stack)-1]
 		}
 		if k, ok := tok.(string); ok && top != nil && top.object && top.key {
-			// encoding/json matches keys case-insensitively, so so must we.
-			if prev, ok := top.keys[strings.ToLower(k)]; ok {
+			for _, prev := range top.keys {
 				if prev == k {
 					return fmt.Errorf("%s: duplicate key %q", filepath.Base(path), k)
 				}
-				return fmt.Errorf("%s: keys %q and %q differ only by case, and encoding/json reads them as one", filepath.Base(path), prev, k)
+				if top.fold && strings.EqualFold(prev, k) {
+					return fmt.Errorf("%s: keys %q and %q match case-insensitively, and encoding/json reads them as one", filepath.Base(path), prev, k)
+				}
 			}
-			top.keys[strings.ToLower(k)] = k
-			top.key = false
+			top.keys = append(top.keys, k)
+			top.key, top.last = false, k
 			continue
 		}
 		switch tok {
 		case json.Delim('{'):
-			stack = append(stack, &frame{object: true, keys: map[string]string{}, key: true})
+			isMap := top != nil && top.object && (top.last == "roles" || top.last == "entry")
+			stack = append(stack, &frame{object: true, fold: !isMap, key: true})
 			continue
 		case json.Delim('['):
 			stack = append(stack, &frame{})

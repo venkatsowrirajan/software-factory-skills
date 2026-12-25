@@ -229,10 +229,16 @@ func TestProblems(t *testing.T) {
 		}, `registry.json: duplicate key "dev"`},
 		{"top-level keys differing by case", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"schema":1,`, `"Schema":7,"schema":1,`, 1)
-		}, `registry.json: keys "Schema" and "schema" differ only by case`},
+		}, `registry.json: keys "Schema" and "schema" match case-insensitively`},
 		{"role keys differing by case", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"entry":{"dev":"implement"}`, `"entry":{"dev":"implement"},"Entry":{"dev.folow":"implement"}`, 1)
-		}, `registry.json: keys "entry" and "Entry" differ only by case`},
+		}, `registry.json: keys "entry" and "Entry" match case-insensitively`},
+		{"top-level keys matching by Unicode folding", func(f map[string]string) {
+			f["registry.json"] = strings.Replace(goodRegistry, `"schema":1,`, `"ſchema":7,"schema":1,`, 1)
+		}, `registry.json: keys "ſchema" and "schema" match case-insensitively`},
+		{"cd to the parent of the parent", func(f map[string]string) {
+			f["plugins/factory-captain/skills/grill-me/SKILL.md"] += "Run cd ../..\n"
+		}, "grill-me/SKILL.md:8: ../.. escapes the skills dir"},
 		{"null role", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"captain":{"skills":["grill-me"],"entry":{}}`, `"captain":null`, 1)
 		}, "role captain: no skills"},
@@ -564,6 +570,15 @@ func TestRoleSiblingRefs(t *testing.T) {
 			"Read `references/../../review-core/SKILL.md`.\n", "review/SKILL.md:5: references/../../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
 		{"path that is not a skill", strings.Replace(reg, `"skills":["review"]`, `"skills":["review","review-core"]`, 1),
 			"Clone upstream into `../upstream-repo` and diff it.\n", "", ""},
+		{"braced placeholder", reg,
+			"Read `${CLAUDE_SKILL_DIR}/../review-core/SKILL.md`.\n", "review/SKILL.md:5: ${CLAUDE_SKILL_DIR}/../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
+		// From references/, a file-relative read would land inside review.
+		{name: "bare placeholder in a reference", registry: reg, line: "Read `references/x.md`.\n",
+			refs: "Read $SKILL_DIR/../review-core/SKILL.md first.\n", want: "review/references/x.md:1: $SKILL_DIR/../review-core/SKILL.md points at skill review-core, which is not in role review"},
+		{"angle placeholder", reg,
+			"Read <skill-dir>/../review-core/SKILL.md.\n", "<skill-dir>/../review-core/SKILL.md points at skill review-core", ""},
+		{"curly placeholder", reg,
+			"Read {dir}/../review-core/SKILL.md.\n", "{dir}/../review-core/SKILL.md points at skill review-core", ""},
 		{"trailing punctuation", reg,
 			"Read ../review-core/SKILL.md.\n", "review/SKILL.md:5: ../review-core/SKILL.md points at", ""},
 	} {
@@ -615,5 +630,23 @@ func TestSiblingRefReportedOnce(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("want the escaping ref reported once, got %d times", n)
+	}
+}
+
+func TestMapKeysDifferingByCase(t *testing.T) {
+	files := goodTree()
+	// roles and entry decode into maps, so "Dev" and "dev" are two keys.
+	files["registry.json"] = strings.Replace(strings.Replace(goodRegistry,
+		`"roles":{`, `"roles":{"Dev":{"skills":["implement"],"entry":{}},`, 1),
+		`"entry":{"dev":"implement"}`, `"entry":{"dev":"implement","Dev":"implement"}`, 1)
+	var sawRoles bool
+	for _, err := range Check(writeTree(t, files)) {
+		if strings.Contains(err.Error(), "registry.json: keys") {
+			t.Fatalf("map keys must not be folded: %v", err)
+		}
+		sawRoles = sawRoles || strings.Contains(err.Error(), "roles Dev and dev differ only by case")
+	}
+	if !sawRoles {
+		t.Fatal("want role names that differ only by case reported")
 	}
 }
