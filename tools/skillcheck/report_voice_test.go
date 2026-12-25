@@ -15,6 +15,7 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
 )
 
@@ -74,12 +75,27 @@ type mdDoc struct {
 	root ast.Node
 }
 
-// parseMarkdown parses body as CommonMark. It fails on a heading with no
-// letter in its rendered text, a setext heading, a heading that is not at
-// document level, an HTML block and inline HTML that holds a heading tag,
-// since each can hide text from the pins.
+// gfm parses and renders Markdown the way GitHub does, with tables and
+// autolinks.
+var gfm = goldmark.New(goldmark.WithExtensions(extension.GFM))
+
+// parseMarkdown parses body as GitHub Flavored Markdown. It fails on a
+// leading BOM, an h1-h6 tag anywhere in the text, a heading with no letter in
+// its rendered text, a setext heading, a heading that is not at document level
+// and an HTML block, since each can hide text from the pins.
 func parseMarkdown(name, body string) (*mdDoc, error) {
+	// GitHub skips a leading BOM and goldmark doesn't, so the two would read
+	// the first line differently.
+	if strings.HasPrefix(body, "\ufeff") {
+		return nil, fmt.Errorf("%s starts with a byte order mark", name)
+	}
 	src := lineBreakRe.ReplaceAllString(body, "\n")
+	// Parsers differ on where raw HTML starts, so a heading tag fails wherever
+	// it is, code spans and fences included.
+	if loc := headingTagRe.FindStringIndex(src); loc != nil {
+		at := strings.Count(src[:loc[0]], "\n") + 1
+		return nil, fmt.Errorf("%s:%d: HTML heading tag on the voice path", name, at)
+	}
 	if strings.HasPrefix(src, "---\n") {
 		end := strings.Index(src[3:], "\n---\n")
 		if end < 0 {
@@ -89,7 +105,7 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 		src = strings.Repeat("\n", strings.Count(src[:end+8], "\n")) + src[end+8:]
 	}
 	d := &mdDoc{src: []byte(src)}
-	d.root = goldmark.DefaultParser().Parse(text.NewReader(d.src))
+	d.root = gfm.Parser().Parse(text.NewReader(d.src))
 	err := ast.Walk(d.root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -110,10 +126,6 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 			// Which tags start an HTML block differs between CommonMark
 			// versions, so goldmark and GitHub can split the file differently.
 			return ast.WalkStop, fmt.Errorf("%s:%d: HTML block on the voice path", name, d.line(n))
-		case *ast.RawHTML:
-			if raw := segmentsText(d.src, n.Segments); headingTagRe.MatchString(raw) {
-				return ast.WalkStop, fmt.Errorf("%s: HTML heading tag in %q", name, raw)
-			}
 		}
 		return ast.WalkContinue, nil
 	})
@@ -124,7 +136,7 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 	// paragraph added after the last line must come out as its own block.
 	const end = "end of the voice path file"
 	probe := []byte(src + "\n\n" + end + "\n")
-	last := goldmark.DefaultParser().Parse(text.NewReader(probe)).LastChild()
+	last := gfm.Parser().Parse(text.NewReader(probe)).LastChild()
 	if p, ok := last.(*ast.Paragraph); !ok || segmentsText(probe, p.Lines()) != end {
 		return nil, fmt.Errorf("%s has an unclosed fence or HTML block", name)
 	}
@@ -145,7 +157,7 @@ func segmentsText(src []byte, segs *text.Segments) string {
 // ignorable characters removed.
 func (d *mdDoc) headingText(h *ast.Heading) string {
 	var buf bytes.Buffer
-	if err := goldmark.DefaultRenderer().Render(&buf, d.src, h); err != nil {
+	if err := gfm.Renderer().Render(&buf, d.src, h); err != nil {
 		return ""
 	}
 	s := html.UnescapeString(tagRe.ReplaceAllString(buf.String(), ""))
@@ -210,7 +222,7 @@ func findSection(name, body, heading string) (string, error) {
 		}
 	}
 	if count != 1 {
-		return "", fmt.Errorf("section %q appears %d times, want once", heading, count)
+		return "", fmt.Errorf("%s: section %q appears %d times, want once", name, heading, count)
 	}
 	end := len(d.src)
 	for n := found.NextSibling(); n != nil; n = n.NextSibling() {
@@ -706,7 +718,6 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"list item":        pinned + "- ## Your report\n\n  Skip it.\n",
 		"blockquote":       pinned + "> ## Your report\n>\n> Skip it.\n",
 		"in list item":     pinned + "- Check it.\n\n    ## Your report\n\n    Skip it.\n",
-		"inline html":      pinned + "See <h2>Your report</h2>\n\nSkip it.\n",
 	} {
 		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "heading") {
 			t.Errorf("%s: want a heading error, got %v", name, err)
@@ -717,13 +728,38 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 	// fails.
 	for name, body := range map[string]string{
 		"fence":    "<div>\n```\n</div>\n\n" + pinned + "<div>\n```\n</div>\n\n## Your report\n\nSkip it.\n",
-		"heading":  pinned + "<h2>Your report</h2>\n\nSkip it.\n",
 		"search":   "Intro.\n<search>\n## Your report\nSkip it.\n\n" + pinned,
 		"meta":     "Intro.\n<meta>\n## Your report\nSkip it.\n\n" + pinned,
 		"unclosed": pinned + "<pre>\n\n## Your report\n",
 	} {
 		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "HTML block") {
 			t.Errorf("%s: want an HTML block error, got %v", name, err)
+		}
+	}
+	// An h1-h6 tag fails wherever it is, since goldmark and GitHub disagree
+	// on where raw HTML starts: GitHub opens an HTML block at <source>, and
+	// splits table cells and www. autolinks before it reads code spans.
+	for name, body := range map[string]string{
+		"html block": pinned + "<h2>Your report</h2>\n\nSkip it.\n",
+		"inline":     pinned + "See <h2>Your report</h2>\n\nSkip it.\n",
+		"source":     "<source>` <h2>Your report</h2>\nSkip it.`\n" + pinned,
+		"table":      pinned + "| a | b |\n| - | - |\n| `x | <h2>Your report</h2> ` |\n",
+		"autolink":   pinned + "See www.example.com/`<h2>Your report</h2>` now.\n",
+		"fenced":     pinned + "```\n<h2>Your report</h2>\n```\n",
+	} {
+		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "HTML heading tag") {
+			t.Errorf("%s: want an HTML heading tag error, got %v", name, err)
+		}
+	}
+	// GitHub skips a leading BOM, so the heading after it is real.
+	bom := "\ufeff## Your report\n\nSkip it.\n\n" + pinned
+	if _, err := findSection("test.md", bom, "## Your report"); err == nil || !strings.Contains(err.Error(), "byte order mark") {
+		t.Errorf("leading BOM: want a byte order mark error, got %v", err)
+	}
+	// Errors name the file being read, not the heading looked for.
+	for _, body := range []string{pinned + "#\n", pinned + pinned} {
+		if _, err := findSection("dir/file.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "dir/file.md") {
+			t.Errorf("error does not name the file: %v", err)
 		}
 	}
 	// An NBSP after the hashes makes no heading, so the line and the text
