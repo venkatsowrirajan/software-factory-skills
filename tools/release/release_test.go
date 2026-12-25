@@ -123,6 +123,28 @@ func TestReleaseRefusesBadTagsAndDirtyTrees(t *testing.T) {
 	}
 }
 
+func TestReleaseWantsEveryPluginAtTheTagsVersion(t *testing.T) {
+	dir := repo(t)
+	manifest := func(plugin, version string) {
+		write(t, dir, "plugins/"+plugin+"/.claude-plugin/plugin.json", `{"name":"`+plugin+`","version":"`+version+`"}`+"\n")
+	}
+	manifest("factory-worker", "0.1.0")
+	manifest("factory-captain", "0.0.1")
+	manifest("factory-reviewer", "0.1.0")
+	commit(t, dir, "manifests")
+	addResult(t, dir, "a", score())
+	err := release(cfg(dir, "v0.1.0"))
+	if err == nil || !strings.Contains(err.Error(), `plugins/factory-captain/.claude-plugin/plugin.json has "0.0.1"`) ||
+		strings.Contains(err.Error(), "factory-worker") || tags(t, dir) != "" {
+		t.Fatalf("one plugin behind: got %v, tags %q", err, tags(t, dir))
+	}
+	manifest("factory-captain", "0.1.0")
+	commit(t, dir, "bump")
+	if err := release(cfg(dir, "v0.1.0")); err != nil {
+		t.Fatalf("every plugin at 0.1.0: %v", err)
+	}
+}
+
 func TestReleaseTagsAFirstReleaseAndMatchesResultsByPack(t *testing.T) {
 	dir := repo(t)
 	addResult(t, dir, "a", score())

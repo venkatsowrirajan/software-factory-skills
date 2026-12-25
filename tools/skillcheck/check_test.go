@@ -38,9 +38,9 @@ func goodTree() map[string]string {
 		"registry.json":                   goodRegistry,
 		"NOTICE":                          goodNotice,
 		".claude-plugin/marketplace.json": marketplaceJSON,
-		"plugins/factory-worker/.claude-plugin/plugin.json":   `{"name":"factory-worker"}`,
-		"plugins/factory-captain/.claude-plugin/plugin.json":  `{"name":"factory-captain"}`,
-		"plugins/factory-reviewer/.claude-plugin/plugin.json": `{"name":"factory-reviewer"}`,
+		"plugins/factory-worker/.claude-plugin/plugin.json":   `{"name":"factory-worker","version":"0.1.0"}`,
+		"plugins/factory-captain/.claude-plugin/plugin.json":  `{"name":"factory-captain","version":"0.1.0"}`,
+		"plugins/factory-reviewer/.claude-plugin/plugin.json": `{"name":"factory-reviewer","version":"0.1.0"}`,
 		"plugins/factory-reviewer/skills/review/SKILL.md":     "---\nname: review\ndescription: d\n---\nReview locally.\n",
 		"plugins/factory-worker/skills/implement/SKILL.md": "---\nname: implement\ndescription: d\n---\n\nWrite code. Merge unrelated concerns? No.\n" +
 			"Run `git merge-base HEAD origin/main`, then `git rebase origin/main`. Pushing is the kernel's job.\n",
@@ -158,6 +158,12 @@ func TestProblems(t *testing.T) {
 		{"plugin manifest name", func(f map[string]string) {
 			f["plugins/factory-worker/.claude-plugin/plugin.json"] = `{"name":"worker"}`
 		}, `plugins/factory-worker/.claude-plugin/plugin.json: name is "worker"`},
+		{"plugin manifest without a version", func(f map[string]string) {
+			f["plugins/factory-captain/.claude-plugin/plugin.json"] = `{"name":"factory-captain"}`
+		}, `plugins/factory-captain/.claude-plugin/plugin.json: no version`},
+		{"plugin versions differ", func(f map[string]string) {
+			f["plugins/factory-captain/.claude-plugin/plugin.json"] = `{"name":"factory-captain","version":"0.0.1"}`
+		}, `plugin versions differ (factory-captain 0.0.1; factory-worker, factory-reviewer 0.1.0)`},
 		{"typed without disable flag", func(f map[string]string) {
 			f["plugins/factory-captain/skills/grill-me/SKILL.md"] = "---\nname: grill-me\ndescription: d\n---\n"
 		}, "grill-me: load is typed but SKILL.md lacks disable-model-invocation: true"},
