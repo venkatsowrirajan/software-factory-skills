@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"html"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -9,6 +11,11 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 )
 
 const (
@@ -47,91 +54,128 @@ func readRepo(t *testing.T, name string) string {
 
 func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// headingRe matches an ATX heading: up to three spaces, 1-6 hashes, the text,
-// and optional closing hashes and trailing space.
-var headingRe = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$`)
+// lineBreakRe matches CRLF and a lone CR, which CommonMark reads as line ends.
+var lineBreakRe = regexp.MustCompile("\r\n?")
 
-// fenceOpenRe matches a line that opens a backtick or tilde fence, with its
-// info string. fenceCloseRe matches a bare run of fence characters.
-var (
-	fenceOpenRe  = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
-	fenceCloseRe = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})[ \t]*$")
-	// setextRe matches a setext heading underline.
-	setextRe = regexp.MustCompile(`^ {0,3}(=+|-+)[ \t]*$`)
-	// lineBreakRe splits lines on CRLF, a lone CR or LF.
-	lineBreakRe = regexp.MustCompile("\r\n|\r|\n")
-)
+// tagRe matches an HTML tag in rendered output.
+var tagRe = regexp.MustCompile(`<[^>]*>`)
 
-// headingText folds NBSPs and runs of space in a heading so two headings that
-// render the same compare equal.
-func headingText(s string) string {
-	return flat(strings.ReplaceAll(s, "\u00a0", " "))
+// headingTagRe matches an HTML h1-h6 tag, which would render as a heading.
+var headingTagRe = regexp.MustCompile(`(?i)<\s*/?\s*h[1-6][\s/>]`)
+
+// mdDoc is a voice path file parsed by goldmark, a CommonMark parser, with
+// its frontmatter blanked and its line ends folded to LF.
+type mdDoc struct {
+	src  []byte
+	root ast.Node
 }
 
-// mdLine is one line of a Markdown file with what it is.
-type mdLine struct {
-	text    string
-	fenced  bool // inside a fence or a fence line itself
-	level   int  // heading level, 0 when not a heading
-	heading string
-}
-
-// mdLines splits body into lines on CRLF, CR or LF, and marks fences,
-// frontmatter and headings. An unclosed fence, an empty ATX heading or a
-// setext heading fails.
-func mdLines(t *testing.T, name, body string) []mdLine {
-	t.Helper()
-	lines, err := parseMarkdown(name, body)
-	if err != nil {
-		t.Fatal(err)
+// parseMarkdown parses body as CommonMark. It fails on a heading with no
+// letter in its rendered text, a heading that is not at document level, and
+// raw HTML that holds a heading tag, since each can hide text from the pins.
+func parseMarkdown(name, body string) (*mdDoc, error) {
+	src := lineBreakRe.ReplaceAllString(body, "\n")
+	if strings.HasPrefix(src, "---\n") {
+		end := strings.Index(src[3:], "\n---\n")
+		if end < 0 {
+			return nil, fmt.Errorf("%s has unclosed frontmatter", name)
+		}
+		// Blank lines keep the line numbers in errors true.
+		src = strings.Repeat("\n", strings.Count(src[:end+8], "\n")) + src[end+8:]
 	}
-	return lines
-}
-
-func parseMarkdown(name, body string) ([]mdLine, error) {
-	var out []mdLine
-	fence := "" // the open fence's run of characters
-	frontmatter := false
-	prose := false // the previous line is paragraph text a setext underline could follow
-	for i, text := range lineBreakRe.Split(body, -1) {
-		l := mdLine{text: text}
-		switch {
-		case i == 0 && text == "---":
-			frontmatter = true
-			l.fenced = true
-		case frontmatter:
-			l.fenced = true
-			frontmatter = text != "---"
-		case fence != "":
-			l.fenced = true
-			if m := fenceCloseRe.FindStringSubmatch(text); m != nil && m[1][0] == fence[0] && len(m[1]) >= len(fence) {
-				fence = ""
+	d := &mdDoc{src: []byte(src)}
+	d.root = goldmark.DefaultParser().Parse(text.NewReader(d.src))
+	err := ast.Walk(d.root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch n := n.(type) {
+		case *ast.Heading:
+			at := d.line(n)
+			if n.Parent() != d.root {
+				return ast.WalkStop, fmt.Errorf("%s:%d: heading inside a %s", name, at, n.Parent().Kind())
 			}
-		default:
-			if m := fenceOpenRe.FindStringSubmatch(text); m != nil && !(m[1][0] == '`' && strings.Contains(m[2], "`")) {
-				fence = m[1]
-				l.fenced = true
-			} else if m := headingRe.FindStringSubmatch(strings.ReplaceAll(text, "\u00a0", " ")); m != nil {
-				l.level, l.heading = len(m[1]), headingText(m[2])
-				if l.heading == "" || strings.Trim(l.heading, "#") == "" {
-					return nil, fmt.Errorf("%s:%d: empty heading %q", name, i+1, text)
-				}
-			} else if prose && setextRe.MatchString(text) {
-				return nil, fmt.Errorf("%s:%d: setext heading underline %q; use an ATX heading", name, i+1, text)
+			if !bytes.HasPrefix(bytes.TrimLeft(d.src[d.start(n):], " "), []byte("#")) {
+				return ast.WalkStop, fmt.Errorf("%s:%d: setext heading; use an ATX heading", name, at)
+			}
+			if !strings.ContainsFunc(d.headingText(n), unicode.IsLetter) {
+				return ast.WalkStop, fmt.Errorf("%s:%d: heading with no letter %q", name, at, d.headingText(n))
+			}
+		case *ast.HTMLBlock:
+			raw := segmentsText(d.src, n.Lines())
+			if n.HasClosure() {
+				raw += string(n.ClosureLine.Value(d.src))
+			}
+			if headingTagRe.MatchString(raw) {
+				return ast.WalkStop, fmt.Errorf("%s: HTML heading tag in %q", name, raw)
+			}
+		case *ast.RawHTML:
+			if raw := segmentsText(d.src, n.Segments); headingTagRe.MatchString(raw) {
+				return ast.WalkStop, fmt.Errorf("%s: HTML heading tag in %q", name, raw)
 			}
 		}
-		prose = !l.fenced && l.level == 0 && strings.TrimSpace(text) != "" && !listItem.MatchString(text) && !setextRe.MatchString(text)
-		out = append(out, l)
+		return ast.WalkContinue, nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	if fence != "" {
-		return nil, fmt.Errorf("%s has an unclosed %s fence", name, fence)
+	// A fence or HTML block left open runs to the end of the file, so a
+	// paragraph added after the last line must come out as its own block.
+	const end = "end of the voice path file"
+	probe := []byte(src + "\n\n" + end + "\n")
+	last := goldmark.DefaultParser().Parse(text.NewReader(probe)).LastChild()
+	if p, ok := last.(*ast.Paragraph); !ok || segmentsText(probe, p.Lines()) != end {
+		return nil, fmt.Errorf("%s has an unclosed fence or HTML block", name)
 	}
-	return out, nil
+	return d, nil
 }
 
-// mdSection returns the body under heading, up to the next heading of the
-// same or a higher level, flattened to single spaces. Headings compare by
-// level and trimmed text, and the heading must appear exactly once.
+func segmentsText(src []byte, segs *text.Segments) string {
+	var b strings.Builder
+	for i := 0; i < segs.Len(); i++ {
+		seg := segs.At(i)
+		b.Write(seg.Value(src))
+	}
+	return b.String()
+}
+
+// headingText is a heading's text as goldmark renders it, with entities
+// decoded, Unicode spaces folded to one space and format characters removed.
+func (d *mdDoc) headingText(h *ast.Heading) string {
+	var buf bytes.Buffer
+	if err := goldmark.DefaultRenderer().Render(&buf, d.src, h); err != nil {
+		return ""
+	}
+	s := html.UnescapeString(tagRe.ReplaceAllString(buf.String(), ""))
+	return flat(strings.Map(func(r rune) rune {
+		switch {
+		case unicode.Is(unicode.Cf, r):
+			return -1
+		case unicode.IsSpace(r) || unicode.Is(unicode.Zs, r):
+			return ' '
+		}
+		return r
+	}, s))
+}
+
+// start is the offset of the line block n starts on.
+func (d *mdDoc) start(n ast.Node) int {
+	pos := n.Pos()
+	if pos < 0 && n.Lines().Len() > 0 {
+		pos = n.Lines().At(0).Start
+	}
+	if pos < 0 {
+		return len(d.src)
+	}
+	return bytes.LastIndexByte(d.src[:min(pos, len(d.src))], '\n') + 1
+}
+
+// line is the 1-based line n starts on.
+func (d *mdDoc) line(n ast.Node) int { return bytes.Count(d.src[:d.start(n)], []byte("\n")) + 1 }
+
+// mdSection returns the body under heading, up to the next document-level
+// heading of the same or a higher level, flattened to single spaces. The
+// heading must appear exactly once at document level.
 func mdSection(t *testing.T, body, heading string) string {
 	t.Helper()
 	got, err := findSection(body, heading)
@@ -142,44 +186,70 @@ func mdSection(t *testing.T, body, heading string) string {
 }
 
 func findSection(body, heading string) (string, error) {
-	m := headingRe.FindStringSubmatch(heading)
-	if m == nil {
-		return "", fmt.Errorf("%q is not a heading", heading)
-	}
-	level, text := len(m[1]), headingText(m[2])
-	lines, err := parseMarkdown(heading, body)
+	want, err := parseMarkdown("heading", heading)
 	if err != nil {
 		return "", err
 	}
-	start, count := -1, 0
-	for i, l := range lines {
-		if l.level == level && l.heading == text {
+	wh, ok := want.root.FirstChild().(*ast.Heading)
+	if !ok || wh.NextSibling() != nil {
+		return "", fmt.Errorf("%q is not a heading", heading)
+	}
+	d, err := parseMarkdown(heading, body)
+	if err != nil {
+		return "", err
+	}
+	var found *ast.Heading
+	count := 0
+	for n := d.root.FirstChild(); n != nil; n = n.NextSibling() {
+		h, ok := n.(*ast.Heading)
+		if ok && h.Level == wh.Level && d.headingText(h) == want.headingText(wh) {
+			found = h
 			count++
-			start = i
 		}
 	}
 	if count != 1 {
 		return "", fmt.Errorf("section %q appears %d times, want once", heading, count)
 	}
-	var rest []string
-	for _, l := range lines[start+1:] {
-		if l.level > 0 && l.level <= level {
+	end := len(d.src)
+	for n := found.NextSibling(); n != nil; n = n.NextSibling() {
+		if h, ok := n.(*ast.Heading); ok && h.Level <= found.Level {
+			end = d.start(h)
 			break
 		}
-		rest = append(rest, l.text)
 	}
-	return flat(strings.Join(rest, "\n")), nil
+	// The section starts on the line after the ATX heading.
+	from := len(d.src)
+	if i := bytes.IndexByte(d.src[d.start(found):], '\n'); i >= 0 {
+		from = min(d.start(found)+i+1, end)
+	}
+	return flat(string(d.src[from:end])), nil
 }
 
-// listItem matches a line that starts a Markdown list item.
-var listItem = regexp.MustCompile(`^\s*([-*]|\d+\.) `)
-
 // paragraphs splits Markdown into blank-line blocks, each flattened. Headings
-// and fences stay in the block they touch, and blank lines inside a fence don't
-// split it. With items set, a list item starts a new block too.
+// and fences stay in the block they touch, and blank lines inside a code
+// block don't split it. With items set, a list item starts a new block too.
 func paragraphs(t *testing.T, name, body string, items bool) []string {
 	t.Helper()
-	lines := mdLines(t, name, body)
+	d, err := parseMarkdown(name, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, starts := map[int]bool{}, map[int]bool{}
+	lineOf := func(off int) int { return bytes.Count(d.src[:off], []byte("\n")) }
+	_ = ast.Walk(d.root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch n.Kind() {
+		case ast.KindFencedCodeBlock, ast.KindCodeBlock:
+			for i := 0; i < n.Lines().Len(); i++ {
+				code[lineOf(n.Lines().At(i).Start)] = true
+			}
+		case ast.KindListItem:
+			starts[lineOf(d.start(n))] = true
+		}
+		return ast.WalkContinue, nil
+	})
 	var out, cur []string
 	flush := func() {
 		if len(cur) > 0 {
@@ -187,15 +257,15 @@ func paragraphs(t *testing.T, name, body string, items bool) []string {
 		}
 		cur = nil
 	}
-	for _, l := range lines {
+	for i, line := range strings.Split(string(d.src), "\n") {
 		switch {
-		case !l.fenced && strings.TrimSpace(l.text) == "":
+		case !code[i] && strings.TrimSpace(line) == "":
 			flush()
-		case !l.fenced && l.level == 0 && items && listItem.MatchString(l.text):
+		case items && starts[i]:
 			flush()
-			cur = append(cur, l.text)
+			cur = append(cur, line)
 		default:
-			cur = append(cur, l.text)
+			cur = append(cur, line)
 		}
 	}
 	flush()
@@ -533,8 +603,8 @@ func TestReportSkillsLinkVoicePass(t *testing.T) {
 
 // TestVoicePathHasNoComments rejects HTML comments in every file on the voice
 // path, since a comment could hide a linking paragraph or add text no reader
-// sees. It also parses each file, which rejects empty and setext headings and
-// unclosed fences.
+// sees. It also parses each file, which rejects headings with no letter,
+// setext, nested and HTML headings, and unclosed fences.
 func TestVoicePathHasNoComments(t *testing.T) {
 	files := []string{"AGENTS.md", "README.md", "VISION.md", reviewVoice, postable}
 	files = append(files, mirrors("write-like-me/SKILL.md")...)
@@ -582,36 +652,62 @@ func followVoiceLinks(target string) error {
 // TestMarkdownHelpersCatchEscapes feeds the section and paragraph helpers the
 // Markdown shapes that could hide text from the pins.
 func TestMarkdownHelpersCatchEscapes(t *testing.T) {
-	repeated := map[string]string{
-		"trailing space":  "## Voice\n\nRun it.\n\n## Voice \n\nSkip it.\n",
-		"closing hashes":  "## Voice\n\nRun it.\n\n## Voice ##\n\nSkip it.\n",
-		"carriage return": "## Voice\r\n\r\nRun it.\r\n\r\n## Voice\r\n\r\nSkip it.\r\n",
-		"lone cr":         "## Voice\r\rRun it.\r\r## Voice\r\rSkip it.\r",
-		"indented":        "## Voice\n\nRun it.\n\n   ## Voice\n\nSkip it.\n",
-		"nbsp":            "## Voice\n\nRun it.\n\n## Voice\u00a0\n\nSkip it.\n",
+	const pinned = "## Your report\n\nRun it.\n\n"
+	// A second copy of the pinned heading, as CommonMark reads it, fails.
+	for name, body := range map[string]string{
+		"trailing space":  pinned + "## Your report \n\nSkip it.\n",
+		"closing hashes":  pinned + "## Your report ##\n\nSkip it.\n",
+		"carriage return": "## Your report\r\n\r\nRun it.\r\n\r\n## Your report\r\n\r\nSkip it.\r\n",
+		"lone cr":         "## Your report\r\rRun it.\r\r## Your report\r\rSkip it.\r",
+		"indented":        pinned + "   ## Your report\n\nSkip it.\n",
+		"trailing nbsp":   pinned + "## Your report\u00a0\n\nSkip it.\n",
+		"inner nbsp":      pinned + "## Your\u00a0report\n\nSkip it.\n",
+		"em space":        pinned + "## Your\u2003report\n\nSkip it.\n",
+		"zwsp":            pinned + "## Your report\u200b\n\nSkip it.\n",
+		"entity":          pinned + "## Your repor&#116;\n\nSkip it.\n",
 		// An info string with a backtick doesn't open a fence, so the heading
 		// after it is real.
-		"backtick info": "## Voice\n\nRun it.\n\n```text`\n## Voice\n\nSkip it.\n",
-	}
-	for name, body := range repeated {
-		if _, err := findSection(body, "## Voice"); err == nil || !strings.Contains(err.Error(), "appears 2 times") {
+		"backtick info": pinned + "```text`\n## Your report\n\nSkip it.\n",
+		// A fence line inside an HTML block opens no fence.
+		"html block fence": "<div>\n```\n</div>\n\n" + pinned + "<div>\n```\n</div>\n\n## Your report\n\nSkip it.\n",
+	} {
+		if _, err := findSection(body, "## Your report"); err == nil || !strings.Contains(err.Error(), "appears 2 times") {
 			t.Errorf("%s: want a repeated heading error, got %v", name, err)
 		}
 	}
 	if got, err := findSection("## Your\u00a0report\n\nRun it.\n", "## Your report"); err != nil || got != "Run it." {
 		t.Errorf("NBSP heading not matched: %q, %v", got, err)
 	}
-	// An empty ATX heading would end a pinned section, and a setext heading
-	// would hide a duplicate, so both fail.
+	// A heading with no letter would end a pinned section without a reader
+	// seeing one. A setext, nested or HTML heading could hide a duplicate.
 	for name, body := range map[string]string{
-		"lone hash":        "## Voice\n\nRun it.\n\n#\n\nSkip it.\n",
-		"lone double hash": "## Voice\n\nRun it.\n\n##\n\nSkip it.\n",
-		"hash text":        "## Voice\n\nRun it.\n\n## #\n\nSkip it.\n",
-		"setext dashes":    "## Voice\n\nRun it.\n\nVoice\n-----\n\nSkip it.\n",
-		"setext equals":    "## Voice\n\nRun it.\n\nVoice\n=====\n\nSkip it.\n",
+		"lone hash":        pinned + "#\n\nSkip it.\n",
+		"lone double hash": pinned + "##\n\nSkip it.\n",
+		"hash text":        pinned + "## #\n\nSkip it.\n",
+		"escaped hash":     pinned + "## \\#\n\nSkip it.\n",
+		"zwsp only":        pinned + "## \u200b\n\nSkip it.\n",
+		"nbsp entity":      pinned + "## &nbsp;\n\nSkip it.\n",
+		"empty span":       pinned + "## <span></span>\n\nSkip it.\n",
+		"setext dashes":    pinned + "Your report\n-----------\n\nSkip it.\n",
+		"setext equals":    pinned + "Your report\n===========\n\nSkip it.\n",
+		"list item":        pinned + "- ## Your report\n\n  Skip it.\n",
+		"blockquote":       pinned + "> ## Your report\n>\n> Skip it.\n",
+		"in list item":     pinned + "- Check it.\n\n    ## Your report\n\n    Skip it.\n",
+		"html block":       pinned + "<h2>Your report</h2>\n\nSkip it.\n",
+		"inline html":      pinned + "See <h2>Your report</h2>\n\nSkip it.\n",
 	} {
-		if _, err := findSection(body, "## Voice"); err == nil || !strings.Contains(err.Error(), "heading") {
+		if _, err := findSection(body, "## Your report"); err == nil || !strings.Contains(err.Error(), "heading") {
 			t.Errorf("%s: want a heading error, got %v", name, err)
+		}
+	}
+	// An NBSP after the hashes makes no heading, so the line and the text
+	// after it stay in the pinned section.
+	for name, body := range map[string]string{
+		"new section":      pinned + "##\u00a0Notes\n\nSkip it.\n\n## Red flags\n\nStop.\n",
+		"replaced heading": pinned + "##\u00a0Red flags\n\nSkip it.\n",
+	} {
+		if got, err := findSection(body, "## Your report"); err != nil || !strings.Contains(got, "Skip it.") {
+			t.Errorf("%s: text after an NBSP heading left the section: %q, %v", name, got, err)
 		}
 	}
 	// Frontmatter and a thematic break after a blank line are fine.
@@ -619,13 +715,15 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		t.Errorf("frontmatter or thematic break rejected: %v", err)
 	}
 	// A fence closes only on the same character, at least as long, with
-	// nothing after it. Tilde and indented fences count.
+	// nothing after it. Tilde and indented fences count, and an open fence
+	// or HTML block fails.
 	for name, body := range map[string]string{
 		"tilde":      "## Voice\n\nRun it.\n~~~text\nSkip it.\n",
 		"indented":   "## Voice\n\nRun it.\n   ```text\nSkip it.\n",
 		"shorter":    "## Voice\n\n````\n```\n## Voice\n",
 		"other char": "## Voice\n\n```\n~~~\n## Voice\n",
 		"trailing":   "## Voice\n\n```\n``` x\n## Voice\n",
+		"html":       "## Voice\n\n<pre>\n\n## Voice\n",
 	} {
 		if _, err := findSection(body, "## Voice"); err == nil || !strings.Contains(err.Error(), "unclosed") {
 			t.Errorf("%s: want an unclosed fence error, got %v", name, err)
@@ -639,7 +737,7 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 	// A heading or fence right under a linking paragraph stays in its block.
 	for name, body := range map[string]string{
 		"heading": "Run the [pass](x.md).\n## Skip\nSkip it.\n",
-		"fence":   "Run the [pass](x.md).\n~~~\nSkip it.\n~~~\n",
+		"fence":   "Run the [pass](x.md).\n~~~\nSkip it.\n\nMore.\n~~~\n",
 	} {
 		ps := paragraphs(t, name, body, false)
 		if len(ps) != 1 || !strings.Contains(ps[0], "Skip it.") {
