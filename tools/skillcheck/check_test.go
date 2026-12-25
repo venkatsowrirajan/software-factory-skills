@@ -576,6 +576,13 @@ func TestRoleSiblingRefs(t *testing.T) {
 			"See *../review-core/SKILL.md*\n", "review/SKILL.md:5: ../review-core/SKILL.md points at skill review-core", ""},
 		{"flag value", reg,
 			"Use --dir=../review-core/SKILL.md\n", "review/SKILL.md:5: ../review-core/SKILL.md points at skill review-core", ""},
+		// From references/, a file-relative read would land inside review.
+		{name: "quoted variable", registry: reg, line: "Read `references/x.md`.\n",
+			refs: "Run `\"$SKILL_DIR\"/../review-core/run.sh`.\n", want: "review/references/x.md:1: /../review-core/run.sh points at skill review-core, which is not in role review"},
+		{name: "command substitution", registry: reg, line: "Read `references/x.md`.\n",
+			refs: "Run `$(dirname \"$0\")/../review-core/run.sh`.\n", want: "review/references/x.md:1: /../review-core/run.sh points at skill review-core, which is not in role review"},
+		{"quoted variable in SKILL.md", reg,
+			"Run `\"$SKILL_DIR\"/../review-core/run.sh`.\n", "review/SKILL.md:5: /../review-core/run.sh points at skill review-core", ""},
 		{"braced placeholder", reg,
 			"Read `${CLAUDE_SKILL_DIR}/../review-core/SKILL.md`.\n", "review/SKILL.md:5: ${CLAUDE_SKILL_DIR}/../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
 		// From references/, a file-relative read would land inside review.

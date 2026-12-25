@@ -40,11 +40,12 @@ var (
 	creditRe       = regexp.MustCompile(`^Skill ([\w-]+): repo ([\w.-]+/[\w.-]+), path (\S+), commit (\S+), license (\S+)$`)
 	// siblingRefRe matches a path with a ../ segment anywhere in it. The path
 	// starts after any character that can't be in a path, as in **../x** or
-	// --dir=../x, and may begin with a placeholder like ${DIR}/ or <dir>/.
-	siblingRefRe = regexp.MustCompile(`(?:^|[^\w./-])((?:(?:\$\{[^}\s]*\}|\$\w+|\{[^}\s]*\}|<[^>\s]*>)/)?(?:[\w.-]+/)*?\.\./[\w./-]*)`)
-	// placeholderRe matches a leading placeholder segment such as $DIR/,
-	// ${CLAUDE_SKILL_DIR}/, {skill}/ or <skill-dir>/.
-	placeholderRe = regexp.MustCompile(`^(?:\$\{[^}]*\}|\$\w+|\{[^}]*\}|<[^>]*>)/`)
+	// --dir=../x. It may begin with a placeholder like ${DIR}/ or <dir>/, or
+	// with a bare / after an expression, as in "$DIR"/../x or $(dirname "$0")/../x.
+	siblingRefRe = regexp.MustCompile(`(?:^|[^\w./-])((?:(?:\$\{[^}\s]*\}|\$\w+|\{[^}\s]*\}|<[^>\s]*>)?/)?(?:[\w.-]+/)*?\.\./[\w./-]*)`)
+	// placeholderRe matches the leading placeholder segment of such a path,
+	// such as $DIR/, ${CLAUDE_SKILL_DIR}/, {skill}/, <skill-dir>/ or a bare /.
+	placeholderRe = regexp.MustCompile(`^(?:\$\{[^}]*\}|\$\w+|\{[^}]*\}|<[^>]*>)?/`)
 )
 
 // knownSchemas are the registry.json schema versions this checker understands.
@@ -401,8 +402,8 @@ func checkSiblingRefs(root, roleName string, e entry, in map[string]bool, byName
 		for i, line := range strings.Split(string(body), "\n") {
 			for _, m := range siblingRefRe.FindAllStringSubmatch(line, -1) {
 				ref := trimSentenceEnd(m[1])
-				// A placeholder stands for the skill's own dir, wherever the
-				// file that names it sits.
+				// A placeholder, or the expression before a bare /, stands for
+				// the skill's own dir, wherever the file that names it sits.
 				from, rest := relDir, ref
 				if p := placeholderRe.FindString(ref); p != "" {
 					from, rest = e.Name, ref[len(p):]
