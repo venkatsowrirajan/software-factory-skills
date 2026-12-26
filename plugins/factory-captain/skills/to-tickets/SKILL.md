@@ -105,15 +105,17 @@ the ticket file's text as the lane's task, not its path: `.scratch/` is untracke
 worktree doesn't have it.
 
 - Call `submit_task` once for each ticket with no open blocker.
-- For each blocked ticket, call `add_todo` with the ticket as its text. Set `blocker` to the
-  blocking ticket's lane id when there is exactly one blocker and it already has a lane. Otherwise
-  name the blocking tickets in free text. A free-text blocker never turns ready on its own, so
-  check those todos by hand.
-- When a blocker's lane starts and it's now the only blocker of a todo with a free-text blocker,
-  such as 03 waiting on 02 in a chain 01, 02, 03, call `done_todo` on the old todo and add a new
-  one blocked on that lane id.
-- Don't stack a blocked ticket on its blocker's branch. When its todo turns ready, ask the user
-  before you start it.
+- For each blocked ticket, call `add_todo` with text that names the ticket file: its path and a
+  one-line title. Todo text is capped at 1000 bytes, so never paste the ticket itself. Set
+  `blocker` to the blocking ticket's lane id when there is exactly one blocker and it already has a
+  lane. Otherwise name the blocking tickets in free text. A free-text blocker never turns ready on
+  its own, so check those todos by hand.
+- Re-check a free-text todo when one of its blockers gets a lane or merges. If exactly one open
+  blocker is left and it has a lane, such as 03 waiting on 02 in a chain 01, 02, 03, call
+  `done_todo` on the old todo and add a new one blocked on that lane id.
+- When a todo turns ready, ask the user before you start it. Then pass its ticket file's text as
+  the `submit_task` task.
+- Don't stack a blocked ticket on its blocker's branch.
 - Record each lane id or todo id in the ticket's **Lane** line.
 
 ## Ticket template
