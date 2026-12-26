@@ -100,13 +100,18 @@ To file, follow [the tracker guide](references/trackers.md). In short:
 
 ### 6. Hand the tickets to agent-kernel
 
-Do this only when the user asks agent-kernel to build the tickets. Each ticket is one lane, and its
-file is the lane's task.
+Do this only when the user asks agent-kernel to build the tickets. Each ticket is one lane. Pass
+the ticket file's text as the lane's task, not its path: `.scratch/` is untracked, so the lane's
+worktree doesn't have it.
 
-- Call `submit_task` once per ticket, starting with the tickets that have no open blocker.
+- Call `submit_task` once for each ticket with no open blocker.
 - For each blocked ticket, call `add_todo` with the ticket as its text. Set `blocker` to the
-  blocking ticket's lane id when there is exactly one blocker. Otherwise name the blocking tickets
-  in free text. A free-text blocker never turns ready on its own, so check those todos by hand.
+  blocking ticket's lane id when there is exactly one blocker and it already has a lane. Otherwise
+  name the blocking tickets in free text. A free-text blocker never turns ready on its own, so
+  check those todos by hand.
+- When a blocker's lane starts and it's now the only blocker of a todo with a free-text blocker,
+  such as 03 waiting on 02 in a chain 01, 02, 03, call `done_todo` on the old todo and add a new
+  one blocked on that lane id.
 - Don't stack a blocked ticket on its blocker's branch. When its todo turns ready, ask the user
   before you start it.
 - Record each lane id or todo id in the ticket's **Lane** line.

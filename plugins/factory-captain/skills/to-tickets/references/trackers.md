@@ -62,8 +62,10 @@ which links are missing.
 - A ticket whose **Tracker** line has an id is already filed. Update that issue if the ticket
   changed, and never file it again.
 - Before filing a ticket with no id, search the tracker for its marker. On GitHub use
-  `gh issue list --state all --search '"to-tickets: <feature-slug>/<NN>" in:body'`. If you find it,
-  record that id and treat the ticket as filed.
+  `gh issue list --state all --search '"to-tickets: <feature-slug>/<NN>" in:body'`. Search ignores
+  punctuation, so record a hit's id only when its body has the exact marker line, and then treat
+  the ticket as filed. Search also lags just after an issue is created, so a ticket filed seconds
+  ago may not show up yet. That's why the id goes to the **Tracker** line right away.
 - Write the id to the **Tracker** line as soon as the issue exists, before you file the next one.
 - Never close, delete or reopen an issue.
 
