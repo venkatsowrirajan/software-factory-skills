@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Execute an implementation plan (from `plan`) task by task, writing the code and tests and leaving the system green at every step. Use once you have an agreed plan or a clear next slice of work to build. It does not plan and does not open a PR — it turns a plan into working, tested code.
+description: Execute an implementation plan (from `plan`) task by task, writing the code and tests and leaving the system green at every step. Use once you have an agreed plan or a clear next slice of work to build. It does not plan and does not open a PR — it turns a plan into working, tested code, then runs `simplify` and `validate` before it reports complete.
 ---
 
 # Implement
@@ -11,6 +11,10 @@ existing tests green at every step. The bar: at any moment you could stop and th
 the approach and does **not** open a PR. Decisions in the plan are settled — follow them. If one is
 wrong or missing, settle the smallest fix that keeps the plan's intent as a ruling (see "Rulings, not
 stalls") rather than inventing a different design.
+
+The order is fixed: **implement → simplify → validate → `complete`**. Implement builds the slices,
+then invokes the `simplify` skill on the diff, then the `validate` skill on the final tree, and only
+then reports `complete`.
 
 ## Process
 
@@ -50,11 +54,21 @@ stalls") rather than inventing a different design.
    found again in a sibling module, isn't an adjacent improvement. For every bug-fix brief, run the
    `diagnosing-bugs` skill's sibling sweep (Phase 5) once you know the root cause. It says which
    occurrences to fix in this PR and which to list as side findings.
-9. **Final verification.** Run the full build and test suite once. This is implement's own green
-   self-check, **not** the formal quality gate — `validate` independently runs the repo's full ordered
-   gates and owns the authoritative go/no-go. Invoke `write-like-me` for any PR description,
-   comment or reply drafted for the kernel to deliver. Report what was built and which verifications passed.
-   Stop here — implementation is complete; a separate workflow handles review and the PR.
+9. **Final verification.** Typecheck or build once, and run the targeted tests for every package
+   or module the branch touched. Don't run the full suite here. `validate` runs the repo's gates
+   once on the final tree and owns the go/no-go, so a full run here would only repeat it.
+10. **Simplify.** Invoke the `simplify` skill on the branch's diff. It commits its own refactor
+    separately and keeps the targeted tests green.
+11. **Validate.** Invoke the `validate` skill on the final tree, after `simplify`, so its verdict
+    covers simplify's edits too. On FAIL, act before you complete: fix each failure from its Failures
+    list as a slice (steps 5–7), then invoke `validate` again. A failure that is also red on the base
+    branch isn't this change's to fix. Leave it, keep the FAIL verdict and name it in the report. A
+    failure you can't fix inside the plan is a blocker (see "Rulings, not stalls").
+12. **Complete.** Report `complete` with what was built and validate's verdict. When the `complete`
+    tool has a `validation` field, fill it from validate's Validation section (the verdict, `pass`
+    or `fail`, and the failure count). When it doesn't, start the summary with validate's
+    `VERDICT:` line and failure count. Invoke `write-like-me` for any PR description, comment or
+    reply drafted for the kernel to deliver.
 
 ## Rulings, not stalls
 
@@ -78,25 +92,19 @@ Report it with `blocked` rather than guessing around it.
 ## Red flags
 
 - More than ~100 lines written without running a test — you've left tracer-bullet TDD.
-- Refactoring while a test is red — get to green first, always.
-- Writing all the tests up front instead of one failing test per cycle.
-- A broken or red state left between slices — every commit must be green.
+- Running the full suite after each slice or before `validate`. Targeted tests are enough until
+  `validate` runs the gates once.
 - Mixing unrelated changes into one slice or one commit.
 - Touching files outside the plan's scope, or "improving" adjacent code while you're in there,
   except the sibling sweep for a bug you fix.
-- Assuming a build/test command instead of using the repo's own (Makefile / package.json / CI).
-- Ignoring repo/global AGENTS.md guidance or silently choosing between conflicting instructions.
 - Inventing a different design because a plan decision seemed wrong. Make the smallest ruling that
   keeps the plan's intent and record it, or stop if no path keeps it.
+- Reporting `complete` before `simplify` and then `validate` ran, or with a FAIL you could have fixed.
 
 ## Verification checklist
 
-- [ ] Each slice was the smallest independently-testable increment, and the system was green after it.
-- [ ] Repo `AGENTS.md` and global `~/AGENTS.md` or `~/.config/agents/AGENTS.md` guidance were read when present and applied with repo guidance taking precedence.
-- [ ] Every behavior was driven by a failing test first (Prove-It for bugs); no refactor happened while red.
-- [ ] Targeted tests + typecheck ran continuously; the full suite passed once at the end.
-- [ ] Build and existing tests were green between every slice — no red state was committed.
-- [ ] Only files in the plan's scope, or in the sibling sweep for a bug you fixed, were touched; no unrelated changes rode along.
-- [ ] The repo's own build/test commands were used, not an assumed toolchain.
+- [ ] Every behavior was driven by a failing test first (Prove-It for bugs), and every commit was green.
+- [ ] Only files in the plan's scope, or in the sibling sweep for a bug you fixed, were touched.
 - [ ] Every plan gap became a recorded ruling or a question. Blockers were reported, not guessed around.
-- [ ] No PR was opened and no next skill was invoked — implementation just returned.
+- [ ] `simplify` ran, then `validate` ran on the final tree, and its last verdict went into `complete`.
+- [ ] No PR was opened.

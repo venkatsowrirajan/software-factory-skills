@@ -49,26 +49,20 @@ Simplifying is a balance, not a race to fewer lines. Pair every "look for" with 
 
 If the "simplified" version is longer or harder to follow, it isn't a simplification — revert it.
 
-## Report mode
-
-When the caller asks for **report mode** (for example `review-pr`, reviewing someone else's pull
-request), do not edit anything. Run the scan, the deletion test, and the guardrail below against the
-caller's diff, then return each candidate as a finding: `file:line`, the bucket (structural, naming,
-or redundancy), what to change, and why it is clearer. Mark every finding `Suggestion` unless the
-complexity hides a real defect. Skip the Process steps, which only apply when you own the code.
-
 ## Process
 
-1. **Establish a baseline.** Run the tests covering the change — or, if there is no suite or it cannot
-   run, the narrowest available behavior check (build, typecheck, or lint) — and confirm it is green
-   before you start. Never fabricate a green result; if the baseline is already red for unrelated
-   reasons, note that and rely on the narrower check.
+1. **Establish a baseline.** Run the targeted tests for the packages or modules the diff touches, not
+   the full suite — or, if there are none or they cannot run, the narrowest available behavior check
+   (build, typecheck, or lint) — and confirm it is green before you start. When `implement` invokes
+   this skill, `validate` runs the full gates afterwards on the final tree. Never fabricate a green
+   result; if the baseline is already red for unrelated reasons, note that and rely on the narrower
+   check.
 2. **Understand before changing (Chesterton's Fence).** Work out *why* the code is shaped the way it
    is — a guard, retry, or special case may exist for a real reason. Remove a guard only when its
    premise is verifiable in the code you can see; if confirming it needs reasoning about whether an
    upstream invariant truly holds, leave it and flag for `review`.
-3. **One simplification at a time** → re-run that check → keep it only if it stays green; revert
-   immediately if not. Tests are necessary but not sufficient: for a change on a path the suite does
+3. **One simplification at a time** → re-run that targeted check → keep it only if it stays green;
+   revert immediately if not. Tests are necessary but not sufficient: for a change on a path the suite does
    not exercise, reason explicitly about input/output equivalence — error paths, ordering, side
    effects, short-circuit evaluation — before keeping it.
 4. **Tests are out of scope.** Never edit a test to make it pass — a breaking test means behavior
@@ -81,17 +75,13 @@ complexity hides a real defect. Skip the Process steps, which only apply when yo
 ## Red flags
 
 - The simplified code is longer, or harder to follow, than before.
-- Editing, consolidating, or deleting a test or fixture (tests are out of scope).
 - Calling behavior "unchanged" from a passing suite alone, on code the suite does not exercise.
-- Removing an abstraction or guard without applying the deletion test / Chesterton's Fence.
+- Running the full suite after each simplification instead of the targeted tests.
 - Touching code outside the working diff ("while I'm here…").
-- Optimizing for fewer lines at the cost of clarity.
 
 ## Verification checklist
 
-- [ ] The baseline check (tests for the changed code, or build/typecheck/lint) is green before and after — never a fabricated green.
-- [ ] For any change on a path the suite does not cover, I reasoned about input/output equivalence, not just "tests pass".
-- [ ] No test or fixture was edited, consolidated, or deleted — tests stayed out of scope.
-- [ ] Every removed abstraction/guard passed the deletion test (and Chesterton's Fence for guards).
-- [ ] The change stayed within the working diff.
+- [ ] The baseline check is green before and after — never a fabricated green.
+- [ ] No test or fixture was edited, consolidated, or deleted.
+- [ ] Every removed abstraction or guard passed the deletion test (and Chesterton's Fence for guards).
 - [ ] The diff is genuinely clearer — not merely shorter.

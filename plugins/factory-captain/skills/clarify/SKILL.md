@@ -1,21 +1,21 @@
 ---
 name: clarify
-description: Turn a vague or underspecified task into a crisp requirements + testable acceptance-criteria document by closing the gap between what was asked and what is actually wanted. Use at the start of any non-trivial task before planning, whenever the goal is fuzzy ("make it faster", "make it more robust", "add validation"), or whenever you cannot predict how the user would judge "done". Its output feeds `plan`. (For tidying existing code, use `simplify`, not clarify.)
+description: Turn a vague or underspecified task into a crisp requirements + testable success-criteria document by closing the gap between what was asked and what is actually wanted. Use at the start of any non-trivial task before planning, whenever the goal is fuzzy ("make it faster", "make it more robust", "add validation"), or whenever you cannot predict how the user would judge "done". Its output feeds `plan`. (For tidying existing code, use `simplify`, not clarify.)
 ---
 
 # Clarify
 
-Produce a requirements + acceptance-criteria artifact that pins down what success looks like, so a
-planner never has to guess. The bar: every requirement is measurable and every acceptance criterion is
+Produce a requirements + success-criteria artifact that pins down what success looks like, so a
+planner never has to guess. The bar: every requirement is measurable and every success criterion is
 checkable — you could hand the artifact to someone else and they'd build the right thing. This is a
-peer phase to `plan`, not its parent: it grounds itself in the code via `explore`, then hands its
+peer phase to `plan`, not its parent: it grounds itself in the code by exploring it, then hands its
 artifact to `plan`. It does **not** design the implementation and does **not** invoke `plan`.
 
 ## Process
 
 1. **Resolve from the codebase before asking.** If a question's answer is discoverable in the code —
    how a thing currently works, what the existing convention is, where an integration point lives —
-   call `explore` (dispatch a sub-agent when available; otherwise do it inline) and find it. Only ask
+   explore the code (a sub-agent when the harness has one, otherwise inline) and find it. Only ask
    the user what you genuinely cannot determine. Bothering them with a discoverable fact erodes trust.
 2. **Form an explicit hypothesis of the whole task.** Write down, for yourself, the outcome you think
    they want and the success criteria you'd accept. This is what you'll test against the stop
@@ -69,7 +69,7 @@ so the artifact still reads as a decision, not a shrug.
 ## Outcome            — the one-sentence result the user actually wants
 ## Primary user       — who consumes this and in what workflow
 ## Why now            — the trigger / pain motivating it (1–2 lines; omit if there's no clear one)
-## Success criteria    — testable, checkable list; each item a verifiable assertion
+## Success criteria   — testable, checkable list; each item a verifiable assertion
   - [ ] <measurable criterion, e.g. "p95 < 200ms on cold path">
 ## Constraints        — must-honor conventions, libraries, compat, perf budgets
 ## Out of scope       — explicitly excluded, so plan doesn't wander
@@ -83,9 +83,12 @@ caller sees a typed error within 2 retries" is an outcome; *how* to implement th
 `plan`. When a measurable reframe starts naming structure or an algorithm, you've crossed into design;
 pull back to the outcome.
 
+`plan` copies the Success criteria section into the plan verbatim, under the same heading, and
+`validate` checks the finished change against that section. Keep the heading as `## Success criteria`.
+
 ## Red flags
 
-- Asking the user something `explore` could have answered from the codebase.
+- Asking the user something exploring the code could have answered.
 - Dumping several questions at once instead of one at a time.
 - A question without a visible GUESS and a recommended default.
 - A success criterion that isn't measurable ("fast", "clean", "robust", "user-friendly").
@@ -96,7 +99,7 @@ pull back to the outcome.
 
 ## Verification checklist
 
-- [ ] Every discoverable fact was resolved via `explore`, not asked of the user.
+- [ ] Every discoverable fact was resolved by exploring the code, not asked of the user.
 - [ ] Questions were asked one at a time, each with a visible GUESS and a recommended default.
 - [ ] The coverage checklist was walked; each dimension is settled or listed under Open assumptions.
 - [ ] Every Success criterion is testable/checkable — no vague adjectives.

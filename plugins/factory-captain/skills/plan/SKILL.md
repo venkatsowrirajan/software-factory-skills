@@ -8,19 +8,21 @@ description: Turn a clarified requirements artifact into a concrete, executable 
 Given a clarified requirements artifact, produce an implementation plan concrete enough that someone
 with no prior context could execute it. The bar: exact file paths and names, one committed
 architecture decision, and a phased build sequence `implement` consumes step by step — no abstract
-advice, no "add appropriate error handling". This is a peer phase: it grounds itself in the code via
-`explore`, picks ONE approach and commits, then hands a plan to `implement`. It does **not** clarify
+advice, no "add appropriate error handling". This is a peer phase: it grounds itself in the code,
+picks ONE approach and commits, then hands a plan to `implement`. It does **not** clarify
 requirements (that's `clarify`, upstream) and does **not** write production code (that's `implement`,
 downstream). It does not invoke either.
 
 ## Process
 
 1. **Ground in the codebase first.** Read the clarified artifact (`clarify`'s requirements + success
-   criteria), then call `explore` (dispatch a sub-agent when available; otherwise inline) and consume
-   its **essential-files list and `file:line` citations** as the starting set for the existing
+   criteria), then explore the code (a sub-agent when the harness has one, otherwise inline) and
+   use its **essential files and `file:line` citations** as the starting set for the existing
    patterns, conventions, and integration points this work touches. Cite each finding as
    `path/to/file.ext:line` — the blueprint
-   is built on what's actually there, not what you assume.
+   is built on what's actually there, not what you assume. Copy the clarified artifact's Success
+   criteria into the plan **verbatim** under a `## Success criteria` heading. Don't reword, merge or
+   drop an item. `implement` builds to that section and `validate` checks the change against it.
 2. **Decide the architecture and commit.** Survey the realistic approaches, then pick **ONE** and
    write the decision plus a one-paragraph rationale grounded in the patterns from step 1. Do not
    hedge with "Option A or B" — a plan is a decision. Record approaches you rejected in one line each
@@ -41,7 +43,7 @@ downstream). It does not invoke either.
 7. **Pin the critical details.** State the concrete error-handling behavior, state/data shape, and
    verification command for each phase. Add an **Out of Scope** section listing what this plan
    deliberately does not touch, so `implement` doesn't wander.
-8. **Self-review with fresh eyes.** Walk every Success criterion in the clarified artifact and point to
+8. **Self-review with fresh eyes.** Walk every item in the plan's Success criteria section and point to
    the task that satisfies it — list and fix any gap. Scan for placeholders (TBD, TODO, "handle edge
    cases", a test step with no assertion) and remove them. Confirm names/signatures used in a later
    task match what an earlier task defines. Fix inline; don't re-review. Then invoke
@@ -55,7 +57,7 @@ Each unit of work in the Build Sequence follows this shape:
 ```markdown
 ### Task N: <imperative title, no "and">
 - **Description:** what this builds and why it's one unit.
-- **Acceptance criteria:** 3–5 testable assertions (each checkable by a test, command, or observation).
+- **Done when:** 3–5 testable assertions for this task (each checkable by a test, command, or observation).
 - **Verification:** the exact command(s) to run and the expected result.
 - **Dependencies:** task numbers this needs first (or "none").
 - **Files:** Create/Modify/Test with exact paths (mirrors the Implementation Map).
@@ -63,7 +65,7 @@ Each unit of work in the Build Sequence follows this shape:
 - [ ] step(s) — one concrete action each (write failing test, implement, run, commit)
 ```
 
-**Break a task down if** it spans more than ~2 hours, needs 4+ acceptance criteria, touches
+**Break a task down if** it spans more than ~2 hours, needs 4+ done-when assertions, touches
 independent subsystems, or has "and" in the title — each of those is two tasks wearing one hat.
 
 **PR size.** Keep each PR at or under about 1,000 changed lines including tests, so a reviewer can take in the high level quickly. Split larger work into a stack of small PRs that each review on their own. Size the Build Sequence so each PR-sized group of tasks fits, and split any slice that won't.
@@ -80,7 +82,8 @@ independent subsystems, or has "and" in the title — each of those is two tasks
 
 ## Verification checklist
 
-- [ ] Every blueprint finding cites `file:line` from a real `explore` of the codebase.
+- [ ] Every blueprint finding cites `file:line` from a real exploration of the codebase.
+- [ ] The plan's `## Success criteria` section is the clarified artifact's, copied verbatim.
 - [ ] Exactly one architecture approach is chosen, with a grounded rationale — no hedging.
 - [ ] Test seams are chosen up front and captured in a **Testing Decisions** section.
 - [ ] The Implementation Map lists every create/modify/test action with an exact path.
