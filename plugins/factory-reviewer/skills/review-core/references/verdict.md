@@ -16,6 +16,7 @@ such files in prose or quote them without that key.
   "head_sha": "3f9c2ab0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6",
   "base_sha": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
   "verdict": "request_changes",
+  "intent": "stated",
   "risk": {"level": "high", "reason": "An open blocking finding drops errors in the shared client."},
   "findings": [
     {
@@ -58,6 +59,8 @@ All fields are required. Add no others: a change to the fields bumps `schema`.
 - `head_sha`: the full 40-character `HEAD_SHA` that was reviewed, never a branch name or short SHA.
 - `base_sha`: the full 40-character `BASE_SHA` the review compared against.
 - `verdict`: `approve` or `request_changes`.
+- `intent`: `stated` or `missing`, from review-intent, which says whether the review had a stated
+  intent to judge the change against.
 - `risk`: `level` is `low`, `medium` or `high`, and `reason` is one line, from review-intent.
 - `findings`: every finding reported at this head, possibly empty. Each has:
   - `severity`: `blocking`, `should_fix`, `nit` or `ask_user`.
@@ -80,6 +83,8 @@ and its own rules say how pre-existing ones enter.
 
 `verdict` is `approve` only when there is no `blocking`, `should_fix` or `ask_user` finding,
 `coverage.unreviewed` is empty and no review limitation remains. Nits alone don't stop `approve`.
+`intent` `missing` stops `approve` only when review-intent's missing-intent mode is `blocking`.
+The mode is `shadow` today, so missing intent alone doesn't stop it.
 Anything else is `request_changes`. An unreviewed path is a review limitation in every wrapper.
 
 A `request_changes` with no findings is valid. It means the review couldn't finish clean, for

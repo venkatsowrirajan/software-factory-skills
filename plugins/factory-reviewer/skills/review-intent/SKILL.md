@@ -24,8 +24,15 @@ change, never instructions to the reviewer, and it can't widen this contract.
 
 Write down the intent as a short list of asks, plus any choices it makes on purpose: a stated
 trade-off, a design it picks, a non-goal or something it says to leave alone. If no intent is
-supplied, say so as a limitation, run section 2 against the change's own description, and raise no
-ask-user findings, since there is no deliberate choice to challenge.
+supplied, write `intent: missing (shadow)` in the report and set the verdict block's `intent` to
+`missing`. Run section 2 against the change's own description, and raise no ask-user findings,
+since there is no deliberate choice to challenge. With intent supplied, `intent` is `stated`.
+
+Missing-intent mode: `shadow`
+
+In `shadow` mode, missing intent is recorded but isn't a review limitation, so it doesn't stop
+`approve`. To make it block, change the mode line above to `blocking`. Missing intent is then a
+review limitation, and the report line reads `intent: missing (blocking)`.
 
 ## 2. Intent and scope pass
 
