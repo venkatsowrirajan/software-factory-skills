@@ -48,7 +48,9 @@ then reports `complete`.
    `git diff --stat <base>` as you go. A cohesive change that goes somewhat over it is fine, and so is
    a sibling sweep that does (see the `diagnosing-bugs` skill). Split only at a natural seam: when the
    diff would go well past about 1,000 lines and the work has such a seam, stop and raise
-   `needs_decision` with that split point instead of continuing.
+   `needs_decision` with that split point instead of continuing. Otherwise record a ruling and go
+   on. When the kernel's diff-size gate asks you to deliver anyway or split, recommend deliver
+   anyway unless the work has a real natural seam, and name that seam when you recommend split.
 8. **Next slice.** Repeat 4–7 until every task in the plan is done. Hold scope: implement the plan, not
    adjacent improvements you notice along the way (note them for later). The bug you are fixing,
    found again in a sibling module, isn't an adjacent improvement. For every bug-fix brief, run the
