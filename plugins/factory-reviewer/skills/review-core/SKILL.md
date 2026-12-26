@@ -139,10 +139,11 @@ concrete fix, never `todo`, `fixme` or `tbd` placeholders.
 
 ## 4. Neutral output and checks
 
-Return an ordered structured findings set with `id`, `severity` (or the `ask_user` class from
+Return an ordered structured findings set with `id`, `severity` (or the ask-user class from
 review-intent), `confidence`, `file:line`, `side`, `axis` (Standards or Spec), `evidence`, `fix`,
 and `classification` (regression, worsened or pre-existing). Return review-intent's `reviewed` and
-`unreviewed` paths and its risk level and reason, which the caller's verdict block carries.
+`unreviewed` paths, its intent line and its risk level and reason, which the caller's verdict
+summary carries.
 Record test results on both revisions or explicit gaps. Worsened means an existing defect has
 demonstrably greater impact on head. If classification is unproved, report that gap and do not
 invent regression evidence. Include stable ledger history, excluded candidates, coverage,

@@ -59,7 +59,7 @@ prose. The first line follows this grammar exactly:
 - **Earlier items:** one line on the earlier findings, by core ID, saying which are fixed, partly
   fixed or not fixed. Leave the line out on a first review.
 - **Needs user decision:** one line on open questions only the user can settle. Every open
-  `ask_user` finding in the verdict block is one of these, so `clean` holds exactly when the block's
+  ask-user finding in the verdict block is one of these, so `clean` holds exactly when the block's
   verdict is `approve`. Among open questions, only these keep `clean` from applying. "Dropped,
   user's call" items stay in the report and are not summarized here. Leave the line out when there
   are none.
