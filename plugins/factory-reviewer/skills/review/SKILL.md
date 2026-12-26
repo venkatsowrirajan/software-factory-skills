@@ -48,7 +48,7 @@ its fields onto the brief's verdict tools:
 | finding `where`, `text` | `where`, `text` |
 
 Call `request_changes` whenever the block's `verdict` isn't `approve`, and `approve` only when it
-is. `head_sha`, `base_sha`, `risk`, `coverage` and `confidence` have no slot in today's
+is. `head_sha`, `base_sha`, `intent`, `risk`, `coverage` and `confidence` have no slot in today's
 `request_changes` tool. Write the block as your last message before that call, so the transcript
 keeps it. Pass the block's `where` and `text` exactly, with severities mapped by the table, which
 wins over the block's own severity names. Don't invent tool fields. An `ask_user` finding sent as

@@ -512,6 +512,7 @@ func TestReviewVerdict(t *testing.T) {
 		HeadSHA string `json:"head_sha"`
 		BaseSHA string `json:"base_sha"`
 		Verdict string `json:"verdict"`
+		Intent  string `json:"intent"`
 		Risk    *struct {
 			Level  string `json:"level"`
 			Reason string `json:"reason"`
@@ -558,7 +559,7 @@ func TestReviewVerdict(t *testing.T) {
 		got = append(got, k)
 	}
 	slices.Sort(got)
-	if want := []string{"base_sha", "coverage", "findings", "head_sha", "risk", "schema", "verdict"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"base_sha", "coverage", "findings", "head_sha", "intent", "risk", "schema", "verdict"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("verdict example has keys %v, want %v", got, want)
 	}
 	sha := regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -567,6 +568,9 @@ func TestReviewVerdict(t *testing.T) {
 	}
 	if v.Verdict != "approve" && v.Verdict != "request_changes" {
 		t.Errorf("verdict example verdict %q", v.Verdict)
+	}
+	if v.Intent != "stated" && v.Intent != "missing" {
+		t.Errorf("verdict example intent %q", v.Intent)
 	}
 	if v.Risk == nil || !slices.Contains([]string{"low", "medium", "high"}, v.Risk.Level) || v.Risk.Reason == "" {
 		t.Fatalf("verdict example risk %+v", v.Risk)
@@ -634,6 +638,8 @@ func TestReviewVerdict(t *testing.T) {
 		"A `request_changes` with no findings is valid.",
 		"`ask_user` findings force `request_changes` but never go back to the author to fix. The user answers them.",
 		"Nits alone don't stop `approve`.",
+		"`intent`: `stated` or `missing`, from review-intent,",
+		"`intent` `missing` stops `approve` only when review-intent's missing-intent mode is `blocking`. The mode is `shadow` today, so missing intent alone doesn't stop it.",
 		"Its skip block takes `head_sha`, `base_sha` and the changed paths from the PR snapshot, and skips the checkout and diff checks. The SHA format check still applies.",
 		"`risk.level` `medium`, and a `risk.reason` that starts with `Skipped:`",
 		"Check before emitting: both SHAs are 40 lowercase hex characters,",
@@ -662,9 +668,16 @@ func TestReviewVerdict(t *testing.T) {
 			t.Errorf("review-intent lacks section %q", h)
 		}
 	}
+	if !strings.Contains(intent, "\nMissing-intent mode: `shadow`\n") {
+		t.Error("review-intent does not set the missing-intent mode line to shadow")
+	}
 	pinned("review-intent/SKILL.md",
 		"review-core runs this pass on every review that isn't skipped,",
 		"Class such a finding `ask_user` instead of giving it a severity:",
+		"write `intent: missing (shadow)` in the report and set the verdict block's `intent` to `missing`.",
+		"raise no ask-user findings, since there is no deliberate choice to challenge.",
+		"In `shadow` mode, missing intent is recorded but isn't a review limitation, so it doesn't stop `approve`.",
+		"To make it block, change the mode line above to `blocking`.",
 		"An `ask_user` finding still needs evidence, confidence of at least 80 and an anchor.",
 		"| `medium` | Logic changes in shared or exercised code that the tests or traces cover, or any unreviewed path. |",
 		"never to the author or `pr-fix` as a fix.",
