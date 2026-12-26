@@ -21,7 +21,7 @@
     {
       "name": "validate",
       "plugin": "factory-worker",
-      "job": "check a change against its acceptance criteria and the repo's gates",
+      "job": "check a change against its success criteria and the repo's gates",
       "load": "auto",
       "source": null,
       "forked": true
@@ -47,7 +47,7 @@
     {
       "name": "clarify",
       "plugin": "factory-captain",
-      "job": "turn a vague task into requirements and acceptance criteria",
+      "job": "turn a vague task into requirements and success criteria",
       "load": "auto",
       "source": null,
       "forked": true,
