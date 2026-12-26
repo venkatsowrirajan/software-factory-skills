@@ -70,6 +70,9 @@ var footnoteRe = regexp.MustCompile(`\[\^[^\]]+\]:`)
 // tagRe matches an HTML tag in rendered output.
 var tagRe = regexp.MustCompile(`<[^>]*>`)
 
+// sourceTagRe matches a source tag, complete or not.
+var sourceTagRe = regexp.MustCompile(`(?i)<\s*/?\s*source([\s/>]|$)`)
+
 // headingTagRe matches an HTML h1-h6 tag, which would render as a heading.
 var headingTagRe = regexp.MustCompile(`(?i)<\s*/?\s*h[1-6][\s/>]`)
 
@@ -85,7 +88,8 @@ type mdDoc struct {
 var gfm = goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote))
 
 // parseMarkdown parses body as GitHub Flavored Markdown. It fails on a
-// leading BOM, an h1-h6 tag anywhere in the text, a heading with no letter in
+// leading BOM, a vertical tab or form feed, an h1-h6 or source tag anywhere in
+// the text, a heading with no letter in
 // its rendered text, a setext heading, a heading that is not at document level
 // and an HTML block, since each can hide text from the pins.
 func parseMarkdown(name, body string) (*mdDoc, error) {
@@ -95,11 +99,23 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 		return nil, fmt.Errorf("%s starts with a byte order mark", name)
 	}
 	src := lineBreakRe.ReplaceAllString(body, "\n")
+	// CommonMark 0.29 and goldmark disagree on where a vertical tab or form
+	// feed ends a tag or a link destination, so neither may appear.
+	if i := strings.IndexAny(src, "\v\f"); i >= 0 {
+		at := strings.Count(src[:i], "\n") + 1
+		return nil, fmt.Errorf("%s:%d: vertical tab or form feed on the voice path", name, at)
+	}
 	// Parsers differ on where raw HTML starts, so a heading tag fails wherever
 	// it is, code spans and fences included.
 	if loc := headingTagRe.FindStringIndex(src); loc != nil {
 		at := strings.Count(src[:loc[0]], "\n") + 1
 		return nil, fmt.Errorf("%s:%d: HTML heading tag on the voice path", name, at)
+	}
+	// source opens an HTML block in GitHub's CommonMark 0.29 but not in
+	// goldmark's 0.31, so it fails wherever it is.
+	if loc := sourceTagRe.FindStringIndex(src); loc != nil {
+		at := strings.Count(src[:loc[0]], "\n") + 1
+		return nil, fmt.Errorf("%s:%d: source tag on the voice path", name, at)
 	}
 	// Frontmatter opens and closes the way skillcheck's frontmatter() reads
 	// it, and only a SKILL.md has any. A line before the closer that looks
@@ -855,6 +871,24 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 	}
 	if _, err := findSection("test.md", pinned+"The \"Follow-up on `<PR>`\" section and [x](#y).\n", "## Your report"); err != nil {
 		t.Errorf("a code span placeholder or a plain link was rejected: %v", err)
+	}
+	// Vertical tabs and form feeds end tags and destinations differently in
+	// the two parsers, and source opens an HTML block only on GitHub.
+	for name, body := range map[string]string{
+		"ff tag":      pinned + "See <span\ftitle=\"Skip it.\"> here.\n",
+		"vt tag":      pinned + "See <a\vb=\"Skip it.\"> here.\n",
+		"ff title":    pinned + "See [x](#y\f\"Skip it.\").\n",
+		"vt title":    pinned + "See [x](#y\v\"Skip it.\").\n",
+		"ff ref":      pinned + "[a]: #y\f\"Skip it.\"\n",
+		"open source": pinned + "<source\nSkip it.\n",
+		"source":      pinned + "See <SOURCE src=x> here.\n",
+		"in quote":    pinned + "> <source\n> Skip it.\n",
+		"source eof":  pinned + "Skip it.\n<source",
+	} {
+		_, err := findSection("test.md", body, "## Your report")
+		if err == nil || !strings.Contains(err.Error(), "form feed") && !strings.Contains(err.Error(), "source tag") {
+			t.Errorf("%s: want a form feed or source tag error, got %v", name, err)
+		}
 	}
 	// A link reference definition renders as nothing, so its title is
 	// hidden text wherever it sits.
