@@ -1228,7 +1228,7 @@ func TestNoReportExemption(t *testing.T) {
 	allow("Return neutral findings, never voice, comments or forge actions", "plugins/factory-reviewer/skills/review-core/SKILL.md")
 	allow("Keep an audit of every excluded candidate and its reason, not a second low-confidence findings set", "plugins/factory-reviewer/skills/review-core/SKILL.md")
 	allow("Other evidence with no valid anchor stays an unanchored limitation or excluded candidate, never an invented inline finding", "plugins/factory-reviewer/skills/review-core/SKILL.md")
-	allow("Its rule applies as written: any `blocking` or `should_fix` finding makes it `request_changes`, and ask-user findings, unreviewed paths and limitations are marked `should_fix` findings", reviewSkill)
+	allow("Its rule applies as written: any `blocking`, `should_fix` or `ask_user` finding makes it `request_changes`, and unreviewed paths and limitations are marked `should_fix` findings", reviewSkill)
 	allow("Core severities are already `blocking`, `should_fix` and `nit`, so findings keep them unchanged", "plugins/factory-reviewer/skills/review-core/references/verdict.md")
 	allow("When a report voice pass invokes this skill, rewrite only the prose it hands you", mirrors("write-like-me/SKILL.md")...)
 	allow("The report pass skips that entry, which gets its own voice pass and checks", reviewPR)

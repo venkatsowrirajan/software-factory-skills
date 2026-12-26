@@ -28,31 +28,42 @@ every review lane is the final round. No personal persistent ledger in a lane.
 ## Verdict
 
 Every committed-scope review ends in the typed verdict that `../review-core/references/verdict.md`
-defines, after the human-readable report. Its rule applies as written: any `blocking` or
-`should_fix` finding makes it `request_changes`, and ask-user findings, unreviewed paths and
-limitations are marked `should_fix` findings. Report regressions and worsened defects, and the
-ask-user findings from review-intent. Pre-existing findings stay out, as above. Fill
-`reviewed_head` and the verdict summary from review-core's output, and run that reference's checks
-before emitting it.
+defines, after the human-readable report. Its rule applies as written: any `blocking`,
+`should_fix` or `ask_user` finding makes it `request_changes`, and unreviewed paths and limitations
+are marked `should_fix` findings. Report regressions and worsened defects, and the ask-user findings
+from review-intent. Pre-existing findings stay out, as above. Fill `head_sha`, `base_sha`, `intent`,
+`risk`, `coverage`, each finding's `confidence` and the verdict summary from review-core's output,
+and run that reference's checks before emitting it.
 
 ## Kernel review lane
 
 The brief's output contract overrides standalone Markdown and advisory role wording. The parent
 validates impact before it assigns the final severity. Build the verdict first, then finish
-through the brief's verdict tool:
+through the brief's verdict tool. `approve` takes only a `summary`: the report, opening with the
+verdict summary, listing its nits and ending in the verdict block. `request_changes` takes only
+`findings`, in one of two forms. The brief's `request_changes` line says which: with severities, it
+asks for a severity on each finding.
 
-| Verdict field | Kernel tool |
-|---|---|
-| `verdict` `approve` | the `approve` tool, carrying nits only |
-| `verdict` `request_changes` | the `request_changes` tool |
-| `reviewed_head` | `reviewed_head` |
-| `findings` | `findings`, each `severity`, `where` and `text` exactly as in the verdict |
-| the report, opening with the verdict summary | `summary` |
+| Brief | `request_changes` takes `findings` as | What the worker gets |
+|---|---|---|
+| With severities | a list, each verdict finding's `severity`, `where` and `text` | `blocking` as required fixes, the rest as optional |
+| Without severities, the default | one text, each finding's `file:line`, what is wrong and why | every finding as a required fix |
 
-Call `request_changes` exactly when the verdict has a `blocking` or `should_fix` finding, and
-`approve` otherwise. Don't add `schema` or any other field to the tool call. The kernel sends only
-`blocking` findings back, so ask-user and limitation findings stay nonblocking. Missing inputs or
-verdict tools go through the brief's reporting mechanism, such as `blocked`, never a clean approval.
+With severities, call `request_changes` exactly when the verdict has a `blocking`, `should_fix` or
+`ask_user` finding, and `approve` otherwise. The tool takes only `blocking`, `should_fix` and `nit`,
+so pass an `ask_user` finding as a `should_fix` whose `text` starts with `ask_user: `.
+
+Without severities, call `request_changes` exactly when the verdict has a `blocking` or
+`should_fix` finding, and put only those in its text, each one's severity first. Leave `ask_user`
+and limitation findings out of it, since the worker would take them as required fixes. When the
+verdict has an `ask_user` finding and nothing the author must fix, call `approve` and list the
+ask-user questions in its summary under **Needs user decision**. A limitation means the review
+didn't finish, so report it through `blocked`, never `approve`.
+
+Don't add `confidence`, `schema` or any other field to either tool call. The worker must leave an
+`ask_user: ` item alone: the user answers it, and it never goes back as a required fix. Missing
+inputs or verdict tools go through the brief's reporting mechanism, such as `blocked`, never a
+clean approval.
 
 ## Standalone report
 
