@@ -711,3 +711,14 @@ func TestMapOrStructByDepth(t *testing.T) {
 		}
 	})
 }
+
+// TestFrontmatterOpener wants the opener to be exactly "---", so an indented
+// one isn't read as frontmatter that could hide the lines under it.
+func TestFrontmatterOpener(t *testing.T) {
+	if _, err := frontmatter(" ---\nname: x\n---\n"); err == nil {
+		t.Error("an indented opener was read as frontmatter")
+	}
+	if _, err := frontmatter("---\r\nname: x\r\n---\r\n"); err != nil {
+		t.Errorf("a CRLF opener was rejected: %v", err)
+	}
+}

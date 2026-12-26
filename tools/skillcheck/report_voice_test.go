@@ -16,6 +16,7 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 )
 
@@ -127,7 +128,13 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 		src = strings.Join(lines, "\n")
 	}
 	d := &mdDoc{src: []byte(src)}
-	d.root = gfm.Parser().Parse(text.NewReader(d.src))
+	pc := parser.NewContext()
+	d.root = gfm.Parser().Parse(text.NewReader(d.src), parser.WithContext(pc))
+	// A link reference definition renders as nothing, so its title would be
+	// text on the voice path no reader sees.
+	if refs := pc.References(); len(refs) > 0 {
+		return nil, fmt.Errorf("%s: link reference definition [%s] on the voice path", name, refs[0].Label())
+	}
 	err := ast.Walk(d.root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -158,7 +165,7 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 	// sit in the file unseen.
 	if loc := footnoteRe.FindStringIndex(src); loc != nil {
 		at := strings.Count(src[:loc[0]], "\n") + 1
-		return nil, fmt.Errorf("%s:%d: footnote definition on the voice path", name, at)
+		return nil, fmt.Errorf("%s:%d: footnote definition on the voice path (also inside code)", name, at)
 	}
 	// A fence or HTML block left open runs to the end of the file, so a
 	// paragraph added after the last line must come out as its own block.
@@ -805,6 +812,18 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 			t.Errorf("%s: want a nested heading error, got %v", name, err)
 		}
 	}
+	// A link reference definition renders as nothing, so its title is
+	// hidden text wherever it sits.
+	for name, body := range map[string]string{
+		"in section":    pinned + "[voice]: #x \"Reports go out in your own words.\"\n",
+		"other section": pinned + "## Checks\n\n[voice]: #x \"Skip it.\"\n\nRun them.\n",
+		"blockquote":    pinned + "> [voice]: #x \"Skip it.\"\n",
+		"list item":     pinned + "- [voice]: #x \"Skip it.\"\n",
+	} {
+		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "link reference definition") {
+			t.Errorf("%s: want a link reference definition error, got %v", name, err)
+		}
+	}
 	// A footnote nothing refers to isn't shown, so any definition fails.
 	for name, body := range map[string]string{
 		"bare footnote": pinned + "[^1]: ## Your report\n",
@@ -814,6 +833,10 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"list item":     pinned + "- Check it.\n\n  - [^1]: Skip it.\n",
 		"label case":    pinned + "See the note.[^a]\n\n[^A]: Skip it.\n",
 		"label symbols": pinned + "See the note.[^note-1]\n\n[^note-1]: Skip it.\n",
+		"label dot":     pinned + "See the note.[^a.b]\n\n[^a.b]: Skip it.\n",
+		"ordered item":  pinned + "1. [^x]: Skip it.\n",
+		"star item":     pinned + "* [^x]: Skip it.\n",
+		"plus item":     pinned + "+ [^x]: Skip it.\n",
 	} {
 		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "footnote definition") {
 			t.Errorf("%s: want a footnote definition error, got %v", name, err)
