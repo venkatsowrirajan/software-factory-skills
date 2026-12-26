@@ -24,46 +24,43 @@ Default to **light** adversarial testing in ordinary rounds. Default to **thorou
 caller identifies the final pre-merge round. Honor an explicitly requested depth. Do not assume
 every review lane is the final round. No personal persistent ledger in a lane.
 
-## Verdict block
+## Verdict
 
-Every committed-scope review ends in the typed verdict block that
-`../review-core/references/verdict.md` defines, after the human-readable report. Its approve rule
-applies as written: any `blocking`, `should_fix` or `ask_user` finding, unreviewed path or
-limitation makes it `request_changes`. Report regressions and worsened defects, and the ask-user
-findings from review-intent. Pre-existing findings stay out, as above. Fill `head_sha`, `base_sha`,
-`risk` and `coverage` from review-core's output, and run that reference's checks before emitting it.
+Every committed-scope review ends in the typed verdict that `../review-core/references/verdict.md`
+defines, after the human-readable report. Its rule applies as written: any `blocking` or
+`should_fix` finding makes it `request_changes`, and ask-user findings, unreviewed paths and
+limitations are marked `should_fix` findings. Report regressions and worsened defects, and the
+ask-user findings from review-intent. Pre-existing findings stay out, as above. Fill
+`reviewed_head` and the verdict summary from review-core's output, and run that reference's checks
+before emitting it.
 
 ## Kernel review lane
 
 The brief's output contract overrides standalone Markdown and advisory role wording. The parent
-validates impact before mapping the core's final severity. Build the verdict block first, then map
-its fields onto the brief's verdict tools:
+validates impact before mapping the core's final severity. Build the verdict first, then finish
+through the brief's verdict tool:
 
-| Block field | Kernel verdict |
+| Verdict field | Kernel tool |
 |---|---|
-| `verdict` `approve` | the `approve` tool, with the block in its summary |
-| `verdict` `request_changes` | the `request_changes` tool, even with no findings |
-| finding `severity` `blocking`, `should_fix`, `nit` | the same severity |
-| finding `severity` `ask_user` | `should_fix`, with `text` starting `ask_user:` |
-| finding `where`, `text` | `where`, `text` |
+| `verdict` `approve` | the `approve` tool, carrying nits only |
+| `verdict` `request_changes` | the `request_changes` tool |
+| `reviewed_head` | `reviewed_head` |
+| `findings` | `findings`, each `severity`, `where` and `text` exactly as in the verdict |
+| the report, opening with the verdict summary | `summary` |
 
-Call `request_changes` whenever the block's `verdict` isn't `approve`, and `approve` only when it
-is. `head_sha`, `base_sha`, `intent`, `risk`, `coverage` and `confidence` have no slot in today's
-`request_changes` tool. Write the block as your last message before that call, so the transcript
-keeps it. Pass the block's `where` and `text` exactly, with severities mapped by the table, which
-wins over the block's own severity names. Don't invent tool fields. An `ask_user` finding sent as
-`should_fix` stays nonblocking, since the kernel sends back only `blocking` ones. Complete skips
-include their reasons. Missing inputs or verdict tools go through the brief's reporting mechanism as
-limitations, never a clean approval.
+Call `request_changes` exactly when the verdict has a `blocking` or `should_fix` finding, and
+`approve` otherwise. Don't add `schema` or any other field to the tool call. The kernel sends only
+`blocking` findings back, so ask-user and limitation findings stay nonblocking. Missing inputs or
+verdict tools go through the brief's reporting mechanism, such as `blocked`, never a clean approval.
 
 ## Standalone report
 
 Emit a terse local report for the author or `pr-fix`, grouped Critical, Important, Suggestion, then
 Ask user. The Ask user group is for the user, not for the author or `pr-fix` to fix. Each item has
 its ID, confidence, `file:line`, evidence and concrete fix, or for Ask user the question. Keep
-Standards and Spec distinct. Include strengths, test limitations, the risk level and any unreviewed
-paths. Even when clean, emit the summary and say no findings were found. In committed scope, end
-with the verdict block. Requested comment drafts go to a local file with path, side, line and body,
+Standards and Spec distinct. Include strengths and test limitations. Even when clean, emit the
+summary and say no findings were found. In committed scope, end with the verdict summary and the
+verdict block. Requested comment drafts go to a local file with path, side, line and body,
 using core severity prefixes and validated diff anchors, never to GitHub.
 
 ## Voice
