@@ -80,8 +80,8 @@ A `pass` verdict means nothing in the Failures section. List every failure, not 
 pass should give the fixer everything to act on.
 
 Run the [report voice pass](../write-like-me/references/report-voice.md) on the verdict's prose
-before you hand it back. The `VERDICT:` line, headings, gate names, PASS, FAIL and N/A marks, exact
-commands, error output and locations stay byte for byte.
+before you hand it back. The `VERDICT:` line, headings, gate names, PASS, FAIL, TIMEOUT and N/A
+marks, exact commands, error output and locations stay byte for byte.
 
 ## Red flags
 
