@@ -10,7 +10,7 @@ commit, and report. Fix root causes, never silence failures or guess an author's
 
 ## Your input
 
-The brief's "Follow-up on <PR>" section has any of:
+The brief's "Follow-up on `<PR>`" section has any of:
 
 - **New review comments.** Each review has an id, an author, a state and a commit, with its body and
   its inline comments as `On <path>:<line>`. Conversation comments have an id too. A long review can

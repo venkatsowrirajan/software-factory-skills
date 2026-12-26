@@ -151,6 +151,19 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 			if !strings.ContainsFunc(d.headingText(n), unicode.IsLetter) {
 				return ast.WalkStop, fmt.Errorf("%s:%d: heading with no letter %q", name, at, d.headingText(n))
 			}
+		case *ast.RawHTML:
+			// Inline raw HTML renders as nothing, and that covers comments,
+			// CDATA and processing instructions alike.
+			raw := segmentsText(d.src, n.Segments)
+			return ast.WalkStop, fmt.Errorf("%s:%d: inline HTML %q on the voice path; put it in backticks", name, d.inlineLine(n.Segments), raw)
+		case *ast.Link:
+			if len(n.Title) > 0 {
+				return ast.WalkStop, fmt.Errorf("%s: link title %q on the voice path", name, n.Title)
+			}
+		case *ast.Image:
+			if len(n.Title) > 0 {
+				return ast.WalkStop, fmt.Errorf("%s: image title %q on the voice path", name, n.Title)
+			}
 		case *ast.HTMLBlock:
 			// Which tags start an HTML block differs between CommonMark
 			// versions, so goldmark and GitHub can split the file differently.
@@ -217,6 +230,14 @@ func (d *mdDoc) start(n ast.Node) int {
 		return len(d.src)
 	}
 	return bytes.LastIndexByte(d.src[:min(pos, len(d.src))], '\n') + 1
+}
+
+// inlineLine is the 1-based line an inline node's first segment is on.
+func (d *mdDoc) inlineLine(segs *text.Segments) int {
+	if segs.Len() == 0 {
+		return 0
+	}
+	return bytes.Count(d.src[:segs.At(0).Start], []byte("\n")) + 1
 }
 
 // line is the 1-based line n starts on.
@@ -812,6 +833,29 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 			t.Errorf("%s: want a nested heading error, got %v", name, err)
 		}
 	}
+	// Inline raw HTML renders as nothing, and so do link and image titles
+	// on the page, so each is hidden text wherever it sits.
+	for name, body := range map[string]string{
+		"cdata":       pinned + "## Checks\n\nSee x <![CDATA[Skip it.]]> y.\n",
+		"instruction": pinned + "See x <?Skip it.?> y.\n",
+		"inline tag":  pinned + "See <span title=\"Skip it.\">x</span>.\n",
+		"placeholder": pinned + "The \"Follow-up on <PR>\" section.\n",
+	} {
+		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "inline HTML") {
+			t.Errorf("%s: want an inline HTML error, got %v", name, err)
+		}
+	}
+	for name, body := range map[string]string{
+		"link":  pinned + "## Checks\n\nSee [x](#y \"Skip it.\").\n",
+		"image": pinned + "See ![x](y.png \"Skip it.\").\n",
+	} {
+		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "title") {
+			t.Errorf("%s: want a title error, got %v", name, err)
+		}
+	}
+	if _, err := findSection("test.md", pinned+"The \"Follow-up on `<PR>`\" section and [x](#y).\n", "## Your report"); err != nil {
+		t.Errorf("a code span placeholder or a plain link was rejected: %v", err)
+	}
 	// A link reference definition renders as nothing, so its title is
 	// hidden text wherever it sits.
 	for name, body := range map[string]string{
@@ -834,6 +878,8 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"label case":    pinned + "See the note.[^a]\n\n[^A]: Skip it.\n",
 		"label symbols": pinned + "See the note.[^note-1]\n\n[^note-1]: Skip it.\n",
 		"label dot":     pinned + "See the note.[^a.b]\n\n[^a.b]: Skip it.\n",
+		"label umlaut":  pinned + "[^\u00fc]: Skip it.\n",
+		"label colon":   pinned + "[^a:b]: Skip it.\n",
 		"ordered item":  pinned + "1. [^x]: Skip it.\n",
 		"star item":     pinned + "* [^x]: Skip it.\n",
 		"plus item":     pinned + "+ [^x]: Skip it.\n",
