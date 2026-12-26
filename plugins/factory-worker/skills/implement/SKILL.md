@@ -40,9 +40,11 @@ stalls") rather than inventing a different design.
    design doc, README or other doc the slice writes, keeping the repo's commit conventions. Commit a
    coherent, working increment. Keep it to this slice, with no unrelated changes.
    **PR size:** Keep each PR at or under about 1,000 changed lines including tests, so a reviewer can
-   take in the high level quickly. Split larger work into a stack of small PRs that each review on
-   their own. Check `git diff --stat <base>` as you go. Before the diff passes about 1,000 lines,
-   stop and raise `needs_decision` with a proposed split point instead of continuing.
+   take in the high level quickly. That's a rule of thumb, not a hard cap. Check
+   `git diff --stat <base>` as you go. A cohesive change that goes somewhat over it is fine, and so is
+   a sibling sweep that does (see the `diagnosing-bugs` skill). Split only at a natural seam: when the
+   diff would go well past about 1,000 lines and the work has such a seam, stop and raise
+   `needs_decision` with that split point instead of continuing.
 8. **Next slice.** Repeat 4–7 until every task in the plan is done. Hold scope: implement the plan, not
    adjacent improvements you notice along the way (note them for later). The bug you are fixing,
    found again in a sibling module, isn't an adjacent improvement. For every bug-fix brief, run the
@@ -68,7 +70,7 @@ Stop and ask (`needs_decision`) only for these:
 - something security-sensitive, like auth, secrets or permissions
 - a side effect outside the worktree
 - a plan so broken that every path forward is a guess
-- a diff about to pass the PR size limit, with a proposed split point
+- a diff about to go well past the PR size limit, with a natural split point to propose
 
 A missing dependency or a check that keeps failing for a reason the plan doesn't cover is a blocker.
 Report it with `blocked` rather than guessing around it.

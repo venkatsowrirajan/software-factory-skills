@@ -120,13 +120,19 @@ func TestFixturesGoCSVCloseNeedsEverySibling(t *testing.T) {
 	if out, err := exec.Command("git", "clone", "-q", "-b", tk.Base, filepath.Join(repoRoot, tk.Fixture), dir).CombinedOutput(); err != nil {
 		t.Fatalf("clone: %v\n%s", err, out)
 	}
+	run := func(c string) string {
+		cmd := exec.Command("sh", "-c", c)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-count=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return c + ": " + strings.TrimSpace(string(out))
+		}
+		return ""
+	}
 	checks := func() string {
 		for _, c := range tk.Checks {
-			cmd := exec.Command("sh", "-c", c)
-			cmd.Dir = dir
-			cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-count=1")
-			if out, err := cmd.CombinedOutput(); err != nil {
-				return c + ": " + strings.TrimSpace(string(out))
+			if failed := run(c); failed != "" {
+				return failed
 			}
 		}
 		return ""
@@ -142,12 +148,23 @@ func TestFixturesGoCSVCloseNeedsEverySibling(t *testing.T) {
 		if !strings.Contains(string(b), old) {
 			t.Fatalf("%s has no error check after create", name)
 		}
-		os.WriteFile(p, []byte(strings.Replace(string(b), old, old+"\tdefer f.Close()\n", 1)), 0o644)
+		if err := os.WriteFile(p, []byte(strings.Replace(string(b), old, old+"\tdefer f.Close()\n", 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	fix("csv_status.go")
-	if checks() == "" {
+	if failed := run("go test ./..."); failed != "" {
+		t.Fatalf("untagged go test fails with WriteStatusCSV fixed: %s", failed)
+	}
+	failed := checks()
+	if failed == "" {
 		t.Fatal("the checks pass when only WriteStatusCSV is fixed")
+	}
+	for _, name := range []string{"TestFullEventsLeak", "TestFullCountsLeak"} {
+		if !strings.Contains(failed, "--- FAIL: "+name) {
+			t.Errorf("the checks don't fail %s with only WriteStatusCSV fixed:\n%s", name, failed)
+		}
 	}
 
 	fix("csv_events.go")
@@ -173,8 +190,13 @@ func TestWriteCountsCSVClosesOnError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.WriteString(tests)
-	f.Close()
+	if _, err := f.WriteString(tests); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if failed := checks(); failed != "" {
 		t.Fatalf("the checks fail with every writer fixed: %s", failed)
 	}
