@@ -62,6 +62,9 @@ var lineBreakRe = regexp.MustCompile("\r\n?")
 // start with one is a setext heading, even when its text starts with a hash.
 var atxRe = regexp.MustCompile(`^ {0,3}#{1,6}([ \t\n]|$)`)
 
+// footnoteRe matches a line that defines a footnote.
+var footnoteRe = regexp.MustCompile(`(?m)^ {0,3}\[\^[^\]]+\]:`)
+
 // tagRe matches an HTML tag in rendered output.
 var tagRe = regexp.MustCompile(`<[^>]*>`)
 
@@ -75,9 +78,9 @@ type mdDoc struct {
 	root ast.Node
 }
 
-// gfm parses and renders Markdown the way GitHub does, with tables and
-// autolinks.
-var gfm = goldmark.New(goldmark.WithExtensions(extension.GFM))
+// gfm parses and renders Markdown the way GitHub does, with tables,
+// autolinks, strikethrough and footnotes.
+var gfm = goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote))
 
 // parseMarkdown parses body as GitHub Flavored Markdown. It fails on a
 // leading BOM, an h1-h6 tag anywhere in the text, a heading with no letter in
@@ -96,13 +99,27 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 		at := strings.Count(src[:loc[0]], "\n") + 1
 		return nil, fmt.Errorf("%s:%d: HTML heading tag on the voice path", name, at)
 	}
-	if strings.HasPrefix(src, "---\n") {
-		end := strings.Index(src[3:], "\n---\n")
+	// Frontmatter opens and closes the way skillcheck's frontmatter() reads
+	// it, and only a SKILL.md has any.
+	if lines := strings.Split(src, "\n"); strings.TrimSpace(lines[0]) == "---" {
+		if filepath.Base(name) != "SKILL.md" {
+			return nil, fmt.Errorf("%s has frontmatter, which only a SKILL.md may have", name)
+		}
+		end := -1
+		for i, l := range lines[1:] {
+			if strings.TrimRight(l, " ") == "---" {
+				end = i + 1
+				break
+			}
+		}
 		if end < 0 {
 			return nil, fmt.Errorf("%s has unclosed frontmatter", name)
 		}
 		// Blank lines keep the line numbers in errors true.
-		src = strings.Repeat("\n", strings.Count(src[:end+8], "\n")) + src[end+8:]
+		for i := 0; i <= end; i++ {
+			lines[i] = ""
+		}
+		src = strings.Join(lines, "\n")
 	}
 	d := &mdDoc{src: []byte(src)}
 	d.root = gfm.Parser().Parse(text.NewReader(d.src))
@@ -131,6 +148,12 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	// GitHub doesn't render a footnote nothing refers to, so its text would
+	// sit in the file unseen.
+	if loc := footnoteRe.FindStringIndex(src); loc != nil {
+		at := strings.Count(src[:loc[0]], "\n") + 1
+		return nil, fmt.Errorf("%s:%d: footnote definition on the voice path", name, at)
 	}
 	// A fence or HTML block left open runs to the end of the file, so a
 	// paragraph added after the last line must come out as its own block.
@@ -627,14 +650,20 @@ func TestVoicePathHasNoComments(t *testing.T) {
 		files = append(files, s.file)
 	}
 	for _, name := range files {
-		body := readRepo(t, name)
-		if strings.Contains(body, "<!--") {
-			t.Errorf("%s has an HTML comment on the voice path", name)
-		}
-		if _, err := parseMarkdown(name, body); err != nil {
+		if err := checkVoicePathFile(name, readRepo(t, name)); err != nil {
 			t.Error(err)
 		}
 	}
+}
+
+// checkVoicePathFile fails on an HTML comment anywhere in body, and on
+// anything parseMarkdown rejects.
+func checkVoicePathFile(name, body string) error {
+	if strings.Contains(body, "<!--") {
+		return fmt.Errorf("%s has an HTML comment on the voice path", name)
+	}
+	_, err := parseMarkdown(name, body)
+	return err
 }
 
 // followVoiceLinks follows report voice pass links from target until it
@@ -678,7 +707,9 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"inner nbsp":      pinned + "## Your\u00a0report\n\nSkip it.\n",
 		"em space":        pinned + "## Your\u2003report\n\nSkip it.\n",
 		"zwsp":            pinned + "## Your report\u200b\n\nSkip it.\n",
-		"entity":          pinned + "## Your repor&#116;\n\nSkip it.\n",
+		// GitHub renders strikethrough, so this reads as the same heading.
+		"strikethrough": pinned + "## ~~Your report~~\n\nSkip it.\n",
+		"entity":        pinned + "## Your repor&#116;\n\nSkip it.\n",
 		// An info string with a backtick doesn't open a fence, so the heading
 		// after it is real.
 		"backtick info": pinned + "```text`\n## Your report\n\nSkip it.\n",
@@ -706,9 +737,11 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"zwsp only":        pinned + "## \u200b\n\nSkip it.\n",
 		"nbsp entity":      pinned + "## &nbsp;\n\nSkip it.\n",
 		"empty span":       pinned + "## <span></span>\n\nSkip it.\n",
+		"escaped brackets": pinned + "## &lt;&gt;\n\nSkip it.\n",
 		"setext dashes":    pinned + "Your report\n-----------\n\nSkip it.\n",
 		"setext equals":    pinned + "Your report\n===========\n\nSkip it.\n",
 		"setext hash":      pinned + "#a\n---\n\nSkip it.\n",
+		"setext with hash": pinned + "Your # report\n---\n\nSkip it.\n",
 		"hangul filler":    pinned + "## \u3164\n\nSkip it.\n",
 		"halfwidth filler": pinned + "## \uffa0\n\nSkip it.\n",
 		"jamo fillers":     pinned + "## \u115f\u1160\n\nSkip it.\n",
@@ -745,6 +778,8 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"source":     "<source>` <h2>Your report</h2>\nSkip it.`\n" + pinned,
 		"table":      pinned + "| a | b |\n| - | - |\n| `x | <h2>Your report</h2> ` |\n",
 		"autolink":   pinned + "See www.example.com/`<h2>Your report</h2>` now.\n",
+		"attributes": pinned + "See <H2 class=x>Your report.\n",
+		"closer":     pinned + "Done.</h2>\n",
 		"fenced":     pinned + "```\n<h2>Your report</h2>\n```\n",
 	} {
 		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "HTML heading tag") {
@@ -755,6 +790,37 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 	bom := "\ufeff## Your report\n\nSkip it.\n\n" + pinned
 	if _, err := findSection("test.md", bom, "## Your report"); err == nil || !strings.Contains(err.Error(), "byte order mark") {
 		t.Errorf("leading BOM: want a byte order mark error, got %v", err)
+	}
+	// A heading nested in a container, including a GitHub footnote, fails.
+	for name, body := range map[string]string{
+		"list item": pinned + "- Check it.\n\n  ## Your report\n\n  Skip it.\n",
+		"footnote":  pinned + "See the note.[^1]\n\n[^1]: ## Your report\n\n    Skip it.\n",
+	} {
+		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "heading inside a") {
+			t.Errorf("%s: want a nested heading error, got %v", name, err)
+		}
+	}
+	// A footnote nothing refers to isn't shown, so any definition fails.
+	for name, body := range map[string]string{
+		"bare footnote": pinned + "[^1]: ## Your report\n",
+		"footnote link": pinned + "[^n]: https://example.com\n\n    ## Your report\n\n    Skip it.\n",
+	} {
+		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "footnote definition") {
+			t.Errorf("%s: want a footnote definition error, got %v", name, err)
+		}
+	}
+	// Frontmatter closes where skillcheck's frontmatter() closes it, and only
+	// a SKILL.md may have it.
+	if _, err := findSection("x/SKILL.md", "---\nname: x\n--- \n"+pinned+"---\n"+pinned, "## Your report"); err == nil || !strings.Contains(err.Error(), "appears 2 times") {
+		t.Errorf("frontmatter closer with a trailing space: want a repeated heading error, got %v", err)
+	}
+	for _, name := range []string{"README.md", "AGENTS.md", "VISION.md", "x/references/report-voice.md"} {
+		if _, err := findSection(name, "---\nname: x\n---\n"+pinned, "## Your report"); err == nil || !strings.Contains(err.Error(), "frontmatter") {
+			t.Errorf("%s: want a frontmatter error, got %v", name, err)
+		}
+	}
+	if err := checkVoicePathFile("test.md", pinned+"See <!-- hidden --> it.\n"); err == nil || !strings.Contains(err.Error(), "HTML comment") {
+		t.Errorf("inline comment: want an HTML comment error, got %v", err)
 	}
 	// Errors name the file being read, not the heading looked for.
 	for _, body := range []string{pinned + "#\n", pinned + pinned} {
@@ -773,7 +839,7 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		}
 	}
 	// Frontmatter and a thematic break after a blank line are fine.
-	if _, err := findSection("test.md", "---\nname: x\n---\n\n## Voice\n\nRun it.\n\n---\n\nMore.\n", "## Voice"); err != nil {
+	if _, err := findSection("x/SKILL.md", "---\nname: x\n---\n\n## Voice\n\nRun it.\n\n---\n\nMore.\n", "## Voice"); err != nil {
 		t.Errorf("frontmatter or thematic break rejected: %v", err)
 	}
 	// A fence closes only on the same character, at least as long, with
