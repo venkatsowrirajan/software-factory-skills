@@ -429,6 +429,8 @@ func TestReviewVerdict(t *testing.T) {
 		"skip with no risk":      strings.Replace(skipVerdictExample, `"level": "medium"`, `"level": "none"`, 1),
 		"approve with ask_user":  strings.Replace(blocks[0][1], `"request_changes"`, `"approve"`, 1),
 		"low confidence":         strings.Replace(blocks[0][1], `"confidence": 80`, `"confidence": 79`, 1),
+		"duplicate top key":      strings.Replace(blocks[0][1], `"verdict": "request_changes",`, `"verdict": "request_changes", "verdict": "request_changes",`, 1),
+		"duplicate nested key":   strings.Replace(blocks[0][1], `"level": "medium",`, `"level": "medium", "level": "medium",`, 1),
 	} {
 		if bad == blocks[0][1] || bad == skipVerdictExample {
 			t.Errorf("%s: mutation didn't apply", name)
@@ -449,7 +451,11 @@ func TestReviewVerdict(t *testing.T) {
 		"A report holds exactly one such block.",
 		"It holds no other `json review-verdict` block and no other quoted JSON whose top-level object has a `schema` key",
 		"All fields are required, with these exact lowercase names. Add no others, at any level: the kernel refuses an unknown key, and a change to the fields bumps `schema`.",
-		"In a kernel review lane, the `approve` tool takes only a `summary` and `request_changes` takes only `findings`, as review's SKILL.md maps them.",
+		"In a kernel review lane, the `approve` tool takes only a `summary` and `request_changes` takes only `findings`, as a list or as one text, as review's SKILL.md maps them.",
+		"An `approve` also needs at least one `reviewed` path.",
+		"A limitation finding is a fact about the review, so it takes `100`.",
+		"Neither marked kind reaches the author as a required fix:",
+		"That one finding stands in for the per-path limitation findings.",
 		"Its `intent` is `stated` when the PR description or task states the intent, and `missing` otherwise.",
 		"Its `risk` level is `medium`, as for any unreviewed path, and its reason starts with `skipped: ` and the skip reason.",
 		"`schema`: the number `1`.",
@@ -486,6 +492,20 @@ func TestReviewVerdict(t *testing.T) {
 	)
 	if !strings.Contains(ref, "\nbase: <BASE_SHA>\nintent: stated\nrisk: <low|medium|high>: <one-line reason>\nreviewed: <paths, comma-separated, or none>\nunreviewed: <paths, comma-separated, or none>\n") {
 		t.Error("verdict reference does not pin the five verdict summary lines")
+	}
+
+	// README describes the block the kernel reads, not the old one.
+	readme, err := os.ReadFile(filepath.Join(repoRoot(), "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"`head_sha` and `base_sha`", "`intent` (`stated` or `missing`)", "`severity` (`blocking`, `should_fix`, `nit` or `ask_user`)", "`coverage` with `reviewed` and `unreviewed` paths"} {
+		if !strings.Contains(flat(string(readme)), want) {
+			t.Errorf("README.md lacks %q", want)
+		}
+	}
+	if strings.Contains(string(readme), "reviewed_head") {
+		t.Error("README.md still has reviewed_head")
 	}
 
 	// review-core runs review-intent on every review and carries its output.
@@ -533,13 +553,17 @@ func TestReviewVerdict(t *testing.T) {
 		"Every committed-scope review ends in the typed verdict that `../review-core/references/verdict.md` defines",
 		"any `blocking`, `should_fix` or `ask_user` finding makes it `request_changes`, and unreviewed paths and limitations are marked `should_fix` findings.",
 		"Pre-existing findings stay out, as above.",
-		"Each tool takes one input, and the kernel refuses any other:",
-		"| `approve` | `approve` with `summary`: the report, opening with the verdict summary, listing its nits and ending in the verdict block |",
-		"| `request_changes` | `request_changes` with `findings`: each verdict finding's `severity`, `where` and `text` |",
-		"`approve` takes no findings, so its nits go in the summary text.",
-		"`request_changes` takes no summary, so the kernel renders its findings as the review's text.",
-		"Call `request_changes` exactly when the verdict has a `blocking`, `should_fix` or `ask_user` finding, and `approve` otherwise.",
-		"pass an `ask_user` finding as a `should_fix` whose `text` starts with `ask_user: `.",
+		"`approve` takes only a `summary`: the report, opening with the verdict summary, listing its nits and ending in the verdict block.",
+		"`request_changes` takes only `findings`, in one of two forms.",
+		"| With severities | a list, each verdict finding's `severity`, `where` and `text` | `blocking` as required fixes, the rest as optional |",
+		"| Without severities, the default | one text, each finding's `file:line`, what is wrong and why | every finding as a required fix |",
+		"With severities, call `request_changes` exactly when the verdict has a `blocking`, `should_fix` or `ask_user` finding, and `approve` otherwise.",
+		"so pass an `ask_user` finding as a `should_fix` whose `text` starts with `ask_user: `.",
+		"Without severities, call `request_changes` exactly when the verdict has a `blocking` or `should_fix` finding, and put only those in its text, each one's severity first.",
+		"Leave `ask_user` and limitation findings out of it, since the worker would take them as required fixes.",
+		"call `approve` and list the ask-user questions in its summary under **Needs user decision**.",
+		"A limitation means the review didn't finish, so report it through `blocked`, never `approve`.",
+		"The worker must leave an `ask_user: ` item alone: the user answers it, and it never goes back as a required fix.",
 		"Don't add `confidence`, `schema` or any other field to either tool call.",
 		"The Ask user group is for the user, not for the author or `pr-fix` to fix.",
 		"In committed scope, end with the verdict summary and the verdict block.",
@@ -552,6 +576,7 @@ func TestReviewVerdict(t *testing.T) {
 	}
 	pinned("review-pr/SKILL.md",
 		"A kernel review lane finishes through the brief's `approve` or `request_changes` tool, never `complete`,",
+		"maps them for a brief with or without severities:",
 		"`approve` takes only a `summary`, which holds the report, drafts and log entry, and `request_changes` takes only the verdict's `findings`.",
 		"A kernel report lane finishes through the brief's `complete`, including actual head, findings, postable drafts, tests, limitations and the verdict block.",
 		"proven pre-existing issues in touched code as `nit`, review-intent's ask-user findings and any limitation findings.",
@@ -693,7 +718,7 @@ func TestReviewDepthRules(t *testing.T) {
 				"or parsing of untrusted data",
 		},
 		"review/SKILL.md": {
-			"Call `request_changes` exactly when the verdict has a `blocking`, `should_fix` or `ask_user` finding",
+			"With severities, call `request_changes` exactly when the verdict has a `blocking`, `should_fix` or `ask_user` finding",
 		},
 		"review-core/SKILL.md": {
 			"Always select `code-reviewer` and `silent-failure-hunter`.",
@@ -762,7 +787,7 @@ type kernelVerdict struct {
 }
 
 // parseKernelVerdict holds a verdict block to the rules of agent-kernel's
-// worker.ParsePRVerdict and checkPRVerdict: exact keys at every level, full
+// worker.ParsePRVerdict and checkPRVerdict: unique and exact keys at every level, full
 // SHAs, the allowed values, non-blank coverage entries and the approve rules.
 func parseKernelVerdict(raw string) (*kernelVerdict, error) {
 	exact := func(name string, obj json.RawMessage, keys ...string) error {
@@ -782,6 +807,9 @@ func parseKernelVerdict(raw string) (*kernelVerdict, error) {
 	}
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(raw), &top); err != nil {
+		return nil, err
+	}
+	if err := uniqueKeys(json.NewDecoder(strings.NewReader(raw))); err != nil {
 		return nil, err
 	}
 	if err := exact("the block", json.RawMessage(raw), "schema", "head_sha", "base_sha", "verdict", "intent", "risk", "findings", "coverage"); err != nil {
@@ -844,4 +872,36 @@ func parseKernelVerdict(raw string) (*kernelVerdict, error) {
 		return nil, errors.New("approve breaks the kernel's approve rules")
 	}
 	return &v, nil
+}
+
+// uniqueKeys refuses a key that appears twice in one object, at any level,
+// as agent-kernel's uniqueReviewKeys does.
+func uniqueKeys(dec *json.Decoder) error {
+	token, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	delim, container := token.(json.Delim)
+	if !container {
+		return nil
+	}
+	keys := map[string]bool{}
+	for dec.More() {
+		if delim == '{' {
+			key, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			if name, _ := key.(string); keys[name] {
+				return fmt.Errorf("duplicate key %q", name)
+			} else {
+				keys[name] = true
+			}
+		}
+		if err := uniqueKeys(dec); err != nil {
+			return err
+		}
+	}
+	_, err = dec.Token()
+	return err
 }

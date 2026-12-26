@@ -61,8 +61,8 @@ quote them without that key.
 
 All fields are required, with these exact lowercase names. Add no others, at any level: the
 kernel refuses an unknown key, and a change to the fields bumps `schema`. In a kernel review lane,
-the `approve` tool takes only a `summary` and `request_changes` takes only `findings`, as review's
-SKILL.md maps them.
+the `approve` tool takes only a `summary` and `request_changes` takes only `findings`, as a list or
+as one text, as review's SKILL.md maps them.
 
 - `schema`: the number `1`.
 - `head_sha`: the full 40-character lowercase `HEAD_SHA` that was reviewed, the PR head, never a
@@ -105,15 +105,16 @@ Two kinds of finding aren't for the author to fix:
 finding, and `approve` otherwise. `approve` may carry nits only. Nits alone don't stop `approve`. So
 an open ask-user finding, an unreviewed path or a limitation forces `request_changes`, and the
 kernel refuses an `approve` that carries one or that lists an `unreviewed` path. An `approve` also
-needs at least one `reviewed` path. The kernel sends only `blocking` findings back to the author, so
-neither marked kind reaches the author as a fix.
+needs at least one `reviewed` path. Neither marked kind reaches the author as a required fix:
+review's SKILL.md keeps them out of the kernel's required fixes in each tool form.
 
 Missing intent doesn't stop `approve` while review-intent's missing-intent mode is `shadow`, as it
 is today. In `blocking` mode it becomes a limitation finding.
 
 A skipped review, from review-core's should-review gate or a closed or merged PR, still ends in a
 verdict: `request_changes` with one limitation finding, `limitation: skipped: ` and the skip reason,
-at the first changed path or `.`, with `confidence` `100`. Its `coverage` lists every changed path
+at the first changed path or `.`, with `confidence` `100`. That one finding stands in for the
+per-path limitation findings. Its `coverage` lists every changed path
 as `unreviewed`. Its `intent` is `stated` when the PR description or task states the intent, and
 `missing` otherwise. Its `risk` level is `medium`, as for any unreviewed path, and its reason starts
 with `skipped: ` and the skip reason. A skip is never a clean approval.
