@@ -105,8 +105,8 @@
     {
       "name": "to-tickets",
       "plugin": "factory-captain",
-      "job": "split a plan into local tickets with blocking edges",
-      "load": "typed",
+      "job": "split a multi-PR plan into tickets with blocking edges, filed locally or in a chosen tracker",
+      "load": "auto",
       "source": null,
       "forked": true,
       "writes_prose": true
