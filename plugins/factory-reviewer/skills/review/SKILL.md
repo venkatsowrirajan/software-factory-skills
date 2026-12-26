@@ -39,19 +39,19 @@ and run that reference's checks before emitting it.
 
 The brief's output contract overrides standalone Markdown and advisory role wording. The parent
 validates impact before it assigns the final severity. Build the verdict first, then finish
-through the brief's verdict tool:
+through the brief's verdict tool. Each tool takes one input, and the kernel refuses any other:
 
-| Verdict field | Kernel tool |
+| Verdict | Kernel tool and its only input |
 |---|---|
-| `verdict` `approve` | the `approve` tool, carrying nits only |
-| `verdict` `request_changes` | the `request_changes` tool |
-| `findings` | `findings`, each `severity`, `where` and `text` as in the verdict |
-| the report, opening with the verdict summary and ending in the verdict block | `summary` |
+| `approve` | `approve` with `summary`: the report, opening with the verdict summary, listing its nits and ending in the verdict block |
+| `request_changes` | `request_changes` with `findings`: each verdict finding's `severity`, `where` and `text` |
 
 Call `request_changes` exactly when the verdict has a `blocking`, `should_fix` or `ask_user`
-finding, and `approve` otherwise. The tool takes only `blocking`, `should_fix` and `nit`, so pass an
-`ask_user` finding as a `should_fix` whose `text` starts with `ask_user: `. Don't add `confidence`,
-`schema` or any other field to the tool call. The kernel sends only
+finding, and `approve` otherwise. `approve` takes no findings, so its nits go in the summary text.
+`request_changes` takes no summary, so the kernel renders its findings as the review's text.
+It takes only `blocking`, `should_fix` and `nit`, so pass an `ask_user` finding as a `should_fix`
+whose `text` starts with `ask_user: `. Don't add `confidence`, `schema` or any other field to either
+tool call. The kernel sends only
 `blocking` findings back, so ask-user and limitation findings stay nonblocking. Missing inputs or
 verdict tools go through the brief's reporting mechanism, such as `blocked`, never a clean approval.
 

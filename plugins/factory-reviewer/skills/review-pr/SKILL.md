@@ -23,8 +23,9 @@ switch, GitHub access, persistent ledger or personal captain notes. Missing inpu
 permission to use standalone mode. If the snapshot is closed or merged, report that state, end with
 the skip verdict block and the review log entry, and stop. Write only to paths the brief allows. For
 summary-only briefs, return all drafts and evidence in the summary. A kernel review lane finishes
-through the brief's `approve` or `request_changes` tool, never `complete`, with the verdict's fields
-and the report, drafts and log entry as its `summary`, as `../review/SKILL.md` maps them. A kernel
+through the brief's `approve` or `request_changes` tool, never `complete`, as `../review/SKILL.md`
+maps them: `approve` takes only a `summary`, which holds the report, drafts and log entry, and
+`request_changes` takes only the verdict's `findings`. A kernel
 report lane finishes through the brief's `complete`, including actual head, findings, postable
 drafts, tests, limitations and the verdict block. The live PR moving does not change this review's
 scope.

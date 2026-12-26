@@ -60,8 +60,9 @@ quote them without that key.
 ## Fields
 
 All fields are required, with these exact lowercase names. Add no others, at any level: the
-kernel refuses an unknown key, and a change to the fields bumps `schema`. The kernel's review lane
-tools take only `findings` and a `summary`, as review's SKILL.md maps them.
+kernel refuses an unknown key, and a change to the fields bumps `schema`. In a kernel review lane,
+the `approve` tool takes only a `summary` and `request_changes` takes only `findings`, as review's
+SKILL.md maps them.
 
 - `schema`: the number `1`.
 - `head_sha`: the full 40-character lowercase `HEAD_SHA` that was reviewed, the PR head, never a
@@ -112,16 +113,18 @@ is today. In `blocking` mode it becomes a limitation finding.
 
 A skipped review, from review-core's should-review gate or a closed or merged PR, still ends in a
 verdict: `request_changes` with one limitation finding, `limitation: skipped: ` and the skip reason,
-at the first changed path or `.`. Its `coverage` lists every changed path as `unreviewed`. A skip is
-never a clean approval.
+at the first changed path or `.`, with `confidence` `100`. Its `coverage` lists every changed path
+as `unreviewed`. Its `intent` is `stated` when the PR description or task states the intent, and
+`missing` otherwise. Its `risk` level is `medium`, as for any unreviewed path, and its reason starts
+with `skipped: ` and the skip reason. A skip is never a clean approval.
 
 Uncommitted scope has no commit that holds what was reviewed, so it has no verdict. The report says
 the review was uncommitted and has no verdict block.
 
 ## Verdict summary
 
-The report, and in a kernel lane the tool's `summary`, opens its verdict part with these five
-lines. The kernel quotes the summary to the user and never parses it.
+The report, and in a kernel lane the `approve` tool's `summary`, opens its verdict part with these
+five lines. The kernel quotes the summary to the user and never parses it.
 
 ```text
 base: <BASE_SHA>

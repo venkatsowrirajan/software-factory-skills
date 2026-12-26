@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -364,40 +365,9 @@ func TestReviewVerdict(t *testing.T) {
 	if len(blocks) != 1 {
 		t.Fatalf("verdict reference has %d review-verdict blocks, want one example", len(blocks))
 	}
-	// The kernel's store.PRVerdict, which its parser fills strictly.
-	type finding struct {
-		Severity   string `json:"severity"`
-		Where      string `json:"where"`
-		Text       string `json:"text"`
-		Confidence *int   `json:"confidence"`
-	}
-	var v struct {
-		Schema  *int   `json:"schema"`
-		HeadSHA string `json:"head_sha"`
-		BaseSHA string `json:"base_sha"`
-		Verdict string `json:"verdict"`
-		Intent  string `json:"intent"`
-		Risk    *struct {
-			Level  string `json:"level"`
-			Reason string `json:"reason"`
-		} `json:"risk"`
-		Findings []finding `json:"findings"`
-		Coverage *struct {
-			Reviewed   []string `json:"reviewed"`
-			Unreviewed []string `json:"unreviewed"`
-		} `json:"coverage"`
-	}
-	dec := json.NewDecoder(strings.NewReader(blocks[0][1]))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&v); err != nil {
-		t.Fatalf("verdict example does not match schema 1: %v", err)
-	}
-	var keys map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(blocks[0][1]), &keys); err != nil {
-		t.Fatal(err)
-	}
-	if string(keys["findings"]) == "null" || v.Findings == nil {
-		t.Error("verdict example findings must be a list, not null")
+	v, err := parseKernelVerdict(blocks[0][1])
+	if err != nil {
+		t.Fatalf("verdict example fails the kernel's schema 1 rules: %v", err)
 	}
 	// The reference itself quotes no other JSON with a top-level schema key.
 	schemaBlocks, fence := 0, []string(nil)
@@ -418,30 +388,6 @@ func TestReviewVerdict(t *testing.T) {
 	if schemaBlocks != 1 {
 		t.Errorf("verdict reference has %d fenced JSON blocks with a schema key, want only the example", schemaBlocks)
 	}
-	var got []string
-	for k := range keys {
-		got = append(got, k)
-	}
-	slices.Sort(got)
-	if want := []string{"base_sha", "coverage", "findings", "head_sha", "intent", "risk", "schema", "verdict"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("verdict example has keys %v, want %v", got, want)
-	}
-	sha := regexp.MustCompile(`^[0-9a-f]{40}$`)
-	if v.Schema == nil || *v.Schema != 1 || !sha.MatchString(v.HeadSHA) || !sha.MatchString(v.BaseSHA) {
-		t.Errorf("verdict example needs schema 1 and a full head_sha and base_sha, got %v %q %q", v.Schema, v.HeadSHA, v.BaseSHA)
-	}
-	if v.Intent != "stated" && v.Intent != "missing" {
-		t.Errorf("verdict example intent %q", v.Intent)
-	}
-	if v.Risk == nil || !slices.Contains([]string{"low", "medium", "high"}, v.Risk.Level) || strings.TrimSpace(v.Risk.Reason) == "" {
-		t.Errorf("verdict example risk %+v", v.Risk)
-	}
-	if v.Coverage == nil || v.Coverage.Reviewed == nil || v.Coverage.Unreviewed == nil || len(v.Coverage.Reviewed) == 0 {
-		t.Errorf("verdict example coverage %+v", v.Coverage)
-	}
-	if v.Verdict != "approve" && v.Verdict != "request_changes" {
-		t.Errorf("verdict example verdict %q", v.Verdict)
-	}
 	where := regexp.MustCompile(`^[^:\s]+(:[1-9][0-9]*)?$`)
 	seen := map[string]bool{}
 	lineless, askUser := false, false
@@ -449,9 +395,8 @@ func TestReviewVerdict(t *testing.T) {
 		seen[f.Severity] = true
 		lineless = lineless || !strings.Contains(f.Where, ":")
 		askUser = askUser || f.Severity == "ask_user"
-		if !slices.Contains([]string{"blocking", "should_fix", "nit", "ask_user"}, f.Severity) || !where.MatchString(f.Where) || f.Text == "" ||
-			f.Confidence == nil || *f.Confidence < 80 || *f.Confidence > 100 {
-			t.Errorf("verdict example finding %+v", f)
+		if !where.MatchString(f.Where) {
+			t.Errorf("verdict example finding where %q", f.Where)
 		}
 	}
 	if !askUser || !seen["nit"] || !lineless {
@@ -460,6 +405,36 @@ func TestReviewVerdict(t *testing.T) {
 	// The example obeys the kernel's rule: changes exactly when a finding is blocking, should_fix or ask_user.
 	if changes := seen["blocking"] || seen["should_fix"] || seen["ask_user"]; (v.Verdict == "request_changes") != changes {
 		t.Errorf("verdict example says %s, but the verdict rule gives request_changes=%v", v.Verdict, changes)
+	}
+
+	// A skip verdict built by the reference's skip rule passes the kernel's rules too.
+	skip, err := parseKernelVerdict(skipVerdictExample)
+	if err != nil {
+		t.Fatalf("skip verdict fails the kernel's schema 1 rules: %v", err)
+	}
+	if skip.Verdict != "request_changes" || len(skip.Findings) != 1 || skip.Findings[0].Severity != "should_fix" ||
+		!strings.HasPrefix(skip.Findings[0].Text, "limitation: skipped: ") || *skip.Findings[0].Confidence != 100 ||
+		skip.Risk.Level != "medium" || !strings.Contains(skip.Risk.Reason, "skipped") ||
+		len(skip.Coverage.Reviewed) != 0 || len(skip.Coverage.Unreviewed) == 0 {
+		t.Errorf("skip verdict doesn't follow the reference's skip rule: %+v", skip)
+	}
+	// The checker is as strict as the kernel's parser.
+	for name, bad := range map[string]string{
+		"wrong-case finding key": strings.Replace(blocks[0][1], `"confidence"`, `"Confidence"`, 1),
+		"wrong-case top key":     strings.Replace(blocks[0][1], `"verdict"`, `"Verdict"`, 1),
+		"wrong-case risk key":    strings.Replace(blocks[0][1], `"level"`, `"Level"`, 1),
+		"blank coverage entry":   strings.Replace(skipVerdictExample, `"unreviewed": ["internal/client/retry.go"]`, `"unreviewed": ["internal/client/retry.go", " "]`, 1),
+		"null coverage entry":    strings.Replace(skipVerdictExample, `"unreviewed": ["internal/client/retry.go"]`, `"unreviewed": [null]`, 1),
+		"skip with no intent":    strings.Replace(skipVerdictExample, `"intent": "missing",`, ``, 1),
+		"skip with no risk":      strings.Replace(skipVerdictExample, `"level": "medium"`, `"level": "none"`, 1),
+		"approve with ask_user":  strings.Replace(blocks[0][1], `"request_changes"`, `"approve"`, 1),
+		"low confidence":         strings.Replace(blocks[0][1], `"confidence": 80`, `"confidence": 79`, 1),
+	} {
+		if bad == blocks[0][1] || bad == skipVerdictExample {
+			t.Errorf("%s: mutation didn't apply", name)
+		} else if _, err := parseKernelVerdict(bad); err == nil {
+			t.Errorf("%s: the checker accepts what the kernel refuses", name)
+		}
 	}
 
 	flatRef := flat(ref)
@@ -474,7 +449,9 @@ func TestReviewVerdict(t *testing.T) {
 		"A report holds exactly one such block.",
 		"It holds no other `json review-verdict` block and no other quoted JSON whose top-level object has a `schema` key",
 		"All fields are required, with these exact lowercase names. Add no others, at any level: the kernel refuses an unknown key, and a change to the fields bumps `schema`.",
-		"The kernel's review lane tools take only `findings` and a `summary`, as review's SKILL.md maps them.",
+		"In a kernel review lane, the `approve` tool takes only a `summary` and `request_changes` takes only `findings`, as review's SKILL.md maps them.",
+		"Its `intent` is `stated` when the PR description or task states the intent, and `missing` otherwise.",
+		"Its `risk` level is `medium`, as for any unreviewed path, and its reason starts with `skipped: ` and the skip reason.",
 		"`schema`: the number `1`.",
 		"`head_sha`: the full 40-character lowercase `HEAD_SHA` that was reviewed, the PR head, never a branch name or short SHA.",
 		"In a kernel lane it must equal the head the kernel checked out, or the kernel refuses it.",
@@ -556,13 +533,14 @@ func TestReviewVerdict(t *testing.T) {
 		"Every committed-scope review ends in the typed verdict that `../review-core/references/verdict.md` defines",
 		"any `blocking`, `should_fix` or `ask_user` finding makes it `request_changes`, and unreviewed paths and limitations are marked `should_fix` findings.",
 		"Pre-existing findings stay out, as above.",
-		"| `verdict` `approve` | the `approve` tool, carrying nits only |",
-		"| `verdict` `request_changes` | the `request_changes` tool |",
-		"| `findings` | `findings`, each `severity`, `where` and `text` as in the verdict |",
-		"| the report, opening with the verdict summary and ending in the verdict block | `summary` |",
+		"Each tool takes one input, and the kernel refuses any other:",
+		"| `approve` | `approve` with `summary`: the report, opening with the verdict summary, listing its nits and ending in the verdict block |",
+		"| `request_changes` | `request_changes` with `findings`: each verdict finding's `severity`, `where` and `text` |",
+		"`approve` takes no findings, so its nits go in the summary text.",
+		"`request_changes` takes no summary, so the kernel renders its findings as the review's text.",
 		"Call `request_changes` exactly when the verdict has a `blocking`, `should_fix` or `ask_user` finding, and `approve` otherwise.",
 		"pass an `ask_user` finding as a `should_fix` whose `text` starts with `ask_user: `.",
-		"Don't add `confidence`, `schema` or any other field to the tool call.",
+		"Don't add `confidence`, `schema` or any other field to either tool call.",
 		"The Ask user group is for the user, not for the author or `pr-fix` to fix.",
 		"In committed scope, end with the verdict summary and the verdict block.",
 	)
@@ -574,6 +552,7 @@ func TestReviewVerdict(t *testing.T) {
 	}
 	pinned("review-pr/SKILL.md",
 		"A kernel review lane finishes through the brief's `approve` or `request_changes` tool, never `complete`,",
+		"`approve` takes only a `summary`, which holds the report, drafts and log entry, and `request_changes` takes only the verdict's `findings`.",
 		"A kernel report lane finishes through the brief's `complete`, including actual head, findings, postable drafts, tests, limitations and the verdict block.",
 		"proven pre-existing issues in touched code as `nit`, review-intent's ask-user findings and any limitation findings.",
 		"Dropped candidates stay out.",
@@ -735,4 +714,134 @@ func TestReviewDepthRules(t *testing.T) {
 	if strings.Contains(read("review-pr/SKILL.md"), "regardless of earlier clean heads") {
 		t.Error("review-pr still asks for a full review regardless of earlier clean heads")
 	}
+}
+
+// skipVerdictExample is the verdict a review skipped on a closed PR ends in,
+// by verdict.md's skip rule.
+const skipVerdictExample = `{
+  "schema": 1,
+  "head_sha": "3f9c2ab0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6",
+  "base_sha": "8e1d0c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d",
+  "verdict": "request_changes",
+  "intent": "missing",
+  "risk": {"level": "medium", "reason": "skipped: the PR is closed, so nothing was reviewed."},
+  "findings": [
+    {
+      "severity": "should_fix",
+      "where": "internal/client/retry.go",
+      "text": "limitation: skipped: the PR is closed.",
+      "confidence": 100
+    }
+  ],
+  "coverage": {"reviewed": [], "unreviewed": ["internal/client/retry.go"]}
+}`
+
+type kernelFinding struct {
+	Severity   string `json:"severity"`
+	Where      string `json:"where"`
+	Text       string `json:"text"`
+	Confidence *int   `json:"confidence"`
+}
+
+// kernelVerdict is agent-kernel's store.PRVerdict.
+type kernelVerdict struct {
+	Schema  int    `json:"schema"`
+	HeadSHA string `json:"head_sha"`
+	BaseSHA string `json:"base_sha"`
+	Verdict string `json:"verdict"`
+	Intent  string `json:"intent"`
+	Risk    *struct {
+		Level  string `json:"level"`
+		Reason string `json:"reason"`
+	} `json:"risk"`
+	Findings []kernelFinding `json:"findings"`
+	Coverage *struct {
+		Reviewed   []string `json:"reviewed"`
+		Unreviewed []string `json:"unreviewed"`
+	} `json:"coverage"`
+}
+
+// parseKernelVerdict holds a verdict block to the rules of agent-kernel's
+// worker.ParsePRVerdict and checkPRVerdict: exact keys at every level, full
+// SHAs, the allowed values, non-blank coverage entries and the approve rules.
+func parseKernelVerdict(raw string) (*kernelVerdict, error) {
+	exact := func(name string, obj json.RawMessage, keys ...string) error {
+		if obj == nil || string(obj) == "null" {
+			return nil
+		}
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(obj, &m); err != nil {
+			return fmt.Errorf("%s: %v", name, err)
+		}
+		for k := range m {
+			if !slices.Contains(keys, k) {
+				return fmt.Errorf("%s has unknown key %q", name, k)
+			}
+		}
+		return nil
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &top); err != nil {
+		return nil, err
+	}
+	if err := exact("the block", json.RawMessage(raw), "schema", "head_sha", "base_sha", "verdict", "intent", "risk", "findings", "coverage"); err != nil {
+		return nil, err
+	}
+	if err := exact("risk", top["risk"], "level", "reason"); err != nil {
+		return nil, err
+	}
+	if err := exact("coverage", top["coverage"], "reviewed", "unreviewed"); err != nil {
+		return nil, err
+	}
+	var findings []json.RawMessage
+	if f := top["findings"]; f != nil && string(f) != "null" {
+		if err := json.Unmarshal(f, &findings); err != nil {
+			return nil, err
+		}
+	}
+	for i, f := range findings {
+		if err := exact(fmt.Sprintf("finding %d", i+1), f, "severity", "where", "text", "confidence"); err != nil {
+			return nil, err
+		}
+	}
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.DisallowUnknownFields()
+	var v kernelVerdict
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	sha := regexp.MustCompile(`^[0-9a-f]{40}$`)
+	switch {
+	case v.Schema != 1:
+		return nil, fmt.Errorf("schema %d", v.Schema)
+	case !sha.MatchString(v.HeadSHA) || !sha.MatchString(v.BaseSHA):
+		return nil, errors.New("head_sha and base_sha must be full lowercase hex")
+	case !slices.Contains([]string{"approve", "request_changes"}, v.Verdict):
+		return nil, fmt.Errorf("verdict %q", v.Verdict)
+	case !slices.Contains([]string{"stated", "missing"}, v.Intent):
+		return nil, fmt.Errorf("intent %q", v.Intent)
+	case v.Risk == nil || !slices.Contains([]string{"low", "medium", "high"}, v.Risk.Level) || strings.TrimSpace(v.Risk.Reason) == "":
+		return nil, errors.New("risk needs a level and a reason")
+	case v.Findings == nil:
+		return nil, errors.New("findings is missing")
+	case v.Coverage == nil || v.Coverage.Reviewed == nil || v.Coverage.Unreviewed == nil:
+		return nil, errors.New("coverage needs reviewed and unreviewed lists")
+	}
+	for _, p := range slices.Concat(v.Coverage.Reviewed, v.Coverage.Unreviewed) {
+		if strings.TrimSpace(p) == "" {
+			return nil, errors.New("blank coverage entry")
+		}
+	}
+	held := false
+	for i, f := range v.Findings {
+		if !slices.Contains([]string{"blocking", "should_fix", "nit", "ask_user"}, f.Severity) || strings.TrimSpace(f.Where) == "" ||
+			strings.TrimSpace(f.Text) == "" || f.Confidence == nil || *f.Confidence < 80 || *f.Confidence > 100 {
+			return nil, fmt.Errorf("finding %d is invalid", i+1)
+		}
+		held = held || f.Severity != "nit"
+	}
+	if v.Verdict == "approve" && (held || len(v.Coverage.Unreviewed) > 0 || len(v.Coverage.Reviewed) == 0) {
+		return nil, errors.New("approve breaks the kernel's approve rules")
+	}
+	return &v, nil
 }
