@@ -80,8 +80,8 @@ A `pass` verdict means nothing in the Failures section. List every failure, not 
 pass should give the fixer everything to act on.
 
 Run the [report voice pass](../write-like-me/references/report-voice.md) on the verdict's prose
-before you hand it back. The `VERDICT:` line, headings, gate names, PASS, FAIL, TIMEOUT and N/A
-marks, exact commands, error output and locations stay byte for byte.
+before you hand it back. Headings, gate names, PASS, FAIL, TIMEOUT and N/A marks, exact commands,
+error output, locations and the Validation section stay byte for byte.
 
 ## Red flags
 
@@ -90,7 +90,8 @@ marks, exact commands, error output and locations stay byte for byte.
 - Marking a success criterion PASS without a test/command/observation behind it.
 - Reporting only the first failure when later gates also failed — the fixer needs the whole set.
 - Calling a run its timeout killed a FAIL, or rendering the verdict while a launched run is still going.
-- Shipping, merging, or invoking another skill — `validate` returns a verdict to its caller and stops.
+- Shipping, merging, or invoking another skill other than `write-like-me` for the report voice
+  pass — `validate` returns a verdict to its caller and stops.
 
 ## Verification checklist
 
