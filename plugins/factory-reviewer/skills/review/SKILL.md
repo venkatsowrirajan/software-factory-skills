@@ -16,7 +16,8 @@ Drop pre-existing findings from the author-facing findings and verdict, retain t
 Keep verified regressions and worsened defects.
 
 Review until clean: after the author or `pr-fix` commits fixes, pin the new head, verify each earlier
-finding against code and rerun the full base comparison. Do not edit the author's code yourself.
+finding against code and review the full `MERGE_BASE..HEAD_SHA` diff again. Do not edit the
+author's code yourself.
 Return actionable findings to the fix round, do not loop on an unchanged head. An unresolved
 disagreement after three cycles is an open question, not a clean result.
 

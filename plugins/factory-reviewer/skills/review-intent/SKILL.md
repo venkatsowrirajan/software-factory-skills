@@ -50,9 +50,9 @@ Compare the diff from `MERGE_BASE` to `HEAD_SHA` with the asks, path by path:
 These are ordinary findings with evidence and confidence, scored and filtered by review-core like
 any other. Anchor them as `file:line` on the added lines. A finding with no added line to point
 at, such as a missing ask, anchors to the path alone, as the verdict reference allows. Never drop
-it for lack of a line. Unrequested work is usually Important when it
-adds behavior, surface or upkeep, and a Suggestion when it only adds code. A simplification is a
-Suggestion unless the extra shape causes a concrete defect.
+it for lack of a line. Unrequested work is usually `should_fix` when it adds behavior, surface or
+upkeep, and a `nit` when it only adds code. A simplification is a `nit` unless the extra shape
+causes a concrete defect.
 
 ## 3. Ask-user class
 

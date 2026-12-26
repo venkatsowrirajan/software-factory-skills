@@ -63,7 +63,7 @@ take the same fields without `schema`, plus a `summary`.
 
 ## Mapping and verdict
 
-Core severity maps as Critical to `blocking`, Important to `should_fix` and Suggestion to `nit`.
+Core severities are already `blocking`, `should_fix` and `nit`, so findings keep them unchanged.
 The wrapper decides which findings it reports, and its own rules say how pre-existing ones enter.
 Two kinds of `should_fix` finding aren't for the author to fix:
 

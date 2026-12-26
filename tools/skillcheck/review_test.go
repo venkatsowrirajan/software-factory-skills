@@ -735,15 +735,29 @@ func TestOneSeverityScale(t *testing.T) {
 	root := filepath.Join(filepath.Dir(file), "../..")
 	const dir = "plugins/factory-reviewer/skills/"
 	old := regexp.MustCompile(`\b(Critical|Important|Suggestions?)\b`)
-	for _, name := range []string{
-		"review-core/SKILL.md", "review-core/references/severity.md", "review/SKILL.md",
+	// Plain English uses of the old words in the role prompts, not severity tags.
+	prose := strings.NewReplacer("Critical assumptions", "", "Identify Critical Gaps", "",
+		"Important error conditions", "", "Important Considerations", "")
+	names := []string{
+		"review-core/SKILL.md", "review-core/references/severity.md",
+		"review-core/references/verdict.md", "review-intent/SKILL.md", "review/SKILL.md",
 		"review-pr/SKILL.md", "review-pr/references/review-log.md",
-	} {
+		"../../factory-worker/skills/pr-fix/SKILL.md",
+	}
+	roles, err := filepath.Glob(filepath.Join(root, dir, "review-core/agents/*.md"))
+	if err != nil || len(roles) == 0 {
+		t.Fatalf("no role prompts found: %v", err)
+	}
+	for _, r := range roles {
+		names = append(names, "review-core/agents/"+filepath.Base(r))
+	}
+	for _, name := range names {
 		body, err := os.ReadFile(filepath.Join(root, dir, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if m := old.FindString(string(body)); m != "" {
+		flat := strings.Join(strings.Fields(string(body)), " ")
+		if m := old.FindString(prose.Replace(flat)); m != "" {
 			t.Errorf("%s still uses the old severity name %q", name, m)
 		}
 	}
@@ -781,7 +795,14 @@ func TestReviewDepthRules(t *testing.T) {
 			"**Thorough** on the PR's first reviewed head and on the candidate-clean head",
 			"**Light** on the fix heads in between. Verify every earlier finding",
 			"static pass over the full `MERGE_BASE..HEAD_SHA` diff",
-			"If a light round finds nothing, that head is the candidate-clean head.",
+			"If a light round finds no `blocking` or `should_fix` finding, that head is the candidate-clean head.",
+			"add a `should_fix` finding whose text starts with `limitation: ` and says the thorough round didn't run",
+			"including the fault injection the testing reference requires and the faults for each candidate bug",
+			"When nothing tells you which kind of head this is, run thorough.",
+			"Only the thorough row's extra faults wait for the thorough round.",
+			"Both `blocking` and `should_fix` findings block a clean result and the merge recommendation.",
+			"A `blocking` finding, an ask-user finding and a limitation finding have no such limit.",
+			"If the merged tree has conflicts, report that as a limitation instead.",
 			"a light round never ends `clean`",
 			"a new `should_fix` must be in lines changed since `LAST_SHA`, a regression since `LAST_SHA`, " +
 				"or a same-class sibling of a current finding",
@@ -791,17 +812,23 @@ func TestReviewDepthRules(t *testing.T) {
 		"review-core/references/adversarial-testing.md": {
 			"Don't rerun the full suite CI already passed.",
 			"on the merged tree",
-			"tests of only the packages the diff touches",
+			"The citation replaces only the full suite. Always run the repo's vet or lint step",
+			"on the merged tree and the tests of only the packages the diff touches",
+			"When `git merge-tree` exits 1, the tree has conflicts: report a limitation and don't vet or test that tree.",
 			"Fault injection and targeted mutant tests still run.",
 			"Only when it fails there, run it on `MERGE_BASE`",
 			"fault injection is required when the diff touches I/O, locks, shared state, lifecycle transitions " +
 				"or parsing of untrusted data",
 		},
+		"review/SKILL.md": {
+			"Call `request_changes` exactly when the verdict has a `blocking` or `should_fix` finding",
+		},
 		"review-core/SKILL.md": {
 			"Always select `code-reviewer` and `silent-failure-hunter`.",
 			"Add `git-history` and `prior-pr-history` only when",
 			"but only when the diff touches security, concurrency or persistence paths",
-			"don't repeat the author's sweep",
+			"check the sibling sites and side findings the author lists, then run a cheap pattern search",
+			"for unlisted siblings, even when the author gave a list",
 		},
 	}
 	for name, want := range pins {

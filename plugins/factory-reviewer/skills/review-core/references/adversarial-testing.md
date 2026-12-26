@@ -17,11 +17,13 @@ trace is enough.
 
 Don't rerun the full suite CI already passed. Cite green CI on the PR's current head, its merge ref,
 or the dev lane's latest checks_passed record when the caller supplies one that covers the current
-head on the current base tip. Either way, run the repo's vet or lint step (`go vet ./...` in Go) on
-the merged tree, which you can build with `git merge-tree --write-tree "$BASE_SHA" "$HEAD_SHA"` and
-`git archive` into scratch. Without such a citation, also run the tests of only the packages the
-diff touches, including the PR's own tests. Fault injection and targeted mutant tests still run.
-Record which CI run or checks record you cited, or why none applied.
+head on the current base tip. The citation replaces only the full suite. Always run the repo's vet
+or lint step (`go vet ./...` in Go) on the merged tree and the tests of only the packages the diff
+touches, including the PR's own tests. Build the merged tree with
+`git merge-tree --write-tree "$BASE_SHA" "$HEAD_SHA"` and `git archive` it into scratch. When
+`git merge-tree` exits 1, the tree has conflicts: report a limitation and don't vet or test that
+tree. Fault injection and targeted mutant tests still run. Record which CI run or checks record
+you cited, or why none applied.
 
 For `REVIEW_SCOPE=uncommitted`, `HEAD_SHA` and `MERGE_BASE` both identify committed `HEAD`, not the
 staged, unstaged or untracked changes under review. This method does not copy those changes into a

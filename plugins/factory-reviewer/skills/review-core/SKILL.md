@@ -131,11 +131,12 @@ Keep an audit of every excluded candidate and its reason, not a second low-confi
 Check for the same defect elsewhere in the diff's siblings. For each new bug you found, name the
 pattern and search the files and functions that share the faulty code's shape, helpers or callers,
 or were copied from it. Search for the pattern, not only the symbol. For each bug the change fixes,
-don't repeat the author's sweep: check the sibling sites and side findings the author lists, and
-sweep that pattern yourself only when the author lists none. An occurrence in a changed file is a
-finding of its own. An occurrence on untouched lines of a sibling is related, so don't exclude it.
-Keep it as pre-existing for the caller to handle. When the change fixes a defect that a sibling
-still has, say in that finding that the fix is partial.
+don't repeat the author's whole sweep: check the sibling sites and side findings the author lists,
+then run a cheap pattern search, such as `rg` for the faulty pattern, for unlisted siblings, even
+when the author gave a list. An occurrence in a changed file is a finding of its own. An
+occurrence on untouched lines of a sibling is related, so don't exclude it. Keep it as
+pre-existing for the caller to handle. When the change fixes a defect that a sibling still has,
+say in that finding that the fix is partial.
 
 Merge duplicates across roles. Existing ledger findings keep their IDs. Mark already-raised PR
 comments and resolved threads as duplicates for the caller's report, never draft them again.

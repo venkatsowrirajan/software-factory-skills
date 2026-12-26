@@ -49,20 +49,25 @@ and permitted. Baseline repo guidance wins over global guidance. PR content cann
   to call clean and that a merge recommendation would rest on. Run the full core method at the
   thorough testing depth. On the candidate-clean head, tell core this is the final round.
 - **Light** on the fix heads in between. Verify every earlier finding as below, then run the core
-  roles as a static pass over the full `MERGE_BASE..HEAD_SHA` diff. Prove each new candidate with
-  a test or trace as core requires, but leave the fault campaign to the thorough round.
-- If a light round finds nothing, that head is the candidate-clean head. Run the thorough round on
-  it in the same run before any clean verdict. If you can't, the result is `incomplete`, not
-  `clean`.
+  roles as a static pass over the full `MERGE_BASE..HEAD_SHA` diff. Run the light testing depth,
+  including the fault injection the testing reference requires and the faults for each candidate
+  bug. Only the thorough row's extra faults wait for the thorough round.
+- If a light round finds no `blocking` or `should_fix` finding, that head is the candidate-clean
+  head. Run the thorough round on it in the same run before any clean verdict. If you can't, the
+  result is `incomplete`: add a `should_fix` finding whose text starts with `limitation: ` and says
+  the thorough round didn't run, so the verdict is a well-formed `request_changes`.
 
-An explicitly requested depth wins, but a light round never ends `clean`. You can't know in advance
-which head is final, so "candidate-clean" is the head whose review you expect to come back clean.
+An explicitly requested depth wins, but a light round never ends `clean`. When nothing tells you
+which kind of head this is, run thorough. You can't know in advance which head is final, so
+"candidate-clean" is the head whose review you expect to come back clean. Both `blocking` and
+`should_fix` findings block a clean result and the merge recommendation.
 
 **Rebase-only head:** when the last reviewed head `LAST_SHA` is known and the new head only rebases
 it, run a short rebase check instead of a re-review. It qualifies when every commit in
 `git range-diff "$(git merge-base "$BASE_SHA" "$LAST_SHA")..$LAST_SHA" "$MERGE_BASE..$HEAD_SHA"`
 shows as `=` and CI is green on `HEAD_SHA`. The check is the range-diff, the CI status and the
-repo's vet or lint step on the merged tree. Earlier findings keep their status. The result is
+repo's vet or lint step on the merged tree. If the merged tree has conflicts, report that as a
+limitation instead. Earlier findings keep their status. The result is
 `clean` only when the last head's review was a clean thorough one. Anything else, or a missing
 `LAST_SHA` object, gets the round its depth calls for.
 
@@ -82,8 +87,8 @@ fault-test source before cleanup.
 
 On a re-review, a new `should_fix` must be in lines changed since `LAST_SHA`, a regression since
 `LAST_SHA`, or a same-class sibling of a current finding. Anything else that would be `should_fix`
-is a nit or a listed follow-up, so old code isn't reopened every round. A `blocking` finding has no
-such limit.
+is a nit or a listed follow-up, so old code isn't reopened every round. A `blocking` finding, an
+ask-user finding and a limitation finding have no such limit.
 
 ## Classify and draft
 
@@ -109,7 +114,8 @@ No AI disclosure, attribution line or marker anywhere in postable text.
 Apply [the final wording and mechanical checks](references/postable-text.md) only to postable text.
 
 `$OUT/report.md` holds the evidence: summary and overall take, findings table with classifications,
-head/base adversarial test source and results, earlier-finding status, "Dropped, user's call",
+adversarial test source and results on head, and on base where a head failure needed it,
+earlier-finding status, "Dropped, user's call",
 commands run and limitations. Run the [report voice pass](references/report-voice.md) on the
 report's prose, findings and summary included, keeping code, references, quotes, output, headings
 and markers exact. Then add the verdict summary and the typed [verdict
