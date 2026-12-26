@@ -84,9 +84,11 @@ comment, `git log` and `git blame` for its history, the repo's own test command.
    gates this check run already covered. In a follow-up round the criteria are the
    `## Success criteria` section of the original task, which the round's brief repeats, plus each
    review item and check this round fixes. Fix any criterion it reports as FAIL, then invoke
-   `validate` again, until its verdict is `pass`. Invoke the
-   `write-like-me` skill for each commit message, keeping the repo's commit conventions. Commit each
-   coherent fix and leave the worktree clean.
+   `validate` again, until its verdict is `pass`. When a criteria fix edits code, run the full check
+   command again before you commit. A criterion you can't meet inside this round is a blocker: report
+   it with `blocked`, or with `needs_decision` when it needs the author's call, rather than looping.
+   Invoke the `write-like-me` skill for each commit message, keeping the repo's commit conventions.
+   Commit each coherent fix and leave the worktree clean.
 
 ## Your report
 

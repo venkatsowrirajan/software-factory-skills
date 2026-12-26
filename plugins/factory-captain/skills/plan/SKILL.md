@@ -17,9 +17,9 @@ downstream). It does not invoke either.
 
 1. **Ground in the codebase first.** Read the clarified artifact (`clarify`'s requirements + success
    criteria), then explore the code (a sub-agent when the harness has one, otherwise inline) and
-   use its **essential files and `file:line` citations** as the starting set for the existing
-   patterns, conventions, and integration points this work touches. Cite each finding as
-   `path/to/file.ext:line` — the blueprint
+   use what it turns up (the **essential files and `file:line` citations**) as the starting set
+   for the existing patterns, conventions, and integration points this work touches. Cite each
+   finding as `path/to/file.ext:line` — the blueprint
    is built on what's actually there, not what you assume. Copy the clarified artifact's Success
    criteria into the plan **verbatim** under a `## Success criteria` heading. Don't reword, merge or
    drop an item. `implement` builds to that section and `validate` checks the change against it.
