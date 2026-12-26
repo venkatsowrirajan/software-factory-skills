@@ -799,6 +799,7 @@ func TestReviewDepthRules(t *testing.T) {
 			"add a `should_fix` finding whose text starts with `limitation: ` and says the thorough round didn't run",
 			"including the fault injection the testing reference requires and the faults for each candidate bug",
 			"When nothing tells you which kind of head this is, run thorough.",
+			"suggested event (`COMMENT`, or `APPROVE` only when no `blocking` or `should_fix` item or review limitation remains)",
 			"Only the thorough row's extra faults wait for the thorough round.",
 			"Both `blocking` and `should_fix` findings block a clean result and the merge recommendation.",
 			"A `blocking` finding, an ask-user finding and a limitation finding have no such limit.",
