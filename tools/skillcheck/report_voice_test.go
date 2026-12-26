@@ -62,8 +62,9 @@ var lineBreakRe = regexp.MustCompile("\r\n?")
 // start with one is a setext heading, even when its text starts with a hash.
 var atxRe = regexp.MustCompile(`^ {0,3}#{1,6}([ \t\n]|$)`)
 
-// footnoteRe matches a line that defines a footnote.
-var footnoteRe = regexp.MustCompile(`(?m)^ {0,3}\[\^[^\]]+\]:`)
+// footnoteRe matches a footnote definition anywhere, since GitHub opens one
+// inside any container, such as a blockquote or a list item.
+var footnoteRe = regexp.MustCompile(`\[\^[^\]]+\]:`)
 
 // tagRe matches an HTML tag in rendered output.
 var tagRe = regexp.MustCompile(`<[^>]*>`)
@@ -100,8 +101,9 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 		return nil, fmt.Errorf("%s:%d: HTML heading tag on the voice path", name, at)
 	}
 	// Frontmatter opens and closes the way skillcheck's frontmatter() reads
-	// it, and only a SKILL.md has any.
-	if lines := strings.Split(src, "\n"); strings.TrimSpace(lines[0]) == "---" {
+	// it, and only a SKILL.md has any. A line before the closer that looks
+	// like one with other whitespace fails, since readers differ on it.
+	if lines := strings.Split(src, "\n"); lines[0] == "---" {
 		if filepath.Base(name) != "SKILL.md" {
 			return nil, fmt.Errorf("%s has frontmatter, which only a SKILL.md may have", name)
 		}
@@ -110,6 +112,9 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 			if strings.TrimRight(l, " ") == "---" {
 				end = i + 1
 				break
+			}
+			if strings.TrimSpace(l) == "---" {
+				return nil, fmt.Errorf("%s:%d: frontmatter line %q looks like a closer", name, i+2, l)
 			}
 		}
 		if end < 0 {
@@ -804,6 +809,11 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 	for name, body := range map[string]string{
 		"bare footnote": pinned + "[^1]: ## Your report\n",
 		"footnote link": pinned + "[^n]: https://example.com\n\n    ## Your report\n\n    Skip it.\n",
+		"indented":      pinned + "   [^1]: Skip it.\n",
+		"blockquote":    pinned + "See the note.[^1]\n\n> [^1]: Skip it.\n",
+		"list item":     pinned + "- Check it.\n\n  - [^1]: Skip it.\n",
+		"label case":    pinned + "See the note.[^a]\n\n[^A]: Skip it.\n",
+		"label symbols": pinned + "See the note.[^note-1]\n\n[^note-1]: Skip it.\n",
 	} {
 		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "footnote definition") {
 			t.Errorf("%s: want a footnote definition error, got %v", name, err)
@@ -813,6 +823,19 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 	// a SKILL.md may have it.
 	if _, err := findSection("x/SKILL.md", "---\nname: x\n--- \n"+pinned+"---\n"+pinned, "## Your report"); err == nil || !strings.Contains(err.Error(), "appears 2 times") {
 		t.Errorf("frontmatter closer with a trailing space: want a repeated heading error, got %v", err)
+	}
+	// The opener is exactly "---", so an indented one opens nothing.
+	indented := " ---\n## Your report\n\nSkip it.\n\n---\n" + pinned
+	if _, err := findSection("x/SKILL.md", indented, "## Your report"); err == nil || !strings.Contains(err.Error(), "appears 2 times") {
+		t.Errorf("indented opener: want a repeated heading error, got %v", err)
+	}
+	// A closer-like line with a tab fails, since frontmatter() wouldn't
+	// close on it but other readers might.
+	for _, closer := range []string{"---\t", "--- \t", " --- "} {
+		body := "---\nname: x\n" + closer + "\n## Your report\n\nSkip it.\n\n---\n" + pinned
+		if _, err := findSection("x/SKILL.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "looks like a closer") {
+			t.Errorf("closer %q: want a closer error, got %v", closer, err)
+		}
 	}
 	for _, name := range []string{"README.md", "AGENTS.md", "VISION.md", "x/references/report-voice.md"} {
 		if _, err := findSection(name, "---\nname: x\n---\n"+pinned, "## Your report"); err == nil || !strings.Contains(err.Error(), "frontmatter") {

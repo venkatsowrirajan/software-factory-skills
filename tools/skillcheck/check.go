@@ -723,7 +723,7 @@ func checkSkillFile(root, dir string, e entry, bad func(string, ...any)) {
 func frontmatter(body string) (skillMeta, error) {
 	var m skillMeta
 	lines := strings.Split(body, "\n")
-	if strings.TrimSpace(lines[0]) != "---" {
+	if strings.TrimRight(lines[0], "\r") != "---" {
 		return m, fmt.Errorf("does not start with ---")
 	}
 	for i, l := range lines[1:] {
