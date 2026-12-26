@@ -1,15 +1,15 @@
 ---
 name: to-tickets
-description: Break a plan, spec, or the current conversation into a set of tracer-bullet tickets, each declaring its blocking edges, written as one local file per ticket.
-disable-model-invocation: true
+description: Break a plan, spec, or the current conversation into tracer-bullet tickets, each declaring its blocking edges, when the work needs more than one PR or lane. Use after `plan` when its Build Sequence spans several PRs, or when the user asks for tickets or issues. Writes one local file per ticket, and files them in an issue tracker only when the user chose one.
 ---
 
 # To Tickets
 
 Split a plan, spec or conversation into tickets that someone can pick up and build one at a time.
 Each ticket is a tracer bullet: a thin slice that works end to end. Each one lists the tickets that
-block it. This skill runs after `plan` and stops at local files. It does not build anything and does
-not publish the tickets anywhere.
+block it. This skill runs after `plan`, when the work needs more than one PR or lane. It writes local
+files, and files the tickets in an issue tracker only when the user chose one. It does not build
+anything, and it starts lanes only when the user asks.
 
 ## Process
 
@@ -68,7 +68,55 @@ should be merged or split. Revise until the user approves.
 
 ### 5. Write the tickets
 
-Write the approved tickets as one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers and titles it depends on. Use the template below: one ticket per file, never a single combined file. Don't publish them to an issue tracker. The user decides where they go next. Invoke the `write-like-me` skill for each ticket's prose. If the name is ambiguous, use any listed copy. They are identical.
+Invoke the `write-like-me` skill for each ticket's prose. If the name is ambiguous, use any listed
+copy. They are identical.
+
+Always write the approved tickets locally first, one file per ticket under
+`.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers
+first). Each file's "Blocked by" lists the numbers and titles it depends on. Use the template below:
+one ticket per file, never a single combined file. These files are the record that filing, handoff
+and reruns work from.
+
+Then decide where the tickets go. Take the first of these that applies:
+
+1. **A tracker the user named for this run**, such as "put these in Linear".
+2. **A standing choice the user stated**, such as a memory note that says "file tickets for repo X
+   in Linear team ENG".
+3. **Local files only.** Stop here.
+
+A GitHub remote, a logged-in `gh` or an installed Linear or Jira MCP server is never a choice on its
+own. If you see one but the user chose nothing, say in one line that you could file the tickets
+there, and stop. If the chosen tracker isn't available, stop and say what's missing, such as a `gh`
+login, the MCP tools, or the team or project. Never switch to another tracker.
+
+To file, follow [the tracker guide](references/trackers.md). In short:
+
+- File in `NN` order, so every "Blocked by" names a real id. Link the blocking edges the way the
+  tracker does, and fall back to body text where it can't, saying so.
+- Record each ticket's id in its **Tracker** line as soon as it's filed. Before filing a ticket
+  with no id, search the tracker for its marker. Never close, delete or reopen an issue.
+- On a failure, stop and don't roll back. Report what was filed, what failed and what wasn't
+  tried. A rerun picks up at the first ticket with no id.
+
+### 6. Hand the tickets to agent-kernel
+
+Do this only when the user asks agent-kernel to build the tickets. Each ticket is one lane. Pass
+the ticket file's text as the lane's task, not its path: `.scratch/` is untracked, so the lane's
+worktree doesn't have it.
+
+- Call `submit_task` once for each ticket with no open blocker.
+- For each blocked ticket, call `add_todo` with text that names the ticket file: its path and a
+  one-line title. Todo text is capped at 1000 bytes, so never paste the ticket itself. Set
+  `blocker` to the blocking ticket's lane id when there is exactly one blocker and it already has a
+  lane. Otherwise name the blocking tickets in free text. A free-text blocker never turns ready on
+  its own, so check those todos by hand.
+- Re-check a free-text todo when one of its blockers gets a lane or merges. If exactly one open
+  blocker is left and it has a lane, such as 03 waiting on 02 in a chain 01, 02, 03, call
+  `done_todo` on the old todo and add a new one blocked on that lane id.
+- When a todo turns ready, ask the user before you start it. Then pass its ticket file's text as
+  the `submit_task` task.
+- Don't stack a blocked ticket on its blocker's branch.
+- Record each lane id or todo id in the ticket's **Lane** line.
 
 ## Ticket template
 
@@ -81,6 +129,10 @@ Not a list of changes per layer.
 **Blocked by:** the numbers and titles of the tickets that gate this one, or "None".
 
 **Status:** ready
+
+**Tracker:** none, or the issue's id or URL once it's filed.
+
+**Lane:** none, or the agent-kernel lane or todo id once it's handed off.
 
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
@@ -96,4 +148,5 @@ that carries the decision and say it came from a prototype.
 - A blocking edge that doesn't really gate the work.
 - A wide refactor forced into one ticket instead of expand, migrate and contract.
 - A ticket named with words the code and docs don't use.
-- All the tickets in one file, or tickets published to an issue tracker.
+- All the tickets in one file.
+- Tickets filed in a tracker the user didn't choose, or filed twice on a rerun.

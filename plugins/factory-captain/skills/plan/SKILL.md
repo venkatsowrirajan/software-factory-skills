@@ -13,6 +13,9 @@ picks ONE approach and commits, then hands a plan to `implement`. It does **not*
 requirements (that's `clarify`, upstream) and does **not** write production code (that's `implement`,
 downstream). It does not invoke either.
 
+When the Build Sequence spans more than one PR, say that `to-tickets` can split it into tickets.
+Don't invoke it yourself.
+
 ## Process
 
 1. **Ground in the codebase first.** Read the clarified artifact (`clarify`'s requirements + success
