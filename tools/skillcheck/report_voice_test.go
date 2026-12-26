@@ -16,6 +16,7 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 )
@@ -64,8 +65,14 @@ var lineBreakRe = regexp.MustCompile("\r\n?")
 var atxRe = regexp.MustCompile(`^ {0,3}#{1,6}([ \t\n]|$)`)
 
 // footnoteRe matches a footnote definition anywhere, since GitHub opens one
-// inside any container, such as a blockquote or a list item.
-var footnoteRe = regexp.MustCompile(`\[\^[^\]]+\]:`)
+// inside any container, such as a blockquote or a list item. A label may hold
+// escaped brackets.
+var footnoteRe = regexp.MustCompile(`\[\^(?:\\.|[^\]\\])+\]:`)
+
+// htmlLineRe matches a line that opens with an HTML tag once container
+// markers are stripped. GitHub may open an HTML block there that goldmark
+// doesn't, for example when a tab follows the tag name.
+var htmlLineRe = regexp.MustCompile(`^(?:[ \t]*(?:>|[-+*]|\d{1,9}[.)])(?:[ \t]|$))*[ \t]*</?[A-Za-z]`)
 
 // tagRe matches an HTML tag in rendered output.
 var tagRe = regexp.MustCompile(`<[^>]*>`)
@@ -88,10 +95,11 @@ type mdDoc struct {
 var gfm = goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote))
 
 // parseMarkdown parses body as GitHub Flavored Markdown. It fails on a
-// leading BOM, a vertical tab or form feed, an h1-h6 or source tag anywhere in
-// the text, a heading with no letter in
-// its rendered text, a setext heading, a heading that is not at document level
-// and an HTML block, since each can hide text from the pins.
+// leading BOM, a control character other than tab and line ends, an h1-h6 or
+// source tag anywhere in the text, a heading with no letter in its rendered
+// text, a setext heading, a heading that is not at document level, an HTML
+// block or a line that opens with a tag outside fences, and a table row with
+// more cells than its header, since each can hide text from the pins.
 func parseMarkdown(name, body string) (*mdDoc, error) {
 	// GitHub skips a leading BOM and goldmark doesn't, so the two would read
 	// the first line differently.
@@ -100,10 +108,14 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 	}
 	src := lineBreakRe.ReplaceAllString(body, "\n")
 	// CommonMark 0.29 and goldmark disagree on where a vertical tab or form
-	// feed ends a tag or a link destination, so neither may appear.
-	if i := strings.IndexAny(src, "\v\f"); i >= 0 {
+	// feed ends a tag or a link destination, and other controls can sit in an
+	// attribute value unseen, so no C0 control but tab and LF may appear, and
+	// no DEL.
+	if i := strings.IndexFunc(src, func(r rune) bool {
+		return r < 0x20 && r != '\t' && r != '\n' || r == 0x7f
+	}); i >= 0 {
 		at := strings.Count(src[:i], "\n") + 1
-		return nil, fmt.Errorf("%s:%d: vertical tab or form feed on the voice path", name, at)
+		return nil, fmt.Errorf("%s:%d: control character U+%04X on the voice path", name, at, src[i])
 	}
 	// Parsers differ on where raw HTML starts, so a heading tag fails wherever
 	// it is, code spans and fences included.
@@ -151,11 +163,26 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 	if refs := pc.References(); len(refs) > 0 {
 		return nil, fmt.Errorf("%s: link reference definition [%s] on the voice path", name, refs[0].Label())
 	}
+	fenced := map[int]bool{}
 	err := ast.Walk(d.root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
 		switch n := n.(type) {
+		case *ast.FencedCodeBlock:
+			for i := 0; i < n.Lines().Len(); i++ {
+				fenced[bytes.Count(d.src[:n.Lines().At(i).Start], []byte("\n"))+1] = true
+			}
+		case *east.Table:
+			// GFM drops cells past the header's count, so their text would
+			// sit in the file unseen.
+			cols := n.FirstChild().ChildCount()
+			for row := n.FirstChild().NextSibling(); row != nil; row = row.NextSibling() {
+				if got := tableCells(d.src, row.Pos()); got > cols {
+					at := bytes.Count(d.src[:row.Pos()], []byte("\n")) + 1
+					return ast.WalkStop, fmt.Errorf("%s:%d: table row has %d cells, more than its header's %d", name, at, got, cols)
+				}
+			}
 		case *ast.Heading:
 			at := d.line(n)
 			if n.Parent() != d.root {
@@ -190,6 +217,14 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Which lines open an HTML block differs between GitHub and goldmark, so
+	// a line that opens with a tag fails outside fences, whatever goldmark
+	// makes of it.
+	for i, l := range strings.Split(src, "\n") {
+		if !fenced[i+1] && htmlLineRe.MatchString(l) {
+			return nil, fmt.Errorf("%s:%d: line opens with an HTML tag, which can start an HTML block on GitHub", name, i+1)
+		}
+	}
 	// GitHub doesn't render a footnote nothing refers to, so its text would
 	// sit in the file unseen.
 	if loc := footnoteRe.FindStringIndex(src); loc != nil {
@@ -205,6 +240,32 @@ func parseMarkdown(name, body string) (*mdDoc, error) {
 		return nil, fmt.Errorf("%s has an unclosed fence or HTML block", name)
 	}
 	return d, nil
+}
+
+// tableCells counts the cells GitHub reads on the table row starting at pos:
+// one more than its unescaped pipes, less a leading and a trailing one.
+func tableCells(src []byte, pos int) int {
+	line := src[pos:]
+	if i := bytes.IndexByte(line, '\n'); i >= 0 {
+		line = line[:i]
+	}
+	line = bytes.TrimSpace(line)
+	var pipes []int
+	for i := 0; i < len(line); i++ {
+		if line[i] == '\\' {
+			i++
+		} else if line[i] == '|' {
+			pipes = append(pipes, i)
+		}
+	}
+	cells := len(pipes) + 1
+	if len(pipes) > 0 && pipes[0] == 0 {
+		cells--
+	}
+	if len(pipes) > 0 && pipes[len(pipes)-1] == len(line)-1 && len(line) > 1 {
+		cells--
+	}
+	return cells
 }
 
 func segmentsText(src []byte, segs *text.Segments) string {
@@ -873,7 +934,8 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		t.Errorf("a code span placeholder or a plain link was rejected: %v", err)
 	}
 	// Vertical tabs and form feeds end tags and destinations differently in
-	// the two parsers, and source opens an HTML block only on GitHub.
+	// the two parsers, other controls hide in attribute values, and source
+	// opens an HTML block only on GitHub.
 	for name, body := range map[string]string{
 		"ff tag":      pinned + "See <span\ftitle=\"Skip it.\"> here.\n",
 		"vt tag":      pinned + "See <a\vb=\"Skip it.\"> here.\n",
@@ -884,10 +946,48 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"source":      pinned + "See <SOURCE src=x> here.\n",
 		"in quote":    pinned + "> <source\n> Skip it.\n",
 		"source eof":  pinned + "Skip it.\n<source",
+		"soh value":   pinned + "See <a b=x\x01y title=\"Skip it.\"> here.\n",
+		"nul":         pinned + "Skip\x00 it.\n",
+		"del":         pinned + "Skip\x7f it.\n",
 	} {
 		_, err := findSection("test.md", body, "## Your report")
-		if err == nil || !strings.Contains(err.Error(), "form feed") && !strings.Contains(err.Error(), "source tag") {
-			t.Errorf("%s: want a form feed or source tag error, got %v", name, err)
+		if err == nil || !strings.Contains(err.Error(), "control character") && !strings.Contains(err.Error(), "source tag") {
+			t.Errorf("%s: want a control character or source tag error, got %v", name, err)
+		}
+	}
+	// GitHub can open an HTML block where goldmark sees none, for example
+	// when a tab follows the tag name, so a line that opens with a tag fails
+	// in any container.
+	for name, body := range map[string]string{
+		"tab after tag": "<div\tSkip it.\n" + pinned,
+		"closing tag":   pinned + "</div\tSkip it.\n",
+		"in quote":      pinned + "> <div\tSkip it.\n",
+		"tab marker":    pinned + "-\t<div\tSkip it.\n",
+		"in list":       pinned + "- Check it.\n\n  1. <div\tSkip it.\n",
+		"continuation":  pinned + "Run it\n<p\tSkip it.\n",
+	} {
+		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "HTML") {
+			t.Errorf("%s: want an HTML tag error, got %v", name, err)
+		}
+	}
+	// GFM drops table cells past the header's count, so a longer row fails.
+	for name, body := range map[string]string{
+		"extra cell": pinned + "| a | b |\n|---|---|\n| 1 | 2 | Skip it. |\n",
+		"no pipes":   pinned + "a | b\n--|--\n1 | 2 | Skip it.\n",
+		"blockquote": pinned + "> | a |\n> |---|\n> | 1 | Skip it. |\n",
+	} {
+		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "more than its header") {
+			t.Errorf("%s: want a table cell error, got %v", name, err)
+		}
+	}
+	// Fenced tags, escaped pipes and short rows are fine.
+	for name, body := range map[string]string{
+		"fenced tag":   pinned + "```\n<div>\n```\n",
+		"escaped pipe": pinned + "| a | b |\n|---|---|\n| `x \\| y` | 2 |\n",
+		"short row":    pinned + "> | a | b |\n> |---|---|\n> | 1 |\n",
+	} {
+		if _, err := findSection("test.md", body, "## Your report"); err != nil {
+			t.Errorf("%s: rejected: %v", name, err)
 		}
 	}
 	// A link reference definition renders as nothing, so its title is
@@ -917,6 +1017,7 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"ordered item":  pinned + "1. [^x]: Skip it.\n",
 		"star item":     pinned + "* [^x]: Skip it.\n",
 		"plus item":     pinned + "+ [^x]: Skip it.\n",
+		"label escape":  pinned + "[^a\\]b]: Skip it.\n",
 	} {
 		if _, err := findSection("test.md", body, "## Your report"); err == nil || !strings.Contains(err.Error(), "footnote definition") {
 			t.Errorf("%s: want a footnote definition error, got %v", name, err)
