@@ -35,6 +35,6 @@ By default, review unstaged changes from `git diff`. The caller may specify diff
 Report under the review skill's shared contract:
 
 - Score each finding 0-100 for confidence and surface **only those ≥ 80** — drop speculative or low-confidence items rather than listing them.
-- Tag each surviving finding with a severity, a separate axis from confidence: **Critical** (must fix) / **Important** (should fix) / **Suggestion** (optional).
+- Tag each surviving finding with a severity, a separate axis from confidence: **blocking** (serious harm, must fix) / **should_fix** (fix before merge) / **nit** (optional).
 - For each: `file:line`, the specific guideline rule or bug, and a concrete fix. If nothing clears the bar, confirm the code meets standards in a brief summary.
 - Advisory — surface findings with fixes; never block the PR. Filter aggressively: quality over quantity.

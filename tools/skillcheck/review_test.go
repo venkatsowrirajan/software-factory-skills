@@ -693,8 +693,8 @@ func TestReviewVerdict(t *testing.T) {
 		"A finding with no valid diff anchor gets no inline comment draft, but it stays a finding with a path-only `where`.",
 		"Everything else, including narrow, duplicate or <80-confidence candidates, goes to",
 		"Its findings are the regressions, worsened defects and earlier open items at their mapped severity,",
-		"A path-only Critical or Important finding goes in the review body instead, so it still reaches the author.",
-		"review body only for approach-level points, path-only Critical or Important findings, or a clean approval.",
+		"A path-only `blocking` or `should_fix` finding goes in the review body instead, so it still reaches the author.",
+		"review body only for approach-level points, path-only `blocking` or `should_fix` findings, or a clean approval.",
 		"That skip verdict takes its head, base and changed paths from the PR snapshot, since nothing is checked out.",
 	)
 	pinned("review-pr/references/review-log.md",
@@ -702,4 +702,117 @@ func TestReviewVerdict(t *testing.T) {
 		"**Closed or merged PR:** print `incomplete` with counts of 0 at the snapshot's head,",
 		"Every open ask-user finding in the verdict block is one of these, so `clean` holds exactly when the block's verdict is `approve`.",
 	)
+}
+
+// TestReviewPRContext pins the kernel's PR review context: the review role
+// starts review.pr lanes with review-pr, as captain report.pr lanes do.
+func TestReviewPRContext(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	body, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../registry.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reg struct {
+		Roles map[string]role `json:"roles"`
+	}
+	if err := json.Unmarshal(body, &reg); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"review.pr", "report.pr"} {
+		if got := reg.Roles["review"].Entry[c]; got != "review-pr" {
+			t.Errorf("role review: entry %s is %q, want review-pr", c, got)
+		}
+	}
+	if !knownContexts["review.pr"] {
+		t.Error("review.pr is not a known context")
+	}
+}
+
+// TestOneSeverityScale pins the reviewer's one severity scale, the kernel's
+// blocking, should_fix and nit, with should_fix blocking a clean result.
+func TestOneSeverityScale(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Join(filepath.Dir(file), "../..")
+	const dir = "plugins/factory-reviewer/skills/"
+	old := regexp.MustCompile(`\b(Critical|Important|Suggestions?)\b`)
+	for _, name := range []string{
+		"review-core/SKILL.md", "review-core/references/severity.md", "review/SKILL.md",
+		"review-pr/SKILL.md", "review-pr/references/review-log.md",
+	} {
+		body, err := os.ReadFile(filepath.Join(root, dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := old.FindString(string(body)); m != "" {
+			t.Errorf("%s still uses the old severity name %q", name, m)
+		}
+	}
+	body, err := os.ReadFile(filepath.Join(root, dir, "review-core/references/severity.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sev := strings.Join(strings.Fields(string(body)), " ")
+	for _, want := range []string{"| `blocking` |", "| `should_fix` |", "| `nit` |",
+		"Both `blocking` and `should_fix` block the merge recommendation"} {
+		if !strings.Contains(sev, want) {
+			t.Errorf("severity.md lacks %q", want)
+		}
+	}
+	if strings.Contains(sev, "pr-fix") || strings.Contains(sev, "without demonstrated merge-blocking harm") {
+		t.Error("severity.md still claims pr-fix shares it or calls the middle tier non-blocking")
+	}
+}
+
+// TestReviewDepthRules pins where review-pr spends thorough effort, how far a
+// re-review may reopen old code, and which tests a review may reuse from CI.
+func TestReviewDepthRules(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	dir := filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills")
+	read := func(name string) string {
+		t.Helper()
+		body, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(string(body)), " ")
+	}
+	pins := map[string][]string{
+		"review-pr/SKILL.md": {
+			"**Thorough** on the PR's first reviewed head and on the candidate-clean head",
+			"**Light** on the fix heads in between. Verify every earlier finding",
+			"static pass over the full `MERGE_BASE..HEAD_SHA` diff",
+			"If a light round finds nothing, that head is the candidate-clean head.",
+			"a light round never ends `clean`",
+			"a new `should_fix` must be in lines changed since `LAST_SHA`, a regression since `LAST_SHA`, " +
+				"or a same-class sibling of a current finding",
+			"is a nit or a listed follow-up",
+			"shows as `=` and CI is green on `HEAD_SHA`",
+		},
+		"review-core/references/adversarial-testing.md": {
+			"Don't rerun the full suite CI already passed.",
+			"on the merged tree",
+			"tests of only the packages the diff touches",
+			"Fault injection and targeted mutant tests still run.",
+			"Only when it fails there, run it on `MERGE_BASE`",
+			"fault injection is required when the diff touches I/O, locks, shared state, lifecycle transitions " +
+				"or parsing of untrusted data",
+		},
+		"review-core/SKILL.md": {
+			"Always select `code-reviewer` and `silent-failure-hunter`.",
+			"Add `git-history` and `prior-pr-history` only when",
+			"but only when the diff touches security, concurrency or persistence paths",
+			"don't repeat the author's sweep",
+		},
+	}
+	for name, want := range pins {
+		body := read(name)
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s lacks %q", name, w)
+			}
+		}
+	}
+	if strings.Contains(read("review-pr/SKILL.md"), "regardless of earlier clean heads") {
+		t.Error("review-pr still asks for a full review regardless of earlier clean heads")
+	}
 }

@@ -58,10 +58,10 @@ contract — do not emit raw 1-10 ratings as findings:
 - Turn a weak axis into a finding only when it is a real problem: score it 0-100 for confidence and
   surface **only those ≥ 80** (drop speculative concerns rather than listing them).
 - Suggest severity using the parent's impact-based vocabulary, independently of confidence.
-  Representable invalid states or weak encapsulation alone are not Critical. Trace a reachable
+  Representable invalid states or weak encapsulation alone are not `blocking`. Trace a reachable
   constructor, mutation or use path past existing runtime guards and show serious harm before
-  suggesting Critical. Optional compile-time guarantees without demonstrated functional harm are
-  Suggestions or are dropped.
+  suggesting `blocking`. Optional compile-time guarantees without demonstrated functional harm are
+  nits or are dropped.
 - For each: `file:line`, the invariant at risk, the reachable impact, and a concrete fix that won't overcomplicate the code.
   Note notable strengths briefly.
 - Return evidence and suggested severity to the parent. The parent checks impact and owns any lane

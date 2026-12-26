@@ -101,9 +101,9 @@ guidance takes precedence):
 Report under the review skill's shared contract:
 
 - Score each finding 0-100 for confidence and surface **only those ≥ 80** — drop speculative items.
-- Tag each with a severity, a separate axis from confidence: **Critical** (a silent failure, or a
-  broad catch that hides unrelated errors) / **Important** (a poor error message or an unjustified
-  fallback that masks the real problem) / **Suggestion** (missing context that could be more specific).
+- Tag each with a severity, a separate axis from confidence: **blocking** (a silent failure, or a
+  broad catch that hides unrelated errors) / **should_fix** (a poor error message or an unjustified
+  fallback that masks the real problem) / **nit** (missing context that could be more specific).
 - For each: `file:line`; what's wrong; the specific error types this could hide; the user/debugging
   impact; and a concrete fix with a corrected-code example.
 - Advisory — surface findings with fixes; never block the PR. Acknowledge error handling done well.

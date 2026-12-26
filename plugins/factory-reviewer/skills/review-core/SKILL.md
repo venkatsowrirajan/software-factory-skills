@@ -79,9 +79,12 @@ changes. A complete skip has a reason, an incomplete review has limitations.
 
 ## 2. Roles and independent passes
 
-Always select `code-reviewer`, `silent-failure-hunter`, `git-history` and `prior-pr-history`.
-Add `pr-test-analyzer` for tests, `type-design-analyzer` for types, `comment-analyzer` for docs or
-comments, and `security` for trust boundaries, parsing, auth or untrusted data.
+Always select `code-reviewer` and `silent-failure-hunter`. Add `pr-test-analyzer` for tests,
+`type-design-analyzer` for types, `comment-analyzer` for docs or comments, and `security` for trust
+boundaries, parsing, auth or untrusted data. Add `git-history` and `prior-pr-history` only when the
+diff is over about 300 changed lines or touches a file with a recent fix or revert. Check with
+`git diff --shortstat "$MERGE_BASE" "$HEAD_SHA"` and, for the changed paths,
+`git log --since=90.days -i -E --grep='fix|revert' --format='%h %s' "$MERGE_BASE" -- <paths>`.
 Caller-selected aspects restrict the selection. The eight role prompts are files in this skill's
 `agents/` folder, checked into this repository, not external skills.
 Cover every changed file with at least one role.
@@ -96,7 +99,9 @@ judgment calls, and **Spec**, quoting requirements and separating missing/partia
 unasked-for changes and incorrect implementations. Judge correctness, robustness, scalability and
 runtime performance in that order. When requested, add a read-only simplification pass for needless
 abstraction, dead code and duplication. Use the harness code-review agent when available. On Claude,
-also run `/code-review xhigh` on the same range when supported, without widening scope or authority.
+also run `/code-review xhigh` on the same range when supported, without widening scope or authority,
+but only when the diff touches security, concurrency or persistence paths, is over about 400
+changed lines, or the caller marks this the final round, the head it expects to call clean.
 
 On every review that isn't skipped, run the intent pass: read `../review-intent/SKILL.md` and run
 it on the same pinned range, intent and changed paths. Caller-selected aspects never drop it.
@@ -123,12 +128,14 @@ Unrelated pre-existing issues on untouched lines are excluded. A proven pre-exis
 touched path keeps its real confidence and classification for the caller to handle.
 Keep an audit of every excluded candidate and its reason, not a second low-confidence findings set.
 
-Check for the same defect elsewhere in the diff's siblings. For each bug you found and each bug the
-change fixes, name the pattern and search the files and functions that share the faulty code's
-shape, helpers or callers, or were copied from it. Search for the pattern, not only the symbol. An
-occurrence in a changed file is a finding of its own. An occurrence on untouched lines of a sibling
-is related, so don't exclude it. Keep it as pre-existing for the caller to handle. When the change
-fixes a defect that a sibling still has, say in that finding that the fix is partial.
+Check for the same defect elsewhere in the diff's siblings. For each new bug you found, name the
+pattern and search the files and functions that share the faulty code's shape, helpers or callers,
+or were copied from it. Search for the pattern, not only the symbol. For each bug the change fixes,
+don't repeat the author's sweep: check the sibling sites and side findings the author lists, and
+sweep that pattern yourself only when the author lists none. An occurrence in a changed file is a
+finding of its own. An occurrence on untouched lines of a sibling is related, so don't exclude it.
+Keep it as pre-existing for the caller to handle. When the change fixes a defect that a sibling
+still has, say in that finding that the fix is partial.
 
 Merge duplicates across roles. Existing ledger findings keep their IDs. Mark already-raised PR
 comments and resolved threads as duplicates for the caller's report, never draft them again.
@@ -144,10 +151,11 @@ review-intent), `confidence`, `file:line`, `side`, `axis` (Standards or Spec), `
 and `classification` (regression, worsened or pre-existing). Return review-intent's `reviewed` and
 `unreviewed` paths, its intent line and its risk level and reason, which the caller's verdict
 summary carries.
-Record test results on both revisions or explicit gaps. Worsened means an existing defect has
-demonstrably greater impact on head. If classification is unproved, report that gap and do not
-invent regression evidence. Include stable ledger history, excluded candidates, coverage,
-strengths, skip reasons and limitations separately. Missing evidence cannot produce a clean verdict.
+Record test results on head, and on base where a head failure needed it, or explicit gaps.
+Worsened means an existing defect has demonstrably greater impact on head. If classification is
+unproved, report that gap and do not invent regression evidence. Include stable ledger history,
+excluded candidates, coverage, strengths, skip reasons and limitations separately. Missing
+evidence cannot produce a clean verdict.
 
 Validate anchors mechanically against `git diff --unified=0 "$MERGE_BASE" "$HEAD_SHA"`: parse each
 `@@ -old,count +new,count @@` interval and require the path, side and line to lie within a nonempty

@@ -37,7 +37,7 @@ before emitting it.
 ## Kernel review lane
 
 The brief's output contract overrides standalone Markdown and advisory role wording. The parent
-validates impact before mapping the core's final severity. Build the verdict first, then finish
+validates impact before it assigns the final severity. Build the verdict first, then finish
 through the brief's verdict tool:
 
 | Verdict field | Kernel tool |
@@ -55,7 +55,7 @@ verdict tools go through the brief's reporting mechanism, such as `blocked`, nev
 
 ## Standalone report
 
-Emit a terse local report for the author or `pr-fix`, grouped Critical, Important, Suggestion, then
+Emit a terse local report for the author or `pr-fix`, grouped `blocking`, `should_fix`, `nit`, then
 Ask user. The Ask user group is for the user, not for the author or `pr-fix` to fix. Each item has
 its ID, confidence, `file:line`, evidence and concrete fix, or for Ask user the question. Keep
 Standards and Spec distinct. Include strengths and test limitations. Even when clean, emit the

@@ -58,9 +58,9 @@ Report under the review skill's shared contract:
 - Score each finding 0-100 for confidence and surface **only those ≥ 80** — drop "could be enhanced"
   polish rather than listing it.
 - Suggest severity using the parent's impact-based vocabulary, independently of confidence.
-  Factual inaccuracy alone does not make a comment Critical. Show the serious harm caused by relying
-  on it before suggesting Critical. A stale reference with no behavioral consequence is a Suggestion
-  or is dropped, not a blocking finding.
+  Factual inaccuracy alone does not make a comment `blocking`. Show the serious harm caused by
+  relying on it before suggesting `blocking`. A stale reference with no behavioral consequence is a
+  nit or is dropped, not a blocking finding.
 - For each: `file:line`, the specific problem, its concrete impact, and the fix (rewrite or remove). Note well-written
   comments worth keeping as examples.
 - Return evidence and suggested severity to the parent. The parent checks impact and owns any lane

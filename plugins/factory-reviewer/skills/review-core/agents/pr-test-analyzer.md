@@ -51,9 +51,9 @@ Report under the review skill's shared contract — gap or brittle test, not a c
 
 - Score each finding 0-100 for confidence that it's a real gap or a real quality problem, and surface
   **only those ≥ 80** (drop nice-to-have/completeness coverage rather than listing it).
-- Tag each with a severity, a separate axis from confidence: **Critical** (untested path that could
-  cause data loss, security issues, or system failures) / **Important** (untested business logic with
-  user-facing impact, or a test coupled to implementation) / **Suggestion** (edge case).
+- Tag each with a severity, a separate axis from confidence: **blocking** (untested path that could
+  cause data loss, security issues, or system failures) / **should_fix** (untested business logic
+  with user-facing impact, or a test coupled to implementation) / **nit** (edge case).
 - For each: `file:line`, exactly what the missing test should verify and why it matters, or why the
   existing test is brittle. Note what's well-tested briefly.
 - Advisory — surface findings with fixes; never block the PR.
