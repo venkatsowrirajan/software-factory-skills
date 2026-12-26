@@ -152,6 +152,10 @@ type Score struct {
 	// "passed" or why it failed. A task in Runs but not in Failed flickered:
 	// it failed and then passed on a rerun.
 	Runs map[string][]string `json:"runs,omitempty"`
+	// Gates is the kernel questions each task's last run answered for the
+	// user, as "question <id>: <answer>": deliver anyway, ship anyway or
+	// deliver without checks.
+	Gates map[string][]string `json:"gates,omitempty"`
 
 	FirstPass        *float64 `json:"first_pass"`
 	BlockingPerLane  *float64 `json:"blocking_per_lane"`

@@ -18,7 +18,11 @@ import (
 // it plays is named by submit's -title: "asks" asks a question until it is
 // answered, "flaky" does too but its first answer fails, "slow" and any
 // "slow..." never end, "blocked" parks blocked, "flicker" fails its first
-// lane and finishes the rest, and the rest finish. FAKE_AK_BROKEN=pin fails
+// lane and finishes the rest, and the rest finish. "sized", "limit" and
+// "nochecks" ask the kernel's diff-size, review-limit and no-checks question
+// until it gets the one answer of its options that lets the lane go on, as
+// ak does, and "gated" asks a kernel question whose options the runner
+// doesn't know, so every answer is refused. FAKE_AK_BROKEN=pin fails
 // skills pin, and FAKE_AK_BROKEN=supervise makes the supervisor exit.
 //
 // With FAKE_HC_DIR set, the supervisor starts a core of the home's hc session
@@ -84,9 +88,21 @@ status)
 	flicker) [ -f "$FAKE_AK_LOG.flickered" ] || { touch "$FAKE_AK_LOG.flickered"; state=failed; } ;;
 	blocked) state=parked why=blocked ;;
 	asks|flaky) [ -f "$AK_HOME/answered" ] || { state=parked why=decision q='[{"ID":7,"Question":"which one?","Status":"open"}]'; } ;;
+	sized|limit|nochecks|gated)
+		case "$title" in
+		sized) opts='"deliver anyway","split"' ;;
+		limit) opts='"ship anyway","give it N more rounds","fail"' ;;
+		nochecks) opts='"verify again","deliver without checks"' ;;
+		gated) opts='"wait"' ;;
+		esac
+		[ -f "$AK_HOME/answered" ] || { state=parked why=decision q='[{"ID":9,"Question":"over the limit?","Status":"open","Asker":"kernel","Options":['"$opts"']}]'; } ;;
 	esac
 	printf '[{"ID":"rev-1","Pack":"review","State":"done","Questions":null},{"ID":"lane-%s","Pack":"dev","State":"%s","ParkedReason":"%s","Questions":%s}]\n' "$title" "$state" "$why" "$q" ;;
 answer)
+	case "$title:$3" in
+	sized:"deliver anyway"|limit:"ship anyway"|nochecks:"deliver without checks") ;;
+	sized:*|limit:*|nochecks:*|gated:*) echo "ak: answer the $title question with one of its options" >&2; exit 1 ;;
+	esac
 	if [ "$title" = flaky ] && [ ! -f "$AK_HOME/failed-once" ]; then
 		touch "$AK_HOME/failed-once"; echo "ak: supervisor busy" >&2; exit 1
 	fi
@@ -412,6 +428,54 @@ func TestRunRetriesAFailedAnswer(t *testing.T) {
 	}
 	if s := res.Harness["copilot"]; answers != 2 || len(s.Failed) != 0 {
 		t.Fatalf("want the answer retried once and the lane done: %d answers, failed %v", answers, s.Failed)
+	}
+}
+
+func TestRunAnswersKernelGates(t *testing.T) {
+	log := fakePath(t)
+	root := packRepo(t, "asks", "sized", "limit", "nochecks")
+	res, err := Run(testConfig(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answers []string
+	for _, c := range calls(t, log) {
+		if strings.HasPrefix(c.args, "answer ") {
+			answers = append(answers, c.args)
+		}
+	}
+	want := []string{"answer lane-asks Decide yourself and record a ruling.", "answer lane-limit ship anyway",
+		"answer lane-nochecks deliver without checks", "answer lane-sized deliver anyway"}
+	if !reflect.DeepEqual(answers, want) {
+		t.Fatalf("answers\n%q\nwant\n%q", answers, want)
+	}
+	s := res.Harness["copilot"]
+	if len(s.Failed) != 0 || len(s.Infra) != 0 {
+		t.Fatalf("failed %v, infra %v", s.Failed, s.Infra)
+	}
+	wantGates := map[string][]string{"sized": {"question 9: deliver anyway"}, "limit": {"question 9: ship anyway"},
+		"nochecks": {"question 9: deliver without checks"}}
+	if !reflect.DeepEqual(s.Gates, wantGates) {
+		t.Fatalf("gates %v, want %v", s.Gates, wantGates)
+	}
+}
+
+func TestRunGivesUpOnARefusedAnswer(t *testing.T) {
+	log := fakePath(t)
+	root := packRepo(t, "gated")
+	res, err := Run(testConfig(root))
+	if err == nil || !strings.Contains(err.Error(), "infrastructure failures") {
+		t.Fatalf("want an infrastructure failure, got %v", err)
+	}
+	answers, cancelled := 0, false
+	for _, c := range calls(t, log) {
+		answers += strings.Count(c.args, "answer lane-gated "+answer)
+		cancelled = cancelled || c.args == "cancel lane-gated"
+	}
+	s := res.Harness["copilot"]
+	if answers != answerTries || !cancelled || !reflect.DeepEqual(s.Infra, []string{"gated"}) || len(s.Runs) != 0 || s.Gates != nil {
+		t.Fatalf("want %d refused answers, the lane cancelled and one infra run: %d answers, cancelled %v, score %+v",
+			answerTries, answers, cancelled, s)
 	}
 }
 
