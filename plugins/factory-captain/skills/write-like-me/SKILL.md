@@ -50,6 +50,12 @@ facts to claim or which actions to take.
 - **Edit.** Fix the misses and keep everything else as the user wrote it. Their
   own words beat a smoother version.
 
+## Reports
+
+When a report voice pass invokes this skill, rewrite only the prose it hands you. The pass
+keeps code, references, quotes, output, headings and machine-read markers exact and checks
+them afterwards.
+
 ## Fallback rules
 
 Use these only when there's no profile and no rules file.

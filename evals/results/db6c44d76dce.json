@@ -1,0 +1,81 @@
+{
+  "version": "db6c44d76dce",
+  "commit": "db6c44d76dce411ba76a1b12aa3d7087462a8238",
+  "pack": "96f3eafb5df3136263dce8b65709a8e50f7bd29a",
+  "date": "2026-12-25T08:19:42Z",
+  "tasks": [
+    "go-clip-utf8",
+    "go-json-flag",
+    "go-pass-env",
+    "go-since-days",
+    "go-sort-status",
+    "go-table-refactor",
+    "py-dedupe-space",
+    "py-note-limit",
+    "py-note-until",
+    "py-redact"
+  ],
+  "defs": {
+    "go-clip-utf8": {
+      "task": "a9626e520b4805eb0a1c1a597ae888183e511bdf",
+      "fixture": "6658c87e91fe18120655059efefed35e57a8fbcf"
+    },
+    "go-json-flag": {
+      "task": "c204142890a340b37e361775ceb246128aaa08ea",
+      "fixture": "6658c87e91fe18120655059efefed35e57a8fbcf"
+    },
+    "go-pass-env": {
+      "task": "df756f6517cec3690abed219013a8b01556ed9de",
+      "fixture": "6658c87e91fe18120655059efefed35e57a8fbcf"
+    },
+    "go-since-days": {
+      "task": "10b629ae58cde158e331b16ecf0636caed726d10",
+      "fixture": "6658c87e91fe18120655059efefed35e57a8fbcf"
+    },
+    "go-sort-status": {
+      "task": "90783f31125156663d8e72c4fed444c29b16eddb",
+      "fixture": "6658c87e91fe18120655059efefed35e57a8fbcf"
+    },
+    "go-table-refactor": {
+      "task": "c804a4ca007e4dea2879074e4752c44ad6245645",
+      "fixture": "6658c87e91fe18120655059efefed35e57a8fbcf"
+    },
+    "py-dedupe-space": {
+      "task": "d86b5747e15eaf55d8efceb69380c7b7ecdf0ec1",
+      "fixture": "aee9e200569c07da5bd47bacf3e343c2b711351c"
+    },
+    "py-note-limit": {
+      "task": "6f26c63e00a2715531f23b5e04a2773f018b93f1",
+      "fixture": "aee9e200569c07da5bd47bacf3e343c2b711351c"
+    },
+    "py-note-until": {
+      "task": "597f175c34c3636af3a941963c16c5b53599e986",
+      "fixture": "aee9e200569c07da5bd47bacf3e343c2b711351c"
+    },
+    "py-redact": {
+      "task": "609c7fd3601d7fd479f54c8f426a06301bf6eee6",
+      "fixture": "aee9e200569c07da5bd47bacf3e343c2b711351c"
+    }
+  },
+  "harness": {
+    "copilot": {
+      "tasks": 10,
+      "lanes": 10,
+      "checked": 10,
+      "first_passes": 10,
+      "blocking": 6,
+      "questions": 0,
+      "rulings": 5,
+      "failed": [],
+      "runs": {
+        "go-since-days": [
+          "timed out after 20 min",
+          "passed"
+        ]
+      },
+      "first_pass": 1,
+      "blocking_per_lane": 0.6,
+      "questions_per_lane": 0
+    }
+  }
+}

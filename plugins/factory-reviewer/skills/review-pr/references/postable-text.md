@@ -15,8 +15,10 @@ The voice rewrites wording only. It must not add, drop or reorder findings, chan
 prefixes or anchors, weaken evidence, or alter the requested fix. Only the voice skill reads the
 user's rules and profile. Ask it to return the banned-word list needed for checking along with its
 rewrite, outside postable text. If unavailable, say so and never claim personal-voice compliance.
-That note alone doesn't block `clean` or `APPROVE`, but check 2 is then incomplete, and an
-incomplete check 2 is a review limitation that does.
+Check 2 is then incomplete, and an incomplete check 2 is a review limitation. In review-pr that
+always applies, since every report ends with a review log entry that runs check 2, so the review
+log result can't be `clean` and the suggested event can't be `APPROVE`. In `review`, it blocks
+kernel `approve` only when the review has postable text to check.
 
 After rewriting, run mechanical checks, not just another prose read:
 

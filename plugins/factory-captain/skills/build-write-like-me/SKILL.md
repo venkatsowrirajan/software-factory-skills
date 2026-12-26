@@ -263,7 +263,8 @@ grep -c ';'  "${WRITE_LIKE_ME_PROFILE:-$HOME/.config/write-like-me/profile.md}"
 Then tell the invoker: where the profile is, what sources fed it, what you
 excluded (and why), and any gaps (e.g. "Slack wasn't usable, here's how to add
 it later"). Offer to draft a sample in one register so they can sanity-check the
-voice.
+voice. Run the [report voice pass](../write-like-me/references/report-voice.md) on
+that report, keeping paths, source names, counts and quoted examples exact.
 
 ---
 

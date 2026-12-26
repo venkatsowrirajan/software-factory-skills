@@ -91,7 +91,7 @@ Generate **3–5 ranked hypotheses** before testing any of them. Single-hypothes
 
 Each hypothesis must be **falsifiable**: state the prediction it makes.
 
-> Format: "If <X> is the cause, then <changing Y> will make the bug disappear / <changing Z> will make it worse."
+> Format: "If `<X>` is the cause, then `<changing Y>` will make the bug disappear / `<changing Z>` will make it worse."
 
 If you cannot state the prediction, the hypothesis is a vibe: discard or sharpen it.
 
@@ -150,4 +150,5 @@ Required before declaring done:
 - [ ] Siblings swept: every in-scope occurrence is fixed and tested, and the rest are side findings
 - [ ] All `[DEBUG-...]` instrumentation removed (`grep` the prefix)
 - [ ] Throwaway prototypes deleted (or moved to a clearly-marked debug location)
+- [ ] Run the [report voice pass](../write-like-me/references/report-voice.md) on the diagnosis report or `complete` summary, keeping repro commands, output and `file:line` references exact
 - [ ] Invoke `write-like-me` for commit messages, PR descriptions and review replies. State the hypothesis that turned out correct in the commit / PR message, so the next debugger learns

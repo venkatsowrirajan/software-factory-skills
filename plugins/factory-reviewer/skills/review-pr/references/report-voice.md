@@ -1,10 +1,13 @@
-# Voice pass on reports
+# Voice pass on review reports
 
-Every review-pr and review report gets a voice pass on its prose. That covers the report file, the
-lane's summary for summary-only briefs, kernel verdict text and the standalone report for the
-author. Postable drafts get the stricter [final pass](postable-text.md) instead.
+Every review-pr and review report gets the
+[report voice pass](../../write-like-me/references/report-voice.md) on its prose. That covers the
+report file, the lane's summary for summary-only briefs, kernel verdict text and the standalone
+report for the author. Postable drafts get the stricter
+[final pass](postable-text.md) instead. This file adds the review order, the review facts to
+freeze and what a missing voice skill blocks.
 
-Per VISION.md, this pass is unmeasured until review and review-pr have an eval suite.
+Per VISION.md, this pass is unmeasured until the voice skill has an eval suite.
 
 ## Order
 
@@ -20,38 +23,22 @@ Per VISION.md, this pass is unmeasured until review and review-pr have an eval s
 
 ## Freeze
 
-Before the pass, record the facts: finding IDs and order, severity, confidence, classification,
-path, side, line, test results and counts. Also record, byte for byte, every code span, fenced
-block, quoted passage and heading in the body. Then record these wherever they appear, inside
-backticks or not: SHAs, paths, `file:line` references, URLs, command and CI output, the brief's
-verdict field names and enum values, and the brief's Final counts section.
+On top of what the shared pass freezes, record the review facts: finding IDs and order, severity,
+confidence, classification, path, side, line, test results and counts.
 
 ## Rewrite
 
-Invoke the `write-like-me` skill on the prose: the summary and overall take, each finding's
-description, evidence and fix, earlier-finding status, the reasons under "Dropped, user's call",
-commands-run notes and limitations. Use the status update register. If the name is ambiguous, use
-any listed copy. They are identical.
-
-The voice changes wording only. Keep these exactly as they are:
-
-- Code, identifiers, commands, `file:line` references, SHAs, paths and URLs.
-- Command output and other error output, such as CI logs, stack traces and test failure text.
-- Quoted text from a reviewer, the PR or its author, and text from a worker, subagent, the kernel
-  or a tool that the report quotes as data.
-- Required headings and table columns.
-- Machine-read markers and fixed lines, such as the brief's Final counts section and the brief's
-  verdict field names and enum values.
+The shared pass covers the prose: the summary and overall take, each finding's description,
+evidence and fix, earlier-finding status, the reasons under "Dropped, user's call", commands-run
+notes and limitations.
 
 ## Check
 
-After the pass, compare the rewritten body with everything frozen. Compare every code span, fenced
-block, quoted passage, heading, SHA, path, `file:line` reference, URL, piece of command or CI
-output, verdict field name and value, and the Final counts section byte for byte with the frozen
-copy. Restore anything that changed and rewrite only the wording around it.
+Run the shared check, then compare the review facts above with the frozen copy.
 
 If the voice skill is unavailable, say so in the report and don't claim the report sounds like the
-user. That note on its own is about wording, so it is not a review limitation and doesn't block
-`clean` or `APPROVE`. Postable text differs: without the voice skill, postable-text check 2 has no
-banned-word list and is incomplete, and an incomplete check 2 is a review limitation that does
-block `clean` and `APPROVE`.
+user. In `review`, that note on its own is about wording, so it is not a review limitation and
+doesn't block kernel `approve` or a clean standalone report. In review-pr it always blocks. Every
+review-pr report ends with a review log entry that runs postable-text check 2, and without the
+voice skill check 2 has no banned-word list and is incomplete. An incomplete check 2 is a review
+limitation, so the review log result can't be `clean` and the suggested event can't be `APPROVE`.

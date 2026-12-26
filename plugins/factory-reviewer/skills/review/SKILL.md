@@ -66,9 +66,9 @@ using core severity prefixes and validated diff anchors, never to GitHub.
 
 ## Voice
 
-This applies to both the kernel review lane and the standalone report. Run the report voice pass
-in `../review-pr/references/report-voice.md` on the prose of every report and kernel verdict,
-findings and summary included, before it goes to the author or the kernel. For text explicitly
-intended to go out under the user's name, such as a reply on their PR thread or a PR description,
-apply the final-pass contract in `../review-pr/references/postable-text.md`. Both change wording
-only, not the findings.
+This applies to both the kernel review lane and the standalone report. Run the
+[report voice pass](../review-pr/references/report-voice.md) on the prose of every report and
+kernel verdict, findings and summary included, before it goes to the author or the kernel. For
+text explicitly intended to go out under the user's name, such as a reply on their PR thread or a
+PR description, apply the final-pass contract in `../review-pr/references/postable-text.md`. Both
+change wording only, not the findings.

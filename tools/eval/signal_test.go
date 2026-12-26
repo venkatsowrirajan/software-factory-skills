@@ -325,21 +325,23 @@ func runInterrupted(t *testing.T, cfg Config, log string, ready func() bool) (er
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	type ret struct {
-		err  error
-		took time.Duration
+		err error
+		end time.Time
 	}
 	done := make(chan ret, 1)
-	start := time.Now()
 	go func() {
 		_, err := RunContext(ctx, cfg)
-		done <- ret{err, time.Since(start)}
+		done <- ret{err, time.Now()}
 	}()
 	waitFor(t, 30*time.Second, "the moment to interrupt", ready)
+	// Time the stop from the interrupt, so slow setup on a loaded machine
+	// doesn't count against it.
+	start := time.Now()
 	cancel()
 	os.WriteFile(log+".go", nil, 0o644)
 	select {
 	case r := <-done:
-		return r.err, r.took
+		return r.err, r.end.Sub(start)
 	case <-time.After(60 * time.Second):
 		t.Fatal("the run didn't end after the interrupt")
 	}
