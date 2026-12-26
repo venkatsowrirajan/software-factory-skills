@@ -79,6 +79,13 @@
       "forked": true
     },
     {
+      "name": "review-intent",
+      "plugin": "factory-reviewer",
+      "job": "check a change against its stated intent and record ask-user findings, coverage and risk for review-core",
+      "load": "internal",
+      "source": null
+    },
+    {
       "name": "review",
       "plugin": "factory-reviewer",
       "job": "review a local code change for the author and report findings without posting",
@@ -143,8 +150,8 @@
       "entry": {"dev": "implement", "dev.follow": "pr-fix"}
     },
     "review": {
-      "skills": ["review", "review-core", "review-pr", "write-like-me"],
-      "entry": {"review": "review", "report.pr": "review-pr"}
+      "skills": ["review", "review-core", "review-intent", "review-pr", "write-like-me"],
+      "entry": {"review": "review", "review.pr": "review-pr", "report.pr": "review-pr"}
     },
     "captain": {
       "skills": ["clarify", "plan", "grill-me", "to-tickets", "diagnostic-reasoning", "validation-supervision", "build-write-like-me", "write-like-me"],

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -467,5 +468,379 @@ func TestReportVoicePass(t *testing.T) {
 		if !regexp.MustCompile("Reports from (the )?`?review`? and `?review-pr`?").MatchString(body) || !strings.Contains(body, "for now") {
 			t.Errorf("%s does not scope the report voice pass to review and review-pr", name)
 		}
+	}
+}
+
+// TestReviewVerdict pins the typed verdict that review and review-pr end in.
+// It follows the kernel's review contract, and kernel review lanes send it
+// through the approve and request_changes tools. Changing a field means
+// bumping "schema" and this test with it.
+func TestReviewVerdict(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	skills := filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills")
+	read := func(name string) string {
+		t.Helper()
+		body, err := os.ReadFile(filepath.Join(skills, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	pinned := func(name string, sentences ...string) {
+		t.Helper()
+		body := flat(read(name))
+		for _, want := range sentences {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s lacks %q", name, want)
+			}
+		}
+	}
+
+	ref := read("review-core/references/verdict.md")
+	blocks := regexp.MustCompile("(?s)\n```json review-verdict\n(.*?)\n```\n").FindAllStringSubmatch(ref, -1)
+	if len(blocks) != 1 {
+		t.Fatalf("verdict reference has %d review-verdict blocks, want one example", len(blocks))
+	}
+	type finding struct {
+		Severity string `json:"severity"`
+		Where    string `json:"where"`
+		Text     string `json:"text"`
+	}
+	var v struct {
+		Schema       *int      `json:"schema"`
+		Verdict      string    `json:"verdict"`
+		ReviewedHead string    `json:"reviewed_head"`
+		Findings     []finding `json:"findings"`
+	}
+	dec := json.NewDecoder(strings.NewReader(blocks[0][1]))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&v); err != nil {
+		t.Fatalf("verdict example does not match schema 1: %v", err)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(blocks[0][1]), &keys); err != nil {
+		t.Fatal(err)
+	}
+	if string(keys["findings"]) == "null" || v.Findings == nil {
+		t.Error("verdict example findings must be a list, not null")
+	}
+	// The reference itself quotes no other JSON with a top-level schema key.
+	schemaBlocks, fence := 0, []string(nil)
+	for _, line := range strings.Split(ref, "\n") {
+		switch {
+		case fence == nil && strings.HasPrefix(line, "```"):
+			fence = []string{}
+		case fence != nil && line == "```":
+			var obj map[string]json.RawMessage
+			if json.Unmarshal([]byte(strings.Join(fence, "\n")), &obj) == nil && obj["schema"] != nil {
+				schemaBlocks++
+			}
+			fence = nil
+		case fence != nil:
+			fence = append(fence, line)
+		}
+	}
+	if schemaBlocks != 1 {
+		t.Errorf("verdict reference has %d fenced JSON blocks with a schema key, want only the example", schemaBlocks)
+	}
+	var got []string
+	for k := range keys {
+		got = append(got, k)
+	}
+	slices.Sort(got)
+	if want := []string{"findings", "reviewed_head", "schema", "verdict"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("verdict example has keys %v, want %v", got, want)
+	}
+	if v.Schema == nil || *v.Schema != 1 || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(v.ReviewedHead) {
+		t.Errorf("verdict example needs schema 1 and a full reviewed_head, got %v %q", v.Schema, v.ReviewedHead)
+	}
+	if v.Verdict != "approve" && v.Verdict != "request_changes" {
+		t.Errorf("verdict example verdict %q", v.Verdict)
+	}
+	where := regexp.MustCompile(`^[^:\s]+(:[1-9][0-9]*)?$`)
+	seen := map[string]bool{}
+	lineless, askUser := false, false
+	for _, f := range v.Findings {
+		seen[f.Severity] = true
+		lineless = lineless || !strings.Contains(f.Where, ":")
+		askUser = askUser || (f.Severity == "should_fix" && strings.HasPrefix(f.Text, "ask_user: "))
+		if !slices.Contains([]string{"blocking", "should_fix", "nit"}, f.Severity) || !where.MatchString(f.Where) || f.Text == "" {
+			t.Errorf("verdict example finding %+v", f)
+		}
+	}
+	if !askUser || !seen["nit"] || !lineless {
+		t.Error("verdict example needs an ask_user: should_fix finding, a nit and a finding anchored to a path alone")
+	}
+	// The example obeys the kernel's rule: changes exactly when a finding is blocking or should_fix.
+	if changes := seen["blocking"] || seen["should_fix"]; (v.Verdict == "request_changes") != changes {
+		t.Errorf("verdict example says %s, but the verdict rule gives request_changes=%v", v.Verdict, changes)
+	}
+
+	flatRef := flat(ref)
+	for _, gone := range []string{"Parsers take", "head_sha", "base_sha", "`confidence`:", "`ask_user` finding", "with no findings is valid"} {
+		if strings.Contains(flatRef, gone) {
+			t.Errorf("verdict reference still has %q", gone)
+		}
+	}
+	pinned("review-core/references/verdict.md",
+		"In a kernel review lane it is the payload of the kernel's terminal `approve` or `request_changes` tool, which the kernel stores as `approve` or `changes`",
+		"The block's opening line is exactly ```` ```json review-verdict ```` and its closing line is exactly three backticks.",
+		"A report holds exactly one such block.",
+		"It holds no other `json review-verdict` block and no other quoted JSON whose top-level object has a `schema` key",
+		"All fields are required. Add no others: a change to the fields bumps `schema`.",
+		"The kernel's tools take the same fields without `schema`, plus a `summary`.",
+		"`schema`: the number `1`.",
+		"`verdict`: `approve` or `request_changes`, the kernel tool it goes through.",
+		"`reviewed_head`: the full 40-character `HEAD_SHA` that was reviewed, never a branch name or short SHA.",
+		"In a kernel lane it must equal the head the kernel checked out, or the kernel refuses it.",
+		"`severity`: `blocking`, `should_fix` or `nit`.",
+		"`where`: `path:line` for a validated review-core anchor on the reviewed head, or `path` alone for a finding with no head line",
+		"An ask-user finding starts with `ask_user: ` and asks the question.",
+		"A limitation finding starts with `limitation: ` and says what wasn't covered.",
+		"It is a `should_fix` whose `text` starts with `ask_user: `. The user answers it, not the author.",
+		"It is a `should_fix` whose `text` starts with `limitation: `, one per unreviewed path, with that path as `where`.",
+		"`verdict` is `request_changes` exactly when there is a `blocking` or `should_fix` finding, and `approve` otherwise.",
+		"`approve` may carry nits only. Nits alone don't stop `approve`.",
+		"So an open ask-user finding, an unreviewed path or a limitation forces `request_changes`.",
+		"Missing intent doesn't stop `approve` while review-intent's missing-intent mode is `shadow`, as it is today. In `blocking` mode it becomes a limitation finding.",
+		"still ends in a verdict: `request_changes` with one limitation finding, `limitation: skipped: ` and the skip reason,",
+		"A skip is never a clean approval.",
+		"Uncommitted scope has no commit that holds what was reviewed, so it has no verdict.",
+		"The kernel quotes the summary to the user and never parses it.",
+		"Together the lists hold every changed path exactly once.",
+		"Keep each finding's confidence in the report, not the verdict.",
+		"Check that `reviewed_head` is 40 lowercase hex characters and equals `git rev-parse HEAD` in the checkout and the head the caller pinned,",
+		"every `path:line` passed review-core's anchor check, the verdict matches the findings by the rule above,",
+		"the two summary path lists together match the deduped output of `git diff -z --name-only \"$MERGE_BASE\" \"$HEAD_SHA\"` exactly.",
+		"Its skip verdict takes `reviewed_head`, the base and the changed paths from the PR snapshot, and skips the checkout and diff checks. The SHA format check still applies.",
+	)
+	if !strings.Contains(ref, "\nbase: <BASE_SHA>\nintent: stated\nrisk: <low|medium|high>: <one-line reason>\nreviewed: <paths, comma-separated, or none>\nunreviewed: <paths, comma-separated, or none>\n") {
+		t.Error("verdict reference does not pin the five verdict summary lines")
+	}
+
+	// review-core runs review-intent on every review and carries its output.
+	pinned("review-core/SKILL.md",
+		"On every review that isn't skipped, run the intent pass: read `../review-intent/SKILL.md`",
+		"Caller-selected aspects never drop it.",
+		"Its ask-user findings, coverage record and risk level go into the output below.",
+		"Return review-intent's `reviewed` and `unreviewed` paths, its intent line and its risk level and reason, which the caller's verdict summary carries.",
+		"[verdict](references/verdict.md)",
+		"so it emits no verdict block.",
+		"A finding the verdict reference lets anchor to a `path` alone, such as a missing ask or a whole-file issue, is still a finding, with that path as its `where`.",
+		"A finding on a deleted line keeps its valid left-side anchor for drafts, and its verdict `where` is the path alone",
+	)
+	intent := read("review-intent/SKILL.md")
+	for _, h := range []string{"## 1. Bind the stated intent", "## 2. Intent and scope pass", "## 3. Ask-user class", "## 4. Coverage record", "## 5. Overall risk"} {
+		if !strings.Contains(intent, "\n"+h+"\n") {
+			t.Errorf("review-intent lacks section %q", h)
+		}
+	}
+	if !strings.Contains(intent, "\nMissing-intent mode: `shadow`\n") {
+		t.Error("review-intent does not set the missing-intent mode line to shadow")
+	}
+	pinned("review-intent/SKILL.md",
+		"review-core runs this pass on every review that isn't skipped,",
+		"Class such a finding as ask-user instead of giving it a core severity:",
+		"the verdict summary's intent line reads `intent: missing (shadow)`.",
+		"raise no ask-user findings, since there is no deliberate choice to challenge.",
+		"In `shadow` mode, missing intent is recorded but isn't a review limitation, so it doesn't stop `approve`.",
+		"To make it block, change the mode line above to `blocking`.",
+		"An ask-user finding still needs evidence, confidence of at least 80 and an anchor.",
+		"In the verdict it is a `should_fix` whose text starts with `ask_user: `, so any open one forces `request_changes`",
+		"| `medium` | Logic changes in shared or exercised code that the tests or traces cover, or any unreviewed path. |",
+		"never to the author or `pr-fix` as a fix.",
+		"A finding with no added line to point at, such as a missing ask, anchors to the path alone",
+		"Never drop it for lack of a line.",
+		"List every changed path from review-core's scope command exactly once, in one of two lists.",
+		"A non-empty `unreviewed` list means the review isn't complete, so it can't produce `approve`.",
+		"Each unreviewed path becomes a limitation finding in the verdict.",
+		"Settle it after review-core has consolidated the findings and assigned final severity",
+		"| `high` | An open blocking finding,",
+	)
+
+	// Both wrappers end in the verdict, and kernel review lanes send it through the verdict tools.
+	pinned("review/SKILL.md",
+		"Every committed-scope review ends in the typed verdict that `../review-core/references/verdict.md` defines",
+		"any `blocking` or `should_fix` finding makes it `request_changes`, and ask-user findings, unreviewed paths and limitations are marked `should_fix` findings.",
+		"Pre-existing findings stay out, as above.",
+		"| `verdict` `approve` | the `approve` tool, carrying nits only |",
+		"| `verdict` `request_changes` | the `request_changes` tool |",
+		"| `reviewed_head` | `reviewed_head` |",
+		"| `findings` | `findings`, each `severity`, `where` and `text` exactly as in the verdict |",
+		"| the report, opening with the verdict summary | `summary` |",
+		"Call `request_changes` exactly when the verdict has a `blocking` or `should_fix` finding, and `approve` otherwise.",
+		"Don't add `schema` or any other field to the tool call.",
+		"The Ask user group is for the user, not for the author or `pr-fix` to fix.",
+		"In committed scope, end with the verdict summary and the verdict block.",
+	)
+	pr := flat(read("review-pr/SKILL.md"))
+	block := strings.Index(pr, "add the verdict summary and the typed [verdict block](../review-core/references/verdict.md) for this head")
+	logStep := strings.Index(pr, "exactly one [review log entry](references/review-log.md)")
+	if block < 0 || logStep < 0 || block > logStep {
+		t.Error("review-pr does not add the verdict block before the review log entry")
+	}
+	pinned("review-pr/SKILL.md",
+		"A kernel review lane finishes through the brief's `approve` or `request_changes` tool, never `complete`,",
+		"A kernel report lane finishes through the brief's `complete`, including actual head, findings, postable drafts, tests, limitations and the verdict block.",
+		"proven pre-existing issues in touched code as `nit`, review-intent's ask-user findings and any limitation findings.",
+		"Dropped candidates stay out.",
+		"so it is `approve` exactly when the review log result is `clean`, and `request_changes` for `changes requested` and `incomplete`.",
+		"It doesn't follow the suggested GitHub event, so a `COMMENT` draft with only should-fix items still gets `request_changes`.",
+		"If the snapshot is closed or merged, report that state, end with the skip verdict block and the review log entry, and stop.",
+		"Closed or merged means record the state, end the report with the skip verdict block and the review log entry, and stop.",
+		"Review-intent's ask-user findings go to **Needs user decision** in the report and the review log entry, never to drafts for the author and never to \"Dropped, user's call\".",
+		"A finding with no valid diff anchor gets no inline comment draft, but it stays a finding with a path-only `where`.",
+		"Everything else, including narrow, duplicate or <80-confidence candidates, goes to",
+		"Its findings are the regressions, worsened defects and earlier open items at their mapped severity,",
+		"A path-only `blocking` or `should_fix` finding goes in the review body instead, so it still reaches the author.",
+		"review body only for approach-level points, path-only `blocking` or `should_fix` findings, or a clean approval.",
+		"That skip verdict takes its head, base and changed paths from the PR snapshot, since nothing is checked out.",
+	)
+	pinned("review-pr/references/review-log.md",
+		"`clean` needs all of: blocking 0, should-fix 0, no review limitation and no open needs-user-decision item.",
+		"**Closed or merged PR:** print `incomplete` with counts of 0 at the snapshot's head,",
+		"Every open ask-user finding in the verdict block is one of these, so `clean` holds exactly when the block's verdict is `approve`.",
+	)
+}
+
+// TestReviewPRContext pins the kernel's PR review context: the review role
+// starts review.pr lanes with review-pr, as captain report.pr lanes do.
+func TestReviewPRContext(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	body, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../registry.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reg struct {
+		Roles map[string]role `json:"roles"`
+	}
+	if err := json.Unmarshal(body, &reg); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"review.pr", "report.pr"} {
+		if got := reg.Roles["review"].Entry[c]; got != "review-pr" {
+			t.Errorf("role review: entry %s is %q, want review-pr", c, got)
+		}
+	}
+	if !knownContexts["review.pr"] {
+		t.Error("review.pr is not a known context")
+	}
+}
+
+// TestOneSeverityScale pins the reviewer's one severity scale, the kernel's
+// blocking, should_fix and nit, with should_fix blocking a clean result.
+func TestOneSeverityScale(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Join(filepath.Dir(file), "../..")
+	const dir = "plugins/factory-reviewer/skills/"
+	old := regexp.MustCompile(`\b(Critical|Important|Suggestions?)\b`)
+	// Plain English uses of the old words in the role prompts, not severity tags.
+	prose := strings.NewReplacer("Critical assumptions", "", "Identify Critical Gaps", "",
+		"Important error conditions", "", "Important Considerations", "")
+	names := []string{
+		"review-core/SKILL.md", "review-core/references/severity.md",
+		"review-core/references/verdict.md", "review-intent/SKILL.md", "review/SKILL.md",
+		"review-pr/SKILL.md", "review-pr/references/review-log.md",
+		"../../factory-worker/skills/pr-fix/SKILL.md",
+	}
+	roles, err := filepath.Glob(filepath.Join(root, dir, "review-core/agents/*.md"))
+	if err != nil || len(roles) == 0 {
+		t.Fatalf("no role prompts found: %v", err)
+	}
+	for _, r := range roles {
+		names = append(names, "review-core/agents/"+filepath.Base(r))
+	}
+	for _, name := range names {
+		body, err := os.ReadFile(filepath.Join(root, dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		flat := strings.Join(strings.Fields(string(body)), " ")
+		if m := old.FindString(prose.Replace(flat)); m != "" {
+			t.Errorf("%s still uses the old severity name %q", name, m)
+		}
+	}
+	body, err := os.ReadFile(filepath.Join(root, dir, "review-core/references/severity.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sev := strings.Join(strings.Fields(string(body)), " ")
+	for _, want := range []string{"| `blocking` |", "| `should_fix` |", "| `nit` |",
+		"Both `blocking` and `should_fix` block the merge recommendation"} {
+		if !strings.Contains(sev, want) {
+			t.Errorf("severity.md lacks %q", want)
+		}
+	}
+	if strings.Contains(sev, "pr-fix") || strings.Contains(sev, "without demonstrated merge-blocking harm") {
+		t.Error("severity.md still claims pr-fix shares it or calls the middle tier non-blocking")
+	}
+}
+
+// TestReviewDepthRules pins where review-pr spends thorough effort, how far a
+// re-review may reopen old code, and which tests a review may reuse from CI.
+func TestReviewDepthRules(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	dir := filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills")
+	read := func(name string) string {
+		t.Helper()
+		body, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(string(body)), " ")
+	}
+	pins := map[string][]string{
+		"review-pr/SKILL.md": {
+			"**Thorough** on the PR's first reviewed head and on the candidate-clean head",
+			"**Light** on the fix heads in between. Verify every earlier finding",
+			"static pass over the full `MERGE_BASE..HEAD_SHA` diff",
+			"If a light round finds no `blocking` or `should_fix` finding, that head is the candidate-clean head.",
+			"add a `should_fix` finding whose text starts with `limitation: ` and says the thorough round didn't run",
+			"including the fault injection the testing reference requires and the faults for each candidate bug",
+			"When nothing tells you which kind of head this is, run thorough.",
+			"suggested event (`COMMENT`, or `APPROVE` only when no `blocking` or `should_fix` item or review limitation remains)",
+			"Only the thorough row's extra faults wait for the thorough round.",
+			"Both `blocking` and `should_fix` findings block a clean result and the merge recommendation.",
+			"A `blocking` finding, an ask-user finding and a limitation finding have no such limit.",
+			"If the merged tree has conflicts, report that as a limitation instead.",
+			"a light round never ends `clean`",
+			"a new `should_fix` must be in lines changed since `LAST_SHA`, a regression since `LAST_SHA`, " +
+				"or a same-class sibling of a current finding",
+			"is a nit or a listed follow-up",
+			"shows as `=` and CI is green on `HEAD_SHA`",
+		},
+		"review-core/references/adversarial-testing.md": {
+			"Don't rerun the full suite CI already passed.",
+			"on the merged tree",
+			"The citation replaces only the full suite. Always run the repo's vet or lint step",
+			"on the merged tree and the tests of only the packages the diff touches",
+			"When `git merge-tree` exits 1, the tree has conflicts: report a limitation and don't vet or test that tree.",
+			"Fault injection and targeted mutant tests still run.",
+			"Only when it fails there, run it on `MERGE_BASE`",
+			"fault injection is required when the diff touches I/O, locks, shared state, lifecycle transitions " +
+				"or parsing of untrusted data",
+		},
+		"review/SKILL.md": {
+			"Call `request_changes` exactly when the verdict has a `blocking` or `should_fix` finding",
+		},
+		"review-core/SKILL.md": {
+			"Always select `code-reviewer` and `silent-failure-hunter`.",
+			"Add `git-history` and `prior-pr-history` only when",
+			"but only when the diff touches security, concurrency or persistence paths",
+			"check the sibling sites and side findings the author lists, then run a cheap pattern search",
+			"for unlisted siblings, even when the author gave a list",
+		},
+	}
+	for name, want := range pins {
+		body := read(name)
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s lacks %q", name, w)
+			}
+		}
+	}
+	if strings.Contains(read("review-pr/SKILL.md"), "regardless of earlier clean heads") {
+		t.Error("review-pr still asks for a full review regardless of earlier clean heads")
 	}
 }

@@ -52,7 +52,7 @@ var (
 var knownSchemas = map[int]bool{1: true}
 
 // knownContexts are the kernel contexts a role entry may start.
-var knownContexts = map[string]bool{"dev": true, "dev.follow": true, "review": true, "report.pr": true}
+var knownContexts = map[string]bool{"dev": true, "dev.follow": true, "review": true, "review.pr": true, "report.pr": true}
 
 // sharedHomeDirs are the hidden home dirs a shared skill may name: XDG
 // defaults and the host's own config. Any other one is a personal default.

@@ -16,7 +16,8 @@ Drop pre-existing findings from the author-facing findings and verdict, retain t
 Keep verified regressions and worsened defects.
 
 Review until clean: after the author or `pr-fix` commits fixes, pin the new head, verify each earlier
-finding against code and rerun the full base comparison. Do not edit the author's code yourself.
+finding against code and review the full `MERGE_BASE..HEAD_SHA` diff again. Do not edit the
+author's code yourself.
 Return actionable findings to the fix round, do not loop on an unchanged head. An unresolved
 disagreement after three cycles is an open question, not a clean result.
 
@@ -24,28 +25,43 @@ Default to **light** adversarial testing in ordinary rounds. Default to **thorou
 caller identifies the final pre-merge round. Honor an explicitly requested depth. Do not assume
 every review lane is the final round. No personal persistent ledger in a lane.
 
+## Verdict
+
+Every committed-scope review ends in the typed verdict that `../review-core/references/verdict.md`
+defines, after the human-readable report. Its rule applies as written: any `blocking` or
+`should_fix` finding makes it `request_changes`, and ask-user findings, unreviewed paths and
+limitations are marked `should_fix` findings. Report regressions and worsened defects, and the
+ask-user findings from review-intent. Pre-existing findings stay out, as above. Fill
+`reviewed_head` and the verdict summary from review-core's output, and run that reference's checks
+before emitting it.
+
 ## Kernel review lane
 
 The brief's output contract overrides standalone Markdown and advisory role wording. The parent
-validates impact before mapping the core's final severity:
+validates impact before it assigns the final severity. Build the verdict first, then finish
+through the brief's verdict tool:
 
-| Core severity | Kernel severity |
+| Verdict field | Kernel tool |
 |---|---|
-| Critical | `blocking` |
-| Important | `should_fix` |
-| Suggestion | `nit` |
+| `verdict` `approve` | the `approve` tool, carrying nits only |
+| `verdict` `request_changes` | the `request_changes` tool |
+| `reviewed_head` | `reviewed_head` |
+| `findings` | `findings`, each `severity`, `where` and `text` exactly as in the verdict |
+| the report, opening with the verdict summary | `summary` |
 
-Finish through the brief's terminal `request_changes` for verified blocking findings, otherwise
-`approve`, carrying nonblocking findings in the supported fields. Do not invent fields or replace
-the tool call with Markdown. Complete skips include their reasons. Missing inputs or verdict tools
-go through the brief's reporting mechanism as limitations, never a clean approval.
+Call `request_changes` exactly when the verdict has a `blocking` or `should_fix` finding, and
+`approve` otherwise. Don't add `schema` or any other field to the tool call. The kernel sends only
+`blocking` findings back, so ask-user and limitation findings stay nonblocking. Missing inputs or
+verdict tools go through the brief's reporting mechanism, such as `blocked`, never a clean approval.
 
 ## Standalone report
 
-Emit a terse local report for the author or `pr-fix`, grouped Critical, Important, Suggestion.
-Each item has its ID, confidence, `file:line`, evidence and concrete fix. Keep Standards and Spec
-distinct. Include strengths and test limitations. Even when clean, emit the summary and say no
-findings were found. Requested comment drafts go to a local file with path, side, line and body,
+Emit a terse local report for the author or `pr-fix`, grouped `blocking`, `should_fix`, `nit`, then
+Ask user. The Ask user group is for the user, not for the author or `pr-fix` to fix. Each item has
+its ID, confidence, `file:line`, evidence and concrete fix, or for Ask user the question. Keep
+Standards and Spec distinct. Include strengths and test limitations. Even when clean, emit the
+summary and say no findings were found. In committed scope, end with the verdict summary and the
+verdict block. Requested comment drafts go to a local file with path, side, line and body,
 using core severity prefixes and validated diff anchors, never to GitHub.
 
 ## Voice

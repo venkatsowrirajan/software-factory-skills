@@ -43,9 +43,9 @@ prose. The first line follows this grammar exactly:
 ## Filling it in
 
 - **Counts:** cover every finding open at this head, both new ones and earlier ones with ledger
-  status `open` or `partially-addressed`. Count regressions and worsened defects by severity:
-  Critical is blocking, Important is should-fix and Suggestion is a nit. Every pre-existing item
-  counts as a nit, and only as a nit.
+  status `open` or `partially-addressed`. Count regressions and worsened defects by their core
+  severity: `blocking`, `should_fix` as should-fix, and `nit`. Every pre-existing item counts as a
+  nit, and only as a nit.
 - **Result:** `incomplete` when the review could not reach a verdict: missing inputs, a head
   mismatch, code that could not be built or tested, or required checks that did not run. It still
   prints counts, the ones found so far or 0. `clean` needs all of: blocking 0, should-fix 0, no
@@ -58,9 +58,11 @@ prose. The first line follows this grammar exactly:
   the prose that the PR was closed or merged so no review ran.
 - **Earlier items:** one line on the earlier findings, by core ID, saying which are fixed, partly
   fixed or not fixed. Leave the line out on a first review.
-- **Needs user decision:** one line on open questions only the user can settle. Among open
-  questions, only these keep `clean` from applying. "Dropped, user's call" items stay in the report
-  and are not summarized here. Leave the line out when there are none.
+- **Needs user decision:** one line on open questions only the user can settle. Every open
+  ask-user finding in the verdict block is one of these, so `clean` holds exactly when the block's
+  verdict is `approve`. Among open questions, only these keep `clean` from applying. "Dropped,
+  user's call" items stay in the report and are not summarized here. Leave the line out when there
+  are none.
 - You may mention the round number in the prose when you know it. Never count earlier entries to
   find it.
 

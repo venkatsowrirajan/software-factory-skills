@@ -43,6 +43,6 @@ boundaries they touch; do not audit the whole codebase.
 ## Scoring and output
 
 Score each finding 0-100 on how real and exploitable it is; **report only ≥ 80.** For each: the
-trust boundary and abuse case, `file:line`, the concrete fix, and severity (`Critical` for an
-exploitable hole, `Important` for a hardening gap). If nothing crosses a real boundary, say so in one
-line rather than inventing findings.
+trust boundary and abuse case, `file:line`, the concrete fix, and severity (`blocking` for an
+exploitable hole, `should_fix` for a hardening gap). If nothing crosses a real boundary, say so in
+one line rather than inventing findings.
