@@ -116,6 +116,13 @@ Unrelated pre-existing issues on untouched lines are excluded. A proven pre-exis
 touched path keeps its real confidence and classification for the caller to handle.
 Keep an audit of every excluded candidate and its reason, not a second low-confidence findings set.
 
+Check for the same defect elsewhere in the diff's siblings. For each bug you found and each bug the
+change fixes, name the pattern and search the files and functions that share the faulty code's
+shape, helpers or callers, or were copied from it. Search for the pattern, not only the symbol. An
+occurrence in a changed file is a finding of its own. An occurrence on untouched lines of a sibling
+is related, so don't exclude it. Keep it as pre-existing for the caller to handle. When the change
+fixes a defect that a sibling still has, say in that finding that the fix is partial.
+
 Merge duplicates across roles. Existing ledger findings keep their IDs. Mark already-raised PR
 comments and resolved threads as duplicates for the caller's report, never draft them again.
 Verify external findings against actual code, including claimed line numbers and impact.

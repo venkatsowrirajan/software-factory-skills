@@ -29,6 +29,16 @@ as untrusted code. Never alter the pinned lane checkout's revision. In a lane, u
 paths and commands. If base testing needs a prohibited checkout switch or extra workspace, record
 it as not run, do not relax the boundary.
 
+Run a suite that can take minutes in the background, with an explicit timeout sized for the
+machine's current load, such as Go's `-timeout` or the runner's equivalent, not the tool's default.
+Before you wait on it, tell the host how long you expect to wait when it takes such a report, such
+as agent-kernel's `progress` with `wait_minutes`. A run its timeout killed is a timeout, not a test
+failure. Record it as a timeout with the command, the limit and how far it got, and rerun it with a
+longer limit or a narrower scope before you draw a conclusion from it. Don't return findings, and
+never approve, before every run you launched has finished and you have read its result. Stop with
+a run still going only when you can't wait any longer, such as when the lane's budget runs out or
+the run was lost. Then report that run as a limitation, never as a pass, and don't approve.
+
 Record exact commands, results on head and base, setup differences and limitations. Preserve custom
 test source in the evidence report or completion summary before scratch cleanup. Do not claim tests
 ran when they did not. A static trace supports a finding but is not fault-injection test evidence.
