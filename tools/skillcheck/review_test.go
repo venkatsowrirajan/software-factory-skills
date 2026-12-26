@@ -364,16 +364,28 @@ func TestReviewVerdict(t *testing.T) {
 	if len(blocks) != 1 {
 		t.Fatalf("verdict reference has %d review-verdict blocks, want one example", len(blocks))
 	}
+	// The kernel's store.PRVerdict, which its parser fills strictly.
 	type finding struct {
-		Severity string `json:"severity"`
-		Where    string `json:"where"`
-		Text     string `json:"text"`
+		Severity   string `json:"severity"`
+		Where      string `json:"where"`
+		Text       string `json:"text"`
+		Confidence *int   `json:"confidence"`
 	}
 	var v struct {
-		Schema       *int      `json:"schema"`
-		Verdict      string    `json:"verdict"`
-		ReviewedHead string    `json:"reviewed_head"`
-		Findings     []finding `json:"findings"`
+		Schema  *int   `json:"schema"`
+		HeadSHA string `json:"head_sha"`
+		BaseSHA string `json:"base_sha"`
+		Verdict string `json:"verdict"`
+		Intent  string `json:"intent"`
+		Risk    *struct {
+			Level  string `json:"level"`
+			Reason string `json:"reason"`
+		} `json:"risk"`
+		Findings []finding `json:"findings"`
+		Coverage *struct {
+			Reviewed   []string `json:"reviewed"`
+			Unreviewed []string `json:"unreviewed"`
+		} `json:"coverage"`
 	}
 	dec := json.NewDecoder(strings.NewReader(blocks[0][1]))
 	dec.DisallowUnknownFields()
@@ -411,11 +423,21 @@ func TestReviewVerdict(t *testing.T) {
 		got = append(got, k)
 	}
 	slices.Sort(got)
-	if want := []string{"findings", "reviewed_head", "schema", "verdict"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"base_sha", "coverage", "findings", "head_sha", "intent", "risk", "schema", "verdict"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("verdict example has keys %v, want %v", got, want)
 	}
-	if v.Schema == nil || *v.Schema != 1 || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(v.ReviewedHead) {
-		t.Errorf("verdict example needs schema 1 and a full reviewed_head, got %v %q", v.Schema, v.ReviewedHead)
+	sha := regexp.MustCompile(`^[0-9a-f]{40}$`)
+	if v.Schema == nil || *v.Schema != 1 || !sha.MatchString(v.HeadSHA) || !sha.MatchString(v.BaseSHA) {
+		t.Errorf("verdict example needs schema 1 and a full head_sha and base_sha, got %v %q %q", v.Schema, v.HeadSHA, v.BaseSHA)
+	}
+	if v.Intent != "stated" && v.Intent != "missing" {
+		t.Errorf("verdict example intent %q", v.Intent)
+	}
+	if v.Risk == nil || !slices.Contains([]string{"low", "medium", "high"}, v.Risk.Level) || strings.TrimSpace(v.Risk.Reason) == "" {
+		t.Errorf("verdict example risk %+v", v.Risk)
+	}
+	if v.Coverage == nil || v.Coverage.Reviewed == nil || v.Coverage.Unreviewed == nil || len(v.Coverage.Reviewed) == 0 {
+		t.Errorf("verdict example coverage %+v", v.Coverage)
 	}
 	if v.Verdict != "approve" && v.Verdict != "request_changes" {
 		t.Errorf("verdict example verdict %q", v.Verdict)
@@ -426,21 +448,22 @@ func TestReviewVerdict(t *testing.T) {
 	for _, f := range v.Findings {
 		seen[f.Severity] = true
 		lineless = lineless || !strings.Contains(f.Where, ":")
-		askUser = askUser || (f.Severity == "should_fix" && strings.HasPrefix(f.Text, "ask_user: "))
-		if !slices.Contains([]string{"blocking", "should_fix", "nit"}, f.Severity) || !where.MatchString(f.Where) || f.Text == "" {
+		askUser = askUser || f.Severity == "ask_user"
+		if !slices.Contains([]string{"blocking", "should_fix", "nit", "ask_user"}, f.Severity) || !where.MatchString(f.Where) || f.Text == "" ||
+			f.Confidence == nil || *f.Confidence < 80 || *f.Confidence > 100 {
 			t.Errorf("verdict example finding %+v", f)
 		}
 	}
 	if !askUser || !seen["nit"] || !lineless {
-		t.Error("verdict example needs an ask_user: should_fix finding, a nit and a finding anchored to a path alone")
+		t.Error("verdict example needs an ask_user finding, a nit and a finding anchored to a path alone")
 	}
-	// The example obeys the kernel's rule: changes exactly when a finding is blocking or should_fix.
-	if changes := seen["blocking"] || seen["should_fix"]; (v.Verdict == "request_changes") != changes {
+	// The example obeys the kernel's rule: changes exactly when a finding is blocking, should_fix or ask_user.
+	if changes := seen["blocking"] || seen["should_fix"] || seen["ask_user"]; (v.Verdict == "request_changes") != changes {
 		t.Errorf("verdict example says %s, but the verdict rule gives request_changes=%v", v.Verdict, changes)
 	}
 
 	flatRef := flat(ref)
-	for _, gone := range []string{"Parsers take", "head_sha", "base_sha", "`confidence`:", "`ask_user` finding", "with no findings is valid"} {
+	for _, gone := range []string{"Parsers take", "reviewed_head", "with no findings is valid", "starts with `ask_user: `", "confidence in the report, not the verdict"} {
 		if strings.Contains(flatRef, gone) {
 			t.Errorf("verdict reference still has %q", gone)
 		}
@@ -450,32 +473,39 @@ func TestReviewVerdict(t *testing.T) {
 		"The block's opening line is exactly ```` ```json review-verdict ```` and its closing line is exactly three backticks.",
 		"A report holds exactly one such block.",
 		"It holds no other `json review-verdict` block and no other quoted JSON whose top-level object has a `schema` key",
-		"All fields are required. Add no others: a change to the fields bumps `schema`.",
-		"The kernel's tools take the same fields without `schema`, plus a `summary`.",
+		"All fields are required, with these exact lowercase names. Add no others, at any level: the kernel refuses an unknown key, and a change to the fields bumps `schema`.",
+		"The kernel's review lane tools take only `findings` and a `summary`, as review's SKILL.md maps them.",
 		"`schema`: the number `1`.",
-		"`verdict`: `approve` or `request_changes`, the kernel tool it goes through.",
-		"`reviewed_head`: the full 40-character `HEAD_SHA` that was reviewed, never a branch name or short SHA.",
+		"`head_sha`: the full 40-character lowercase `HEAD_SHA` that was reviewed, the PR head, never a branch name or short SHA.",
 		"In a kernel lane it must equal the head the kernel checked out, or the kernel refuses it.",
-		"`severity`: `blocking`, `should_fix` or `nit`.",
+		"`base_sha`: the full 40-character lowercase `BASE_SHA` the review pinned as its base,",
+		"`verdict`: `approve` or `request_changes`.",
+		"`intent`: `stated` when the PR description or task states the intent, from review-intent, and `missing` when it doesn't.",
+		"`risk`: review-intent's risk, an object with `level`, one of `low`, `medium` or `high`, and `reason`, its one-line reason, never blank.",
+		"`findings`: every finding reported at this head, `[]` for none, never left out.",
+		"`severity`: `blocking`, `should_fix`, `nit` or `ask_user`.",
+		"`confidence`: the finding's whole-number confidence from review-core, 80 to 100.",
+		"`coverage`: review-intent's coverage record, an object with two lists of changed paths, `reviewed`, the paths the review read, and `unreviewed`, the ones it didn't.",
 		"`where`: `path:line` for a validated review-core anchor on the reviewed head, or `path` alone for a finding with no head line",
-		"An ask-user finding starts with `ask_user: ` and asks the question.",
+		"An `ask_user` finding asks the question.",
 		"A limitation finding starts with `limitation: ` and says what wasn't covered.",
-		"It is a `should_fix` whose `text` starts with `ask_user: `. The user answers it, not the author.",
+		"Its `severity` is `ask_user`. The user answers it, not the author.",
 		"It is a `should_fix` whose `text` starts with `limitation: `, one per unreviewed path, with that path as `where`.",
-		"`verdict` is `request_changes` exactly when there is a `blocking` or `should_fix` finding, and `approve` otherwise.",
+		"`verdict` is `request_changes` exactly when there is a `blocking`, `should_fix` or `ask_user` finding, and `approve` otherwise.",
+		"the kernel refuses an `approve` that carries one or that lists an `unreviewed` path.",
 		"`approve` may carry nits only. Nits alone don't stop `approve`.",
-		"So an open ask-user finding, an unreviewed path or a limitation forces `request_changes`.",
+		"So an open ask-user finding, an unreviewed path or a limitation forces `request_changes`,",
 		"Missing intent doesn't stop `approve` while review-intent's missing-intent mode is `shadow`, as it is today. In `blocking` mode it becomes a limitation finding.",
 		"still ends in a verdict: `request_changes` with one limitation finding, `limitation: skipped: ` and the skip reason,",
 		"A skip is never a clean approval.",
 		"Uncommitted scope has no commit that holds what was reviewed, so it has no verdict.",
 		"The kernel quotes the summary to the user and never parses it.",
 		"Together the lists hold every changed path exactly once.",
-		"Keep each finding's confidence in the report, not the verdict.",
-		"Check that `reviewed_head` is 40 lowercase hex characters and equals `git rev-parse HEAD` in the checkout and the head the caller pinned,",
-		"every `path:line` passed review-core's anchor check, the verdict matches the findings by the rule above,",
+		"Its `coverage` lists every changed path as `unreviewed`.",
+		"Check that `head_sha` and `base_sha` are 40 lowercase hex characters, `head_sha` equals `git rev-parse HEAD` in the checkout and the head the caller pinned,",
+		"every `path:line` passed review-core's anchor check, every confidence is 80 to 100, the verdict matches the findings by the rule above,",
 		"the two summary path lists together match the deduped output of `git diff -z --name-only \"$MERGE_BASE\" \"$HEAD_SHA\"` exactly.",
-		"Its skip verdict takes `reviewed_head`, the base and the changed paths from the PR snapshot, and skips the checkout and diff checks. The SHA format check still applies.",
+		"Its skip verdict takes `head_sha`, `base_sha` and the changed paths from the PR snapshot, and skips the checkout and diff checks. The SHA format check still applies.",
 	)
 	if !strings.Contains(ref, "\nbase: <BASE_SHA>\nintent: stated\nrisk: <low|medium|high>: <one-line reason>\nreviewed: <paths, comma-separated, or none>\nunreviewed: <paths, comma-separated, or none>\n") {
 		t.Error("verdict reference does not pin the five verdict summary lines")
@@ -509,7 +539,7 @@ func TestReviewVerdict(t *testing.T) {
 		"In `shadow` mode, missing intent is recorded but isn't a review limitation, so it doesn't stop `approve`.",
 		"To make it block, change the mode line above to `blocking`.",
 		"An ask-user finding still needs evidence, confidence of at least 80 and an anchor.",
-		"In the verdict it is a `should_fix` whose text starts with `ask_user: `, so any open one forces `request_changes`",
+		"In the verdict its severity is `ask_user`, so any open one forces `request_changes`",
 		"| `medium` | Logic changes in shared or exercised code that the tests or traces cover, or any unreviewed path. |",
 		"never to the author or `pr-fix` as a fix.",
 		"A finding with no added line to point at, such as a missing ask, anchors to the path alone",
@@ -524,15 +554,15 @@ func TestReviewVerdict(t *testing.T) {
 	// Both wrappers end in the verdict, and kernel review lanes send it through the verdict tools.
 	pinned("review/SKILL.md",
 		"Every committed-scope review ends in the typed verdict that `../review-core/references/verdict.md` defines",
-		"any `blocking` or `should_fix` finding makes it `request_changes`, and ask-user findings, unreviewed paths and limitations are marked `should_fix` findings.",
+		"any `blocking`, `should_fix` or `ask_user` finding makes it `request_changes`, and unreviewed paths and limitations are marked `should_fix` findings.",
 		"Pre-existing findings stay out, as above.",
 		"| `verdict` `approve` | the `approve` tool, carrying nits only |",
 		"| `verdict` `request_changes` | the `request_changes` tool |",
-		"| `reviewed_head` | `reviewed_head` |",
-		"| `findings` | `findings`, each `severity`, `where` and `text` exactly as in the verdict |",
-		"| the report, opening with the verdict summary | `summary` |",
-		"Call `request_changes` exactly when the verdict has a `blocking` or `should_fix` finding, and `approve` otherwise.",
-		"Don't add `schema` or any other field to the tool call.",
+		"| `findings` | `findings`, each `severity`, `where` and `text` as in the verdict |",
+		"| the report, opening with the verdict summary and ending in the verdict block | `summary` |",
+		"Call `request_changes` exactly when the verdict has a `blocking`, `should_fix` or `ask_user` finding, and `approve` otherwise.",
+		"pass an `ask_user` finding as a `should_fix` whose `text` starts with `ask_user: `.",
+		"Don't add `confidence`, `schema` or any other field to the tool call.",
 		"The Ask user group is for the user, not for the author or `pr-fix` to fix.",
 		"In committed scope, end with the verdict summary and the verdict block.",
 	)
@@ -684,7 +714,7 @@ func TestReviewDepthRules(t *testing.T) {
 				"or parsing of untrusted data",
 		},
 		"review/SKILL.md": {
-			"Call `request_changes` exactly when the verdict has a `blocking` or `should_fix` finding",
+			"Call `request_changes` exactly when the verdict has a `blocking`, `should_fix` or `ask_user` finding",
 		},
 		"review-core/SKILL.md": {
 			"Always select `code-reviewer` and `silent-failure-hunter`.",

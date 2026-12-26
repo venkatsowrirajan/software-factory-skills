@@ -28,12 +28,12 @@ every review lane is the final round. No personal persistent ledger in a lane.
 ## Verdict
 
 Every committed-scope review ends in the typed verdict that `../review-core/references/verdict.md`
-defines, after the human-readable report. Its rule applies as written: any `blocking` or
-`should_fix` finding makes it `request_changes`, and ask-user findings, unreviewed paths and
-limitations are marked `should_fix` findings. Report regressions and worsened defects, and the
-ask-user findings from review-intent. Pre-existing findings stay out, as above. Fill
-`reviewed_head` and the verdict summary from review-core's output, and run that reference's checks
-before emitting it.
+defines, after the human-readable report. Its rule applies as written: any `blocking`,
+`should_fix` or `ask_user` finding makes it `request_changes`, and unreviewed paths and limitations
+are marked `should_fix` findings. Report regressions and worsened defects, and the ask-user findings
+from review-intent. Pre-existing findings stay out, as above. Fill `head_sha`, `base_sha`, `intent`,
+`risk`, `coverage`, each finding's `confidence` and the verdict summary from review-core's output,
+and run that reference's checks before emitting it.
 
 ## Kernel review lane
 
@@ -45,12 +45,13 @@ through the brief's verdict tool:
 |---|---|
 | `verdict` `approve` | the `approve` tool, carrying nits only |
 | `verdict` `request_changes` | the `request_changes` tool |
-| `reviewed_head` | `reviewed_head` |
-| `findings` | `findings`, each `severity`, `where` and `text` exactly as in the verdict |
-| the report, opening with the verdict summary | `summary` |
+| `findings` | `findings`, each `severity`, `where` and `text` as in the verdict |
+| the report, opening with the verdict summary and ending in the verdict block | `summary` |
 
-Call `request_changes` exactly when the verdict has a `blocking` or `should_fix` finding, and
-`approve` otherwise. Don't add `schema` or any other field to the tool call. The kernel sends only
+Call `request_changes` exactly when the verdict has a `blocking`, `should_fix` or `ask_user`
+finding, and `approve` otherwise. The tool takes only `blocking`, `should_fix` and `nit`, so pass an
+`ask_user` finding as a `should_fix` whose `text` starts with `ask_user: `. Don't add `confidence`,
+`schema` or any other field to the tool call. The kernel sends only
 `blocking` findings back, so ask-user and limitation findings stay nonblocking. Missing inputs or
 verdict tools go through the brief's reporting mechanism, such as `blocked`, never a clean approval.
 

@@ -16,74 +16,104 @@ quote them without that key.
 ```json review-verdict
 {
   "schema": 1,
+  "head_sha": "3f9c2ab0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6",
+  "base_sha": "8e1d0c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d",
   "verdict": "request_changes",
-  "reviewed_head": "3f9c2ab0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6",
+  "intent": "stated",
+  "risk": {
+    "level": "medium",
+    "reason": "The retry loop changes error handling on every client call."
+  },
   "findings": [
     {
       "severity": "blocking",
       "where": "internal/client/retry.go:42",
-      "text": "The retry path drops the first error, so callers see success. Return it."
+      "text": "The retry path drops the first error, so callers see success. Return it.",
+      "confidence": 95
     },
     {
       "severity": "should_fix",
       "where": "internal/client/retry_test.go",
-      "text": "No test covers a retry that fails every time. Add one that checks the error."
+      "text": "No test covers a retry that fails every time. Add one that checks the error.",
+      "confidence": 85
     },
     {
-      "severity": "should_fix",
+      "severity": "ask_user",
       "where": "internal/client/retry.go:12",
-      "text": "ask_user: The task caps retries at 3 on purpose, but the API allows 5. Keep 3?"
+      "text": "The task caps retries at 3 on purpose, but the API allows 5. Keep 3?",
+      "confidence": 80
     },
     {
       "severity": "nit",
       "where": "internal/client/retry.go:30",
-      "text": "The name n hides that it counts attempts. Call it attempts."
+      "text": "The name n hides that it counts attempts. Call it attempts.",
+      "confidence": 90
     }
-  ]
+  ],
+  "coverage": {
+    "reviewed": ["internal/client/retry.go", "internal/client/retry_test.go"],
+    "unreviewed": []
+  }
 }
 ```
 
 ## Fields
 
-All fields are required. Add no others: a change to the fields bumps `schema`. The kernel's tools
-take the same fields without `schema`, plus a `summary`.
+All fields are required, with these exact lowercase names. Add no others, at any level: the
+kernel refuses an unknown key, and a change to the fields bumps `schema`. The kernel's review lane
+tools take only `findings` and a `summary`, as review's SKILL.md maps them.
 
 - `schema`: the number `1`.
-- `verdict`: `approve` or `request_changes`, the kernel tool it goes through.
-- `reviewed_head`: the full 40-character `HEAD_SHA` that was reviewed, never a branch name or short
-  SHA. In a kernel lane it must equal the head the kernel checked out, or the kernel refuses it.
-- `findings`: every finding reported at this head, possibly empty. Each has:
-  - `severity`: `blocking`, `should_fix` or `nit`.
+- `head_sha`: the full 40-character lowercase `HEAD_SHA` that was reviewed, the PR head, never a
+  branch name or short SHA. In a kernel lane it must equal the head the kernel checked out, or the
+  kernel refuses it.
+- `base_sha`: the full 40-character lowercase `BASE_SHA` the review pinned as its base, the same
+  commit as the summary's `base:` line.
+- `verdict`: `approve` or `request_changes`.
+- `intent`: `stated` when the PR description or task states the intent, from review-intent, and
+  `missing` when it doesn't.
+- `risk`: review-intent's risk, an object with `level`, one of `low`, `medium` or `high`, and
+  `reason`, its one-line reason, never blank.
+- `findings`: every finding reported at this head, `[]` for none, never left out. Each has:
+  - `severity`: `blocking`, `should_fix`, `nit` or `ask_user`.
   - `where`: `path:line` for a validated review-core anchor on the reviewed head, or `path` alone
     for a finding with no head line, such as a missing ask, a deleted line or a whole-file issue.
     Use the changed path the finding is about, or the path the missing work belongs in. Use `.`
     only for a limitation that concerns no single path.
-  - `text`: what is wrong and the fix. An ask-user finding starts with `ask_user: ` and asks the
-    question. A limitation finding starts with `limitation: ` and says what wasn't covered.
+  - `text`: what is wrong and the fix. An `ask_user` finding asks the question. A limitation
+    finding starts with `limitation: ` and says what wasn't covered.
+  - `confidence`: the finding's whole-number confidence from review-core, 80 to 100. A limitation
+    finding is a fact about the review, so it takes `100`.
+- `coverage`: review-intent's coverage record, an object with two lists of changed paths,
+  `reviewed`, the paths the review read, and `unreviewed`, the ones it didn't. Each list may be
+  empty but is never left out, and no entry is blank.
 
 ## Mapping and verdict
 
 Core severities are already `blocking`, `should_fix` and `nit`, so findings keep them unchanged.
 The wrapper decides which findings it reports, and its own rules say how pre-existing ones enter.
-Two kinds of `should_fix` finding aren't for the author to fix:
+Two kinds of finding aren't for the author to fix:
 
-- **Ask-user:** a review-intent finding that challenges a deliberate choice in the intent. It is a
-  `should_fix` whose `text` starts with `ask_user: `. The user answers it, not the author.
+- **Ask-user:** a review-intent finding that challenges a deliberate choice in the intent. Its
+  `severity` is `ask_user`. The user answers it, not the author.
 - **Limitation:** anything that keeps the review from finishing clean, such as an unreviewed path,
   missing evidence or a skip. It is a `should_fix` whose `text` starts with `limitation: `, one per
   unreviewed path, with that path as `where`.
 
-`verdict` is `request_changes` exactly when there is a `blocking` or `should_fix` finding, and
-`approve` otherwise. `approve` may carry nits only. Nits alone don't stop `approve`. So an open
-ask-user finding, an unreviewed path or a limitation forces `request_changes`. The kernel sends only
-`blocking` findings back to the author, so neither marked kind reaches the author as a fix.
+`verdict` is `request_changes` exactly when there is a `blocking`, `should_fix` or `ask_user`
+finding, and `approve` otherwise. `approve` may carry nits only. Nits alone don't stop `approve`. So
+an open ask-user finding, an unreviewed path or a limitation forces `request_changes`, and the
+kernel refuses an `approve` that carries one or that lists an `unreviewed` path. An `approve` also
+needs at least one `reviewed` path. The kernel sends only `blocking` findings back to the author, so
+neither marked kind reaches the author as a fix.
 
 Missing intent doesn't stop `approve` while review-intent's missing-intent mode is `shadow`, as it
 is today. In `blocking` mode it becomes a limitation finding.
 
 A skipped review, from review-core's should-review gate or a closed or merged PR, still ends in a
 verdict: `request_changes` with one limitation finding, `limitation: skipped: ` and the skip reason,
-at the first changed path or `.`. A skip is never a clean approval.
+at the first changed path or `.`. Its `coverage` lists every changed path as `unreviewed`. A skip is
+never a clean approval.
 
 Uncommitted scope has no commit that holds what was reviewed, so it has no verdict. The report says
 the review was uncommitted and has no verdict block.
@@ -101,19 +131,21 @@ reviewed: <paths, comma-separated, or none>
 unreviewed: <paths, comma-separated, or none>
 ```
 
-`intent` is `stated`, or `missing (shadow)` with no stated intent, from review-intent. `risk` and
-the two path lists are review-intent's risk level and coverage record. Together the lists hold every
+`intent` is `stated`, or `missing (shadow)` with no stated intent, from review-intent. The block's
+`intent` is then `missing`. `risk` and the two path lists are review-intent's risk level and
+coverage record, the same as the block's `risk` and `coverage`. Together the lists hold every
 changed path exactly once. Take them from `git diff -z --name-only`, so names aren't quoted, list a
-rename under its new path, and drop duplicates. A skip says `skipped` in the risk reason. Keep each
-finding's confidence in the report, not the verdict.
+rename under its new path, and drop duplicates. A skip says `skipped` in the risk reason.
 
 ## Checks before emitting
 
-Check that `reviewed_head` is 40 lowercase hex characters and equals `git rev-parse HEAD` in the
-checkout and the head the caller pinned, every `path:line` passed review-core's anchor check, the
-verdict matches the findings by the rule above, and the two summary path lists together match the
-deduped output of `git diff -z --name-only "$MERGE_BASE" "$HEAD_SHA"` exactly.
+Check that `head_sha` and `base_sha` are 40 lowercase hex characters, `head_sha` equals
+`git rev-parse HEAD` in the checkout and the head the caller pinned, `base_sha` equals the pinned
+`BASE_SHA`, every `path:line` passed review-core's anchor check, every confidence is 80 to 100, the
+verdict matches the findings by the rule above, and the block's `coverage` and the two summary path
+lists together match the deduped output of `git diff -z --name-only "$MERGE_BASE" "$HEAD_SHA"`
+exactly.
 
 One exception: a standalone review-pr session that stops on a closed or merged PR has no checkout.
-Its skip verdict takes `reviewed_head`, the base and the changed paths from the PR snapshot, and
-skips the checkout and diff checks. The SHA format check still applies.
+Its skip verdict takes `head_sha`, `base_sha` and the changed paths from the PR snapshot, and skips
+the checkout and diff checks. The SHA format check still applies.

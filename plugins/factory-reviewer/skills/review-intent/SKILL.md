@@ -64,9 +64,9 @@ on purpose. Class such a finding as ask-user instead of giving it a core severit
   user would notice.
 
 An ask-user finding still needs evidence, confidence of at least 80 and an anchor. It goes to the
-user or captain to decide, never to the author or `pr-fix` as a fix. In the verdict it is a
-`should_fix` whose text starts with `ask_user: `, so any open one forces `request_changes` and the
-review isn't clean until the user answers it. A finding
+user or captain to decide, never to the author or `pr-fix` as a fix. In the verdict its severity is
+`ask_user`, so any open one forces `request_changes` and the review isn't clean until the user
+answers it. A finding
 the author can fix without going against the intent stays a normal finding, even if it's about
 design. If the change ignores what the intent asked for, that's a Spec finding, not ask-user.
 
