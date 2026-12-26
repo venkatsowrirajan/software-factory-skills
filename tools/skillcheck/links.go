@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -12,8 +14,8 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
 // schemeRe matches the scheme of an absolute URL, such as https: or mailto:.
@@ -43,8 +45,12 @@ func checkLinks(root string) []error {
 			if target == "" {
 				continue
 			}
-			if _, err := os.Stat(filepath.Join(filepath.Dir(path), filepath.FromSlash(target))); err != nil {
+			_, err := os.Stat(filepath.Join(filepath.Dir(path), filepath.FromSlash(target)))
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
 				errs = append(errs, fmt.Errorf("%s:%d: link target %s does not exist", filepath.ToSlash(rel), l.line, l.dest))
+			case err != nil:
+				errs = append(errs, fmt.Errorf("%s:%d: link target %s: %w", filepath.ToSlash(rel), l.line, l.dest, err))
 			}
 		}
 	}
@@ -58,42 +64,38 @@ type mdLink struct {
 
 // markdownLinks returns the destinations of the inline links and images in
 // src, and of its link reference definitions, used or not, each with the line
-// it is on.
+// it is on, in source order.
 func markdownLinks(src []byte) []mdLink {
-	ctx := parser.NewContext()
-	doc := goldmark.DefaultParser().Parse(text.NewReader(src), parser.WithContext(ctx))
+	doc := goldmark.DefaultParser().Parse(text.NewReader(src))
 	lineAt := func(offset int) int { return bytes.Count(src[:offset], []byte("\n")) + 1 }
 	var links []mdLink
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
-		var dest []byte
+		// A reference link or image takes its definition's destination,
+		// which is checked at the definition's own line.
 		switch n := n.(type) {
+		case *ast.LinkReferenceDefinition:
+			links = append(links, mdLink{string(n.Destination), lineAt(n.Lines().At(0).Start)})
 		case *ast.Link:
-			// A reference link takes its definition's destination, which
-			// is checked below with the definition's line.
 			if n.Reference == nil {
-				dest = n.Destination
+				links = append(links, mdLink{string(n.Destination), lineAt(nodeOffset(n))})
 			}
 		case *ast.Image:
 			if n.Reference == nil {
-				dest = n.Destination
+				links = append(links, mdLink{string(n.Destination), lineAt(nodeOffset(n))})
 			}
-		}
-		if dest != nil {
-			links = append(links, mdLink{string(dest), lineAt(nodeOffset(n))})
 		}
 		return ast.WalkContinue, nil
 	})
-	for _, ref := range ctx.References() {
-		links = append(links, mdLink{string(ref.Destination()), definitionLine(src, ref.Label(), lineAt)})
-	}
 	return links
 }
 
 // nodeOffset returns where inline node n starts in the source: at its first
-// text, or failing that at the first line of the block holding it.
+// text. A link with no text, like [](x.md), has none, so it falls back to the
+// first line of the block holding it, which is only approximate when that
+// block spans several lines.
 func nodeOffset(n ast.Node) int {
 	for c := n.FirstChild(); c != nil; c = c.FirstChild() {
 		if t, ok := c.(*ast.Text); ok {
@@ -108,19 +110,12 @@ func nodeOffset(n ast.Node) int {
 	return 0
 }
 
-// definitionLine finds the line of the reference definition [label]: in src.
-// goldmark keeps no position for definitions.
-func definitionLine(src, label []byte, lineAt func(int) int) int {
-	re := regexp.MustCompile(`(?im)^ {0,3}\[` + regexp.QuoteMeta(string(label)) + `\]:`)
-	if loc := re.FindIndex(src); loc != nil {
-		return lineAt(loc[0])
-	}
-	return 0
-}
-
 // localTarget returns the file path a link destination names, or "" when it
 // names no local file: an absolute URL, an absolute path or a bare anchor.
-func localTarget(dest string) string {
+// Like a renderer, it resolves backslash escapes and entity references in
+// the raw destination first, then percent-decoding.
+func localTarget(raw string) string {
+	dest := string(util.ResolveEntityNames(util.ResolveNumericReferences(util.UnescapePunctuations([]byte(raw)))))
 	if dest == "" || dest[0] == '#' || dest[0] == '/' || schemeRe.MatchString(dest) {
 		return ""
 	}

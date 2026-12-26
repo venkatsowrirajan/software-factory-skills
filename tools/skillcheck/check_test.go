@@ -742,6 +742,18 @@ func TestRelativeLinks(t *testing.T) {
 		{"broken image", "![i](img.png)\n", skill + "SKILL.md:6: link target img.png does not exist"},
 		{"broken reference definition", "See [x][r].\n\n[r]: references/missing.md\n",
 			skill + "SKILL.md:8: link target references/missing.md does not exist"},
+		{"escaped punctuation", "See [x](references/x\\_y.md).\n", ""},
+		{"numeric and named entities", "See [x](references/x&#46;md) and [y](references/x&period;md).\n", ""},
+		{"percent-encoded space", "See [x](references/my%20file.md).\n", ""},
+		{"query dropped", "See [x](references/x.md?raw).\n", ""},
+		{"broken definition used by an image", "![i][r]\n\n[r]: gone.png\n",
+			skill + "SKILL.md:8: link target gone.png does not exist"},
+		{"broken definition in a block quote", "Text.\n\n> [r]: gone.md\n",
+			skill + "SKILL.md:8: link target gone.md does not exist"},
+		{"broken definition in a list item", "Text.\n\n- [r]: gone.md\n",
+			skill + "SKILL.md:8: link target gone.md does not exist"},
+		{"fenced definition does not shadow", "```\n[r]: gone.md\n```\n\n[r]: gone.md\n",
+			skill + "SKILL.md:10: link target gone.md does not exist"},
 		{"unused broken definition", "Text.\n\n  [Gone]: gone.md \"title\"\n", skill + "SKILL.md:8: link target gone.md does not exist"},
 	}
 	for _, c := range cases {
@@ -749,6 +761,8 @@ func TestRelativeLinks(t *testing.T) {
 			f := goodTree()
 			f[skill+"SKILL.md"] = "---\nname: implement\ndescription: d\n---\n\n" + c.body
 			f[skill+"references/x.md"] = "Back to [the skill](../SKILL.md).\n"
+			f[skill+"references/x_y.md"] = "Y.\n"
+			f[skill+"references/my file.md"] = "Spaced.\n"
 			errs := Check(writeTree(t, f))
 			if c.want == "" {
 				if len(errs) != 0 {
@@ -769,5 +783,20 @@ func TestBrokenLinkInReference(t *testing.T) {
 	want := "plugins/factory-worker/skills/implement/references/x.md:2: link target y.md does not exist"
 	if errs := Check(writeTree(t, f)); len(errs) != 1 || errs[0].Error() != want {
 		t.Fatalf("want only %q, got %v", want, errs)
+	}
+}
+
+func TestLinkErrorsInSourceOrder(t *testing.T) {
+	f := goodTree()
+	f["plugins/factory-worker/skills/implement/SKILL.md"] = "---\nname: implement\ndescription: d\n---\n\n" +
+		"[a]: a.md\n[b]: b.md\n[c]: c.md\n[d]: d.md\n[e]: e.md\n\nSee [f](f.md).\n"
+	for range 5 {
+		var got []string
+		for _, err := range Check(writeTree(t, f)) {
+			got = append(got, strings.Fields(err.Error())[3])
+		}
+		if want := "a.md b.md c.md d.md e.md f.md"; strings.Join(got, " ") != want {
+			t.Fatalf("want targets in order %s, got %v", want, got)
+		}
 	}
 }
