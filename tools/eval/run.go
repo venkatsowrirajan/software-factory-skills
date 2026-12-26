@@ -24,6 +24,18 @@ import (
 // no human, so a call the brief left open should end as a ruling.
 const answer = "Decide yourself and record a ruling."
 
+// gateAnswers are the runner's answers to the kernel's own questions, which
+// refuse free text. ak status marks such a question with Asker "kernel" and
+// lists the answers it takes in Options, so the runner picks whichever of
+// these the question offers: past the diff size limit, past the review round
+// limit, or with no checks to run.
+var gateAnswers = []string{"deliver anyway", "ship anyway", "deliver without checks"}
+
+// answerTries is how many times a question's answer may fail before the
+// runner gives up on the lane, so an answer ak refuses isn't sent again
+// until the task times out.
+const answerTries = 5
+
 // runsPerTask is how many times a task runs before it counts as failed.
 const runsPerTask = 3
 
@@ -263,6 +275,7 @@ type outcome struct {
 	failed string
 	infra  bool     // failed before the worker got a fair go: setup, the supervisor or ak broke
 	runs   []string // every run, when there was more than one: "passed" or why it failed
+	gates  []string // the kernel questions the last run answered, as "question <id>: <answer>"
 }
 
 // akScore is the part of ak scorecard -json -failures the runner reads.
@@ -289,7 +302,25 @@ type laneView struct {
 		ID       int64
 		Question string
 		Status   string
+		Asker    string   // "kernel" for the kernel's own questions, else "worker"
+		Options  []string // the answers a kernel question takes
 	}
+}
+
+// answerFor is the runner's answer to a question, and whether it is a
+// kernel-gate answer. A kernel question that offers none of gateAnswers gets
+// the worker answer, which ak may refuse.
+func answerFor(asker string, options []string) (string, bool) {
+	if asker == "kernel" {
+		for _, a := range gateAnswers {
+			for _, o := range options {
+				if o == a {
+					return a, true
+				}
+			}
+		}
+	}
+	return answer, false
 }
 
 // tally adds up the tasks of one harness, each by its last run. Blocking findings and questions
@@ -313,6 +344,12 @@ func tally(outs []outcome) *result.Score {
 				s.Runs = map[string][]string{}
 			}
 			s.Runs[o.task] = o.runs
+		}
+		if len(o.gates) > 0 {
+			if s.Gates == nil {
+				s.Gates = map[string][]string{}
+			}
+			s.Gates[o.task] = o.gates
 		}
 		switch {
 		case o.infra:
@@ -360,7 +397,7 @@ func (r *runner) run(ctx context.Context, t Task) outcome {
 		r.say("failed: %s", o.failed)
 		return o
 	}
-	o.failed, o.infra = r.lane(ctx, t)
+	o.failed, o.infra, o.gates = r.lane(ctx, t)
 	if ctx.Err() != nil {
 		stop()
 		r.say("interrupted, stopped the lane and its supervisor")
@@ -602,9 +639,10 @@ func (l *liveSet) kill(d time.Duration) {
 }
 
 // lane submits the task and waits for its lane, answering its questions. It
-// returns why the lane failed, or "" when it finished done, and whether ak
-// broke rather than the worker. If ctx ends, it cancels the lane and returns.
-func (r *runner) lane(ctx context.Context, t Task) (string, bool) {
+// returns why the lane failed, or "" when it finished done, whether ak
+// broke rather than the worker, and the kernel-gate answers it gave. If ctx
+// ends, it cancels the lane and returns.
+func (r *runner) lane(ctx context.Context, t Task) (failed string, infra bool, gates []string) {
 	args := []string{"submit", "-repo", r.repo, "-base", t.Base, "-deliver", "local", "-harness", harnessArg[r.harness]}
 	if t.Review && !r.cfg.NoReview {
 		args = append(args, "-review")
@@ -616,35 +654,37 @@ func (r *runner) lane(ctx context.Context, t Task) (string, bool) {
 	}
 	args = append(args, "-title", t.ID, t.Task)
 	if ctx.Err() != nil {
-		return "interrupted", true
+		return "interrupted", true, gates
 	}
 	// Submit runs to the end even when the run is interrupted, so a lane it
 	// made is always there for the loop below to cancel.
 	out, err := r.ak(context.Background(), args...)
 	if err != nil {
-		return "submit: " + err.Error(), true
+		return "submit: " + err.Error(), true, gates
 	}
 	f := strings.Fields(out)
 	if len(f) == 0 {
-		return "submit printed no lane", true
+		return "submit printed no lane", true, gates
 	}
 	id := f[0]
 	answered := map[int64]bool{}
-	seen := false // whether ak status ever showed the lane
+	tries := map[int64]int{} // failed answers to each question
+	shipped := false         // whether the runner answered ship anyway
+	seen := false            // whether ak status ever showed the lane
 	deadline := time.Now().Add(time.Duration(t.TimeoutMin) * r.cfg.Minute)
 	for ; ; sleep(ctx, r.cfg.Poll) {
 		if ctx.Err() != nil {
 			cctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			r.ak(cctx, "cancel", id)
 			cancel()
-			return "interrupted", true
+			return "interrupted", true, gates
 		}
 		if time.Now().After(deadline) {
 			r.ak(ctx, "cancel", id)
 			if !seen {
-				return fmt.Sprintf("ak status never showed %s in %d min", id, t.TimeoutMin), true
+				return fmt.Sprintf("ak status never showed %s in %d min", id, t.TimeoutMin), true, gates
 			}
-			return fmt.Sprintf("timed out after %d min", t.TimeoutMin), false
+			return fmt.Sprintf("timed out after %d min", t.TimeoutMin), false, gates
 		}
 		out, err := r.ak(ctx, "status", "-json")
 		if err != nil {
@@ -670,19 +710,31 @@ func (r *runner) lane(ctx context.Context, t Task) (string, bool) {
 			if answered[q.ID] || (q.Status != "" && q.Status != "open") {
 				continue
 			}
-			if _, err := r.ak(ctx, "answer", id, answer); err == nil {
+			a, gate := answerFor(q.Asker, q.Options)
+			if _, err := r.ak(ctx, "answer", id, a); err == nil {
 				answered[q.ID] = true
+				if gate {
+					gates = append(gates, fmt.Sprintf("question %d: %s", q.ID, a))
+				}
+				shipped = shipped || a == "ship anyway"
+			} else if tries[q.ID]++; tries[q.ID] >= answerTries {
+				r.ak(ctx, "cancel", id)
+				return fmt.Sprintf("answering question %d failed %d times: %v", q.ID, tries[q.ID], err), true, gates
 			} else {
 				r.say("answering question %d failed, trying again: %v", q.ID, err)
 			}
 		}
 		switch {
+		case l.State == "done" && shipped:
+			// Shipping past the review round limit isn't a pass: the
+			// release gate has to see that review never came back clean.
+			return "done only after ship anyway at the review round limit", false, gates
 		case l.State == "done":
-			return "", false
+			return "", false, gates
 		case l.State == "failed" || l.State == "cancelled" || l.State == "closed":
-			return "lane " + l.State, false
+			return "lane " + l.State, false, gates
 		case l.State == "parked" && l.ParkedReason == "blocked":
-			return "lane parked blocked", false
+			return "lane parked blocked", false, gates
 		}
 	}
 }
