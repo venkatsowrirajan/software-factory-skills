@@ -70,9 +70,10 @@ var atxRe = regexp.MustCompile(`^ {0,3}#{1,6}([ \t\n]|$)`)
 var footnoteRe = regexp.MustCompile(`\[\^(?:\\.|[^\]\\])+\]:`)
 
 // htmlLineRe matches a line that opens with an HTML tag once container
-// markers are stripped. GitHub may open an HTML block there that goldmark
-// doesn't, for example when a tab follows the tag name.
-var htmlLineRe = regexp.MustCompile(`^(?:[ \t]*(?:>|[-+*]|\d{1,9}[.)])(?:[ \t]|$))*[ \t]*</?[A-Za-z]`)
+// markers are stripped: a blockquote `>`, which needs no space after it, and
+// a list marker, which does. GitHub may open an HTML block there that
+// goldmark doesn't, for example when a tab follows the tag name.
+var htmlLineRe = regexp.MustCompile(`^(?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)))*[ \t]*</?[A-Za-z]`)
 
 // tagRe matches an HTML tag in rendered output.
 var tagRe = regexp.MustCompile(`<[^>]*>`)
@@ -964,6 +965,11 @@ func TestMarkdownHelpersCatchEscapes(t *testing.T) {
 		"closing tag":   pinned + "</div\tSkip it.\n",
 		"in quote":      pinned + "> <div\tSkip it.\n",
 		"tab marker":    pinned + "-\t<div\tSkip it.\n",
+		"bare quote":    pinned + "><div\tSkip it.\n",
+		"nested quote":  pinned + ">><div\tSkip it.\n",
+		"spaced nested": pinned + "> ><div\tSkip it.\n",
+		"list quote":    pinned + "- ><div\tSkip it.\n",
+		"ordered quote": pinned + "1.\t>\t></div\tSkip it.\n",
 		"in list":       pinned + "- Check it.\n\n  1. <div\tSkip it.\n",
 		"continuation":  pinned + "Run it\n<p\tSkip it.\n",
 	} {
