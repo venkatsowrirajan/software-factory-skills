@@ -228,6 +228,7 @@ func Check(root string) []error {
 
 	errs = append(errs, checkVoiceRules(root)...)
 	errs = append(errs, checkPluginText(root, mkt)...)
+	errs = append(errs, checkLinks(root)...)
 	return errs
 }
 
