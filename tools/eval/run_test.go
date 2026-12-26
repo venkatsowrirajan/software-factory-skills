@@ -433,7 +433,7 @@ func TestRunRetriesAFailedAnswer(t *testing.T) {
 
 func TestRunAnswersKernelGates(t *testing.T) {
 	log := fakePath(t)
-	root := packRepo(t, "asks", "sized", "limit", "nochecks")
+	root := packRepo(t, "asks", "sized", "nochecks")
 	res, err := Run(testConfig(root))
 	if err != nil {
 		t.Fatal(err)
@@ -444,7 +444,7 @@ func TestRunAnswersKernelGates(t *testing.T) {
 			answers = append(answers, c.args)
 		}
 	}
-	want := []string{"answer lane-asks Decide yourself and record a ruling.", "answer lane-limit ship anyway",
+	want := []string{"answer lane-asks Decide yourself and record a ruling.",
 		"answer lane-nochecks deliver without checks", "answer lane-sized deliver anyway"}
 	if !reflect.DeepEqual(answers, want) {
 		t.Fatalf("answers\n%q\nwant\n%q", answers, want)
@@ -453,17 +453,44 @@ func TestRunAnswersKernelGates(t *testing.T) {
 	if len(s.Failed) != 0 || len(s.Infra) != 0 {
 		t.Fatalf("failed %v, infra %v", s.Failed, s.Infra)
 	}
-	wantGates := map[string][]string{"sized": {"question 9: deliver anyway"}, "limit": {"question 9: ship anyway"},
-		"nochecks": {"question 9: deliver without checks"}}
+	wantGates := map[string][]string{"sized": {"question 9: deliver anyway"}, "nochecks": {"question 9: deliver without checks"}}
 	if !reflect.DeepEqual(s.Gates, wantGates) {
 		t.Fatalf("gates %v, want %v", s.Gates, wantGates)
+	}
+}
+
+// A lane that finishes only because the runner shipped it past the review
+// round limit counts as a failed run, not a pass and not infra.
+func TestRunCountsShipAnywayAsFailed(t *testing.T) {
+	log := fakePath(t)
+	root := packRepo(t, "limit")
+	res, err := Run(testConfig(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers := 0
+	for _, c := range calls(t, log) {
+		answers += strings.Count(c.args, "answer lane-limit ship anyway")
+	}
+	s := res.Harness["copilot"]
+	failed := "done only after ship anyway at the review round limit"
+	if answers != runsPerTask || !reflect.DeepEqual(s.Failed, []string{"limit"}) || len(s.Infra) != 0 ||
+		!reflect.DeepEqual(s.Runs["limit"], []string{failed, failed, failed}) ||
+		!reflect.DeepEqual(s.Gates, map[string][]string{"limit": {"question 9: ship anyway"}}) {
+		t.Fatalf("want every run answered ship anyway and failed: %d answers, score %+v", answers, s)
 	}
 }
 
 func TestRunGivesUpOnARefusedAnswer(t *testing.T) {
 	log := fakePath(t)
 	root := packRepo(t, "gated")
-	res, err := Run(testConfig(root))
+	cfg := testConfig(root)
+	// A deadline the refused answers can't reach even on a loaded host, so
+	// only the retry cap can end the lane.
+	cfg.Minute = 5 * time.Minute
+	var out strings.Builder
+	cfg.Log = &out
+	res, err := Run(cfg)
 	if err == nil || !strings.Contains(err.Error(), "infrastructure failures") {
 		t.Fatalf("want an infrastructure failure, got %v", err)
 	}
@@ -476,6 +503,9 @@ func TestRunGivesUpOnARefusedAnswer(t *testing.T) {
 	if answers != answerTries || !cancelled || !reflect.DeepEqual(s.Infra, []string{"gated"}) || len(s.Runs) != 0 || s.Gates != nil {
 		t.Fatalf("want %d refused answers, the lane cancelled and one infra run: %d answers, cancelled %v, score %+v",
 			answerTries, answers, cancelled, s)
+	}
+	if !strings.Contains(out.String(), "answering question 9 failed 5 times") {
+		t.Fatalf("the run didn't end on the retry cap:\n%s", out.String())
 	}
 }
 

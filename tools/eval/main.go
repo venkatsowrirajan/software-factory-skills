@@ -73,6 +73,9 @@ func main() {
 			for _, t := range sortedKeys(s.Runs) {
 				fmt.Printf("  %s ran %d times: %s\n", t, len(s.Runs[t]), strings.Join(s.Runs[t], "; "))
 			}
+			for _, t := range sortedKeys(s.Gates) {
+				fmt.Printf("  %s kernel gates answered: %s\n", t, strings.Join(s.Gates[t], "; "))
+			}
 		}
 	}
 	if err != nil {

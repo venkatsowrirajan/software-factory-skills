@@ -669,6 +669,7 @@ func (r *runner) lane(ctx context.Context, t Task) (failed string, infra bool, g
 	id := f[0]
 	answered := map[int64]bool{}
 	tries := map[int64]int{} // failed answers to each question
+	shipped := false         // whether the runner answered ship anyway
 	seen := false            // whether ak status ever showed the lane
 	deadline := time.Now().Add(time.Duration(t.TimeoutMin) * r.cfg.Minute)
 	for ; ; sleep(ctx, r.cfg.Poll) {
@@ -715,6 +716,7 @@ func (r *runner) lane(ctx context.Context, t Task) (failed string, infra bool, g
 				if gate {
 					gates = append(gates, fmt.Sprintf("question %d: %s", q.ID, a))
 				}
+				shipped = shipped || a == "ship anyway"
 			} else if tries[q.ID]++; tries[q.ID] >= answerTries {
 				r.ak(ctx, "cancel", id)
 				return fmt.Sprintf("answering question %d failed %d times: %v", q.ID, tries[q.ID], err), true, gates
@@ -723,6 +725,10 @@ func (r *runner) lane(ctx context.Context, t Task) (failed string, infra bool, g
 			}
 		}
 		switch {
+		case l.State == "done" && shipped:
+			// Shipping past the review round limit isn't a pass: the
+			// release gate has to see that review never came back clean.
+			return "done only after ship anyway at the review round limit", false, gates
 		case l.State == "done":
 			return "", false, gates
 		case l.State == "failed" || l.State == "cancelled" || l.State == "closed":
