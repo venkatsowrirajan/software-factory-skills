@@ -54,9 +54,9 @@ If the "simplified" version is longer or harder to follow, it isn't a simplifica
 1. **Establish a baseline.** Run the targeted tests for the packages or modules the diff touches, not
    the full suite — or, if there are none or they cannot run, the narrowest available behavior check
    (build, typecheck, or lint) — and confirm it is green before you start. When `implement` invokes
-   this skill, `validate` runs the full gates afterwards on the final tree. Never fabricate a green
-   result; if the baseline is already red for unrelated reasons, note that and rely on the narrower
-   check.
+   this skill, every repo gate runs afterwards across the whole repo on the final tree, in `validate`
+   or as a kernel lane check. Never fabricate a green result; if the baseline is already red for
+   unrelated reasons, note that and rely on the narrower check.
 2. **Understand before changing (Chesterton's Fence).** Work out *why* the code is shaped the way it
    is — a guard, retry, or special case may exist for a real reason. Remove a guard only when its
    premise is verifiable in the code you can see; if confirming it needs reasoning about whether an

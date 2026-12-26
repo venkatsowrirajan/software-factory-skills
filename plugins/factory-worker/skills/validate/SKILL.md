@@ -9,8 +9,9 @@ Decide whether a change is ready to ship and report the verdict — pass, or fai
 failures someone else can act on. The bar: every success criterion is demonstrably met, and every
 quality gate the repo defines is green, each shown by a command or observation rather than asserted.
 This skill is a gate, not a fixer: it returns the verdict and its Failures list to the skill that
-invoked it (`implement`, or `pr-fix` in a follow-up round), which fixes them. It does **not** edit
-code and does **not** ship.
+invoked it (`implement`, or `pr-fix` in a follow-up round), which fixes them. That caller also
+decides how the result reaches the kernel, and says so in its own steps. It does **not** edit code
+and does **not** ship.
 
 ## Process
 
@@ -18,11 +19,13 @@ code and does **not** ship.
    verbatim from `clarify`'s artifact. With no plan, read the `## Success criteria` section of the
    `clarify` artifact or the brief. With neither, reconstruct the criteria from the task description
    and list them, so the verdict is checkable.
-2. **Find the gate commands.** When the plan's tasks name **Verification** commands, use those. For
-   any gate they don't cover, find how *this* repo lints, type-checks, tests, builds, and audits from
-   its scripts, manifest or CI config. Explore the code (a sub-agent when the harness has one,
-   otherwise inline) when it isn't obvious. Use the repo's actual commands; never substitute a
-   generic command or invent a gate the repo doesn't define. A gate the repo doesn't have is N/A.
+2. **Find the gate commands.** Find how *this* repo lints, type-checks, tests, builds, and audits
+   across the whole repo, from its scripts, manifest or CI config. Explore the code (a sub-agent when
+   the harness has one, otherwise inline) when it isn't obvious. Use the repo's actual commands;
+   never substitute a generic command or invent a gate the repo doesn't define. A gate the repo
+   doesn't have is N/A. Then add the plan's **Verification** commands, when its tasks name them, and
+   run them **in addition** to the gates. A plan command stands in for a gate only when it runs that
+   gate across the whole repo. A narrower one, such as one package or one test, never replaces it.
 3. **Skip the kernel's own checks.** When the brief lists the lane checks the kernel runs after you
    complete, skip every gate whose exact command is in that list and mark it N/A with "kernel lane
    check". The kernel runs it anyway, so running it here only repeats it. A gate whose command
@@ -43,12 +46,12 @@ code and does **not** ship.
    direct observation that demonstrates it holds — and run/observe it. A criterion with no evidence is
    a FAIL, not a pass-by-assertion; "looks done" is not evidence.
 6. **Render the verdict.** Wait until every run you launched has finished and you have read its
-   result. PASS only if every gate that ran is green AND every success criterion has passing
-   evidence. Otherwise FAIL, and a TIMEOUT gate is not green. Report, for each failure: the **exact
-   command run**, its **error output**, and the **location** (file/line/criterion). Do not attempt
-   fixes here, not even a one-line typo. Then fill the Validation section: the verdict as `pass` or
-   `fail`, and the failure count, which is the number of entries under Failures. The caller passes
-   it to the kernel as `complete`'s `validation` field.
+   result. The verdict is `pass` only if every gate that ran is green AND every success criterion
+   has passing evidence. Otherwise it is `fail`, and a TIMEOUT gate is not green. Report, for each
+   failure: the **exact command run**, its **error output**, and the **location**
+   (file/line/criterion). Do not attempt fixes here, not even a one-line typo. Then fill the
+   Validation section, the one place the verdict lives: `pass` or `fail`, and the failure count,
+   which is the number of entries under Failures.
 
 ## Never mask a failure to go green
 
@@ -60,7 +63,7 @@ check, and the gates in a criteria-only run, each recorded as N/A with its reaso
 ## Output schema (the verdict)
 
 ```markdown
-# Validation: <task>  — VERDICT: PASS | FAIL
+# Validation: <task>
 ## Gates
   - <gate>: PASS | FAIL | TIMEOUT | N/A — `<exact command>`  (on FAIL: error + location; on TIMEOUT: limit + how far it got; on N/A: why)
 ## Success criteria
@@ -68,12 +71,12 @@ check, and the gates in a criteria-only run, each recorded as N/A with its reaso
   - [ ] <criterion> — FAIL: <what's missing + where>
 ## Failures (for the caller to fix)
   - `<exact command>` → <error output> @ <file:line | criterion>
-## Validation (for `complete`)
+## Validation
   - verdict: pass | fail
   - failures: <number of entries under Failures>
 ```
 
-A PASS verdict means nothing in the Failures section. List every failure, not just the first — one
+A `pass` verdict means nothing in the Failures section. List every failure, not just the first — one
 pass should give the fixer everything to act on.
 
 ## Red flags
@@ -88,7 +91,7 @@ pass should give the fixer everything to act on.
 ## Verification checklist
 
 - [ ] Success criteria came from the plan's `## Success criteria` section (or clarify's, or were reconstructed and listed).
-- [ ] Gate commands came from the plan's Verification commands or the repo's config — not generic or invented.
+- [ ] Every repo gate ran across the whole repo (or was N/A with its reason), plus the plan's Verification commands.
 - [ ] Every N/A gate says why: not defined by the repo, a kernel lane check, or a criteria-only run.
 - [ ] No code was edited and nothing was shipped.
-- [ ] The Validation section's verdict matches the VERDICT line, and its count matches the Failures list.
+- [ ] The Validation section's count matches the Failures list, and the verdict is `pass` only when that list is empty.

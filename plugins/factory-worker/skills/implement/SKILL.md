@@ -55,20 +55,26 @@ then reports `complete`.
    `diagnosing-bugs` skill's sibling sweep (Phase 5) once you know the root cause. It says which
    occurrences to fix in this PR and which to list as side findings.
 9. **Final verification.** Typecheck or build once, and run the targeted tests for every package
-   or module the branch touched. Don't run the full suite here. `validate` runs the repo's gates
-   once on the final tree and owns the go/no-go, so a full run here would only repeat it.
-10. **Simplify.** Invoke the `simplify` skill on the branch's diff. It commits its own refactor
-    separately and keeps the targeted tests green.
+   or module the branch touched. Don't run the full suite here. After `validate`, every repo gate
+   has run across the whole repo on the final tree, in `validate` or as a kernel lane check, and
+   `validate` owns the go/no-go, so a full run here would only repeat it.
+10. **Simplify.** Invoke the `simplify` skill on the branch's diff. It edits the code but doesn't
+    commit. Commit its changes yourself through step 7, as a separate refactor commit with its own
+    `write-like-me` message, so a reviewer reads pure refactor. If it changed nothing, there's no
+    commit.
 11. **Validate.** Invoke the `validate` skill on the final tree, after `simplify`, so its verdict
-    covers simplify's edits too. On FAIL, act before you complete: fix each failure from its Failures
-    list as a slice (steps 5–7), then invoke `validate` again. A failure that is also red on the base
-    branch isn't this change's to fix. Leave it, keep the FAIL verdict and name it in the report. A
-    failure you can't fix inside the plan is a blocker (see "Rulings, not stalls").
-12. **Complete.** Report `complete` with what was built and validate's verdict. When the `complete`
-    tool has a `validation` field, fill it from validate's Validation section (the verdict, `pass`
-    or `fail`, and the failure count). When it doesn't, start the summary with validate's
-    `VERDICT:` line and failure count. Invoke `write-like-me` for any PR description, comment or
-    reply drafted for the kernel to deliver.
+    covers simplify's edits too. When the verdict is `fail`, act before you complete: fix each entry
+    in its Failures list as a slice (steps 5–7), then invoke `validate` again. Leave a failure only
+    when you've proved it is red on the base too: run the same command on the merge base, for
+    example in a scratch dir filled by
+    `git archive $(git merge-base HEAD origin/<base>) | tar -x -C <scratch dir>`, and quote that
+    run's output in the report. Without that proof, fix it. A failure you
+    can't fix inside the plan is a blocker (see "Rulings, not stalls").
+12. **Complete.** Report `complete` with what was built and validate's verdict, taken from its
+    Validation section (the verdict, `pass` or `fail`, and the failure count). When the `complete`
+    tool has a `validation` field, fill it from that section. When it doesn't, start the summary
+    with that section's verdict and failure count. Invoke `write-like-me` for any PR description,
+    comment or reply drafted for the kernel to deliver.
 
 ## Rulings, not stalls
 
