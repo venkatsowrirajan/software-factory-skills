@@ -1,0 +1,86 @@
+{
+  "version": "bf04b2b54437",
+  "commit": "bf04b2b54437fe701203c85437fec4fe306af7a6",
+  "pack": "14cdfec172a2406481051b0720b62c84382a4300",
+  "date": "2026-12-26T07:43:31Z",
+  "tasks": [
+    "go-clip-utf8",
+    "go-csv-close",
+    "go-json-flag",
+    "go-pass-env",
+    "go-since-days",
+    "go-sort-status",
+    "go-table-refactor",
+    "py-dedupe-space",
+    "py-note-limit",
+    "py-note-until",
+    "py-redact"
+  ],
+  "defs": {
+    "go-clip-utf8": {
+      "task": "a9626e520b4805eb0a1c1a597ae888183e511bdf",
+      "fixture": "5443e616f1c633b898c17a68f604e30f168b0c80"
+    },
+    "go-csv-close": {
+      "task": "2795402a9616f659aa453bf406294d5b15a08ab5",
+      "fixture": "5443e616f1c633b898c17a68f604e30f168b0c80"
+    },
+    "go-json-flag": {
+      "task": "c204142890a340b37e361775ceb246128aaa08ea",
+      "fixture": "5443e616f1c633b898c17a68f604e30f168b0c80"
+    },
+    "go-pass-env": {
+      "task": "df756f6517cec3690abed219013a8b01556ed9de",
+      "fixture": "5443e616f1c633b898c17a68f604e30f168b0c80"
+    },
+    "go-since-days": {
+      "task": "10b629ae58cde158e331b16ecf0636caed726d10",
+      "fixture": "5443e616f1c633b898c17a68f604e30f168b0c80"
+    },
+    "go-sort-status": {
+      "task": "90783f31125156663d8e72c4fed444c29b16eddb",
+      "fixture": "5443e616f1c633b898c17a68f604e30f168b0c80"
+    },
+    "go-table-refactor": {
+      "task": "c804a4ca007e4dea2879074e4752c44ad6245645",
+      "fixture": "5443e616f1c633b898c17a68f604e30f168b0c80"
+    },
+    "py-dedupe-space": {
+      "task": "d86b5747e15eaf55d8efceb69380c7b7ecdf0ec1",
+      "fixture": "aee9e200569c07da5bd47bacf3e343c2b711351c"
+    },
+    "py-note-limit": {
+      "task": "6f26c63e00a2715531f23b5e04a2773f018b93f1",
+      "fixture": "aee9e200569c07da5bd47bacf3e343c2b711351c"
+    },
+    "py-note-until": {
+      "task": "597f175c34c3636af3a941963c16c5b53599e986",
+      "fixture": "aee9e200569c07da5bd47bacf3e343c2b711351c"
+    },
+    "py-redact": {
+      "task": "609c7fd3601d7fd479f54c8f426a06301bf6eee6",
+      "fixture": "aee9e200569c07da5bd47bacf3e343c2b711351c"
+    }
+  },
+  "harness": {
+    "copilot": {
+      "tasks": 11,
+      "lanes": 11,
+      "checked": 11,
+      "first_passes": 10,
+      "blocking": 5,
+      "questions": 0,
+      "rulings": 6,
+      "failed": [],
+      "runs": {
+        "go-since-days": [
+          "timed out after 20 min",
+          "passed"
+        ]
+      },
+      "first_pass": 0.9090909090909091,
+      "blocking_per_lane": 0.45454545454545453,
+      "questions_per_lane": 0
+    }
+  }
+}
