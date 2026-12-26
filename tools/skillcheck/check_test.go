@@ -726,3 +726,48 @@ func TestFrontmatterOpener(t *testing.T) {
 		t.Errorf("a closer with a trailing space was rejected: %v", err)
 	}
 }
+
+func TestRelativeLinks(t *testing.T) {
+	const skill = "plugins/factory-worker/skills/implement/"
+	cases := []struct {
+		name, body, want string
+	}{
+		{"good inline link", "See [x](references/x.md#part) and ![i](references/x.md).\n", ""},
+		{"good reference definition", "See [x][r].\n\n[r]: references/x.md\n", ""},
+		{"good link up a dir", "See [r](../implement/references/x.md).\n", ""},
+		{"url, anchor and absolute path", "See [u](https://example.com/a.md), [m](mailto:a@b.c), [a](#top), [p](/x.md).\n\n[d]: https://example.com\n", ""},
+		{"link in a code span", "Write `[x](missing.md)`.\n", ""},
+		{"broken inline link", "Intro.\n\nSee [x](references/missing.md#part).\n",
+			skill + "SKILL.md:8: link target references/missing.md#part does not exist"},
+		{"broken image", "![i](img.png)\n", skill + "SKILL.md:6: link target img.png does not exist"},
+		{"broken reference definition", "See [x][r].\n\n[r]: references/missing.md\n",
+			skill + "SKILL.md:8: link target references/missing.md does not exist"},
+		{"unused broken definition", "Text.\n\n  [Gone]: gone.md \"title\"\n", skill + "SKILL.md:8: link target gone.md does not exist"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := goodTree()
+			f[skill+"SKILL.md"] = "---\nname: implement\ndescription: d\n---\n\n" + c.body
+			f[skill+"references/x.md"] = "Back to [the skill](../SKILL.md).\n"
+			errs := Check(writeTree(t, f))
+			if c.want == "" {
+				if len(errs) != 0 {
+					t.Fatalf("want no problems, got %v", errs)
+				}
+				return
+			}
+			if len(errs) != 1 || errs[0].Error() != c.want {
+				t.Fatalf("want only %q, got %v", c.want, errs)
+			}
+		})
+	}
+}
+
+func TestBrokenLinkInReference(t *testing.T) {
+	f := goodTree()
+	f["plugins/factory-worker/skills/implement/references/x.md"] = "Line one.\nSee [y](y.md).\n"
+	want := "plugins/factory-worker/skills/implement/references/x.md:2: link target y.md does not exist"
+	if errs := Check(writeTree(t, f)); len(errs) != 1 || errs[0].Error() != want {
+		t.Fatalf("want only %q, got %v", want, errs)
+	}
+}
