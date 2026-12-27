@@ -21,9 +21,10 @@ author's code yourself.
 Return actionable findings to the fix round, do not loop on an unchanged head. An unresolved
 disagreement after three cycles is an open question, not a clean result.
 
-Default to **light** adversarial testing in ordinary rounds. Default to **thorough** only when the
-caller identifies the final pre-merge round. Honor an explicitly requested depth. Do not assume
-every review lane is the final round. No personal persistent ledger in a lane.
+Honor the depth the caller asks for. A kernel review lane's brief asks for **thorough**, so run
+thorough there. A caller that names no depth gets **light** adversarial testing, and
+**thorough** only when it identifies the final pre-merge round. No personal persistent ledger in
+a lane.
 
 ## Verdict
 

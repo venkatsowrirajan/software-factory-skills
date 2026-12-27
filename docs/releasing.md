@@ -18,7 +18,7 @@ Bump first, then run the eval. The worker's `plugin.json` is part of the `plugin
 
 ## What the tag carries
 
-Each tag contains `factory-worker`, `factory-reviewer` and `factory-captain`. Dev lanes load `factory-worker`. Report and review lanes will load `factory-reviewer` from the same pin once agent-kernel supports it in a separate change. Captain sessions install `factory-captain` alongside `factory-reviewer`.
+Each tag contains `factory-worker`, `factory-reviewer` and `factory-captain`. Dev lanes load `factory-worker`. Report and review lanes load the `review` role, which carries the `factory-reviewer` skills, from the same pin. Captain sessions install `factory-captain` alongside `factory-reviewer`.
 
 Before releasing, run `go test ./...` and `go run ./tools/skillcheck`. Skillcheck validates all three plugins, including skill metadata, registry ownership, `NOTICE` credits for forked skills and identical `write-like-me` mirrors. It rejects direct rules-file references outside `write-like-me` and delivery commands in either lane plugin.
 
@@ -49,3 +49,25 @@ gh run download <run-id> -R venkatsowrirajan/software-factory-skills -n eval-res
 ```
 
 `gh run list -R venkatsowrirajan/software-factory-skills -w eval.yml` finds the run. Check its `pack` matches `git rev-parse HEAD:plugins/factory-worker` before you commit it.
+
+## Updating a captain install
+
+Lanes pick up a release once you pin its tag. A captain session doesn't: it runs the plugins installed in the harness, and pulling the marketplace clone doesn't refresh them. After a release, update the installed plugins.
+
+In Claude Code:
+
+```
+claude plugin marketplace update software-factory-skills
+claude plugin update factory-captain@software-factory-skills
+claude plugin update factory-reviewer@software-factory-skills
+```
+
+In the Copilot CLI:
+
+```
+copilot plugin marketplace update software-factory-skills
+copilot plugin update factory-captain@software-factory-skills
+copilot plugin update factory-reviewer@software-factory-skills
+```
+
+An update copies the new files only when `plugin.json`'s version changed, which is why every release bumps it. A running captain session keeps the skills it started with, so start a new session after updating.

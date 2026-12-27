@@ -2,9 +2,6 @@
 name: diagnostic-reasoning
 description: >-
   Load before scoping a reported bug and before acting on a diagnostic report.
-user-invocable: false
-metadata:
-  internal: true
 ---
 
 # diagnostic-reasoning
