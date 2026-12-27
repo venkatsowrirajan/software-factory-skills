@@ -33,7 +33,7 @@ func main() {
 	parallel := flag.Int("parallel", 2, "tasks at once, each with a supervisor of its own")
 	poll := flag.Duration("poll", 10*time.Second, "how often to read each lane's status")
 	keep := flag.Bool("keep", false, "keep each task's kernel home and checkout")
-	noReview := flag.Bool("no-review", false, "submit every task without a review (reviews run on Claude Code, so a run with no Claude login needs this)")
+	noReview := flag.Bool("no-review", false, "submit every task without a review (reviews run on the review harness, so a run without one needs this)")
 	check := flag.Bool("check", false, "only validate the tasks")
 	flag.Parse()
 

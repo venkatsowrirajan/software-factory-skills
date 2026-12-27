@@ -2,9 +2,9 @@
 
 These are the skills agent-kernel's software factory runs on. The versioned pack has three plugins:
 
-- [`factory-worker`](plugins/factory-worker) is what dev lanes load once you pin a tag. Its skills write, test and fix code inside the lane's worktree, and `write-like-me` handles authored prose.
-- [`factory-reviewer`](plugins/factory-reviewer) holds `review`, `review-pr`, the internal `review-core` and `review-intent`, and `write-like-me`. Report and review lanes will load it from the same pin once agent-kernel supports it. That kernel change is separate. Until it lands, those lanes don't load this pinned plugin.
-- [`factory-captain`](plugins/factory-captain) is for the main session that drives the kernel: requirements, plans, tickets and writing. Install `factory-reviewer` alongside it for reviews of other people's PRs. Session memory goes through agent-kernel's own [`stow`](https://github.com/venkatsowrirajan/agent-kernel/tree/main/plugins/agent-kernel/skills/stow) skill.
+- [`factory-worker`](plugins/factory-worker) holds the dev lanes' skills, which write, test and fix code inside the lane's worktree, and `write-like-me` handles authored prose.
+- [`factory-reviewer`](plugins/factory-reviewer) holds `review`, `review-pr`, the internal `review-core` and `review-intent`, and `write-like-me`. Once you pin a tag, agent-kernel builds each lane one plugin named `factory` from the registry role its lane needs: `dev` for dev lanes and `review` for report and review lanes, both from the same pin.
+- [`factory-captain`](plugins/factory-captain) is for the main session that drives the kernel: requirements, plans, tickets and writing. Install `factory-reviewer` alongside it for reviews of other people's PRs. Session memory lives in agent-kernel's own [memory](https://github.com/venkatsowrirajan/agent-kernel/blob/main/docs/memory.md), which its `stow` skill saves to.
 
 Lane skills never push or post on a PR. The kernel owns delivery. `review` reports on a local code change for its author. `review-pr` owns reviews of any PR the user did not write, including internal projects and open source repositories, later rounds and comment drafts. Both read `review-core` for the shared method, roles, severity, adversarial testing and ledger. On every review, `review-core` runs the internal `review-intent` pass, which checks the change against its stated intent, sends findings that challenge a deliberate choice to the user as ask-user findings, records which changed paths were read and gives an overall risk level.
 
@@ -14,11 +14,11 @@ In a kernel review lane, `review` and `review-pr` use the brief's base and head 
 
 Each job has exactly one skill. [`registry.json`](registry.json) lists every skill with its job, its owning plugin and how it loads. Every skill we copied is a fork we own. Its `source` is `null`, its `forked` flag is `true`, and [`NOTICE`](NOTICE) credits the upstream repo, path, commit and license it was copied from. The registry's `mirrors` field lists plugins that carry an identical copy, not a second job owner. Each skill's own `SKILL.md` says what it does.
 
-The registry also has a `schema` version and a `roles` map. A role lists the skills one plugin dir needs. Today's roles mirror the plugins: `dev` (worker skills), `review` (reviewer skills including `review-core` and `review-intent`) and `captain`. Agent-kernel can later assemble one plugin dir per role from this list. A captain session loads the `captain` and `review` roles together, the same way it installs both plugins today, so it gets `review` and `review-pr` from the review role. Agent-kernel, not the registry, picks the skill each lane starts with.
+The registry also has a `schema` version and a `roles` map. A role lists the skills one plugin dir needs. Today's roles mirror the plugins: `dev` (worker skills), `review` (reviewer skills including `review-core` and `review-intent`) and `captain`. Agent-kernel assembles each lane's plugin dir from its role's list and reads only the skills' `name` and `plugin` and the roles' `skills`. A captain session loads the `captain` and `review` roles together, the same way it installs both plugins today, so it gets `review` and `review-pr` from the review role. Agent-kernel, not the registry, picks the skill each lane starts with, from its own [start map](https://github.com/venkatsowrirajan/agent-kernel/blob/main/internal/skills/entry.go).
 
 Every registered skill belongs to at least one role, unless its registry entry sets `"unshipped": true`.
 
-`schema` is 1 today. It goes up when a change to `roles` or a skill entry would make an older kernel build the wrong plugin dir, such as a renamed field or a new meaning for an existing one. Adding a role, a skill or an optional field doesn't bump it. A kernel that sees a schema higher than it knows refuses the registry rather than guessing. A registry with no `schema` and no `roles` is a legacy pack, and the kernel loads it by plugin as before. Skillcheck still requires both in this repo. A kernel ignores a role it has no use for.
+`schema` is 1 today. It goes up when a change to `roles` or a skill entry would make an older kernel build the wrong plugin dir, such as a renamed field or a new meaning for an existing one. Adding a role, a skill or an optional field doesn't bump it. The kernel doesn't read `schema` today, so the number records the contract for people and skillcheck. A registry with no `roles` is a legacy pack, and the kernel loads it by plugin as before. Skillcheck still requires both in this repo. A kernel ignores a role it has no use for.
 
 Load modes are `auto`, `typed` and `internal`. Typed skills disable model invocation. Internal skills
 also set `user-invocable: false`, so wrappers read them as shared methods, not user-facing jobs.
@@ -62,19 +62,19 @@ A change gets to workers in four steps:
 1. Open a PR. CI's `check` job runs gofmt, `go vet`, `go test` and `go run ./tools/skillcheck`. Skillcheck checks every plugin's metadata and registry entries. It also rejects duplicate jobs, unequal mirrors, direct voice-file references outside `write-like-me`, prose-writing skills that never invoke it, plugin-qualified skill names, duplicate keys in `registry.json`, a skill name in two registry entries, role problems (unregistered or unlisted skills, unknown fields in a role, role names that differ only by case, a prose-writing skill in a role without `write-like-me`), `../` references that leave the role or the skills dir, a missing or unknown registry `schema`, and delivery commands in either lane plugin (`git push`, `git worktree`, or gh's `pr`, `api` or `repo` commands). [AGENTS.md](AGENTS.md) has the rest of the rules.
 2. Run the evals on the new pack and commit the result.
 3. Run the release gate, `go run ./tools/release -tag vX.Y.Z`. It compares the result with the last tag's and refuses when a task that passed there failed all three of its runs, or a per-lane metric got worse by more than one lane's worth.
-4. When it passes, it tags HEAD and pushes the tag. Dev lanes get the change once someone pins the new tag. Report and review lanes will use that pin too once the separate agent-kernel change lands.
+4. When it passes, it tags HEAD and pushes the tag. Dev lanes get the change once someone pins the new tag. Report and review lanes use that pin too.
 
 [docs/releasing.md](docs/releasing.md) covers the gate.
 
 ## Evals
 
-`evals/tasks` has ten small tasks on two fixture repos. The runner gives each one to a real worker through agent-kernel and scores what it did. For now, run them on your machine:
+`evals/tasks` has eleven small tasks on two fixture repos. The runner gives each one to a real worker through agent-kernel and scores what it did. For now, run them on your machine:
 
 ```
 AK_ALLOW_UNVERIFIED=1 go run ./tools/eval -pack . -harness copilot -parallel 4
 ```
 
-It needs `ak`, tmux, a logged-in Copilot CLI and Claude Code, which runs the reviews. The eval workflow can run the Copilot eval on a PR labeled `eval`, but it needs a Copilot token from a paid plan, and we don't have one yet. Without it the job skips. [evals/README.md](evals/README.md) covers running without Claude, the flags, the scores, the CI run and the fixtures.
+It needs `ak`, tmux and a logged-in Copilot CLI. Review lanes run on the worker's harness unless `-review-harness`, the repo or `AK_REVIEW_HARNESS` names another. The eval workflow can run the Copilot eval on a PR labeled `eval`, but it needs a Copilot token from a paid plan, and we don't have one yet. Without it the job skips. [evals/README.md](evals/README.md) covers running without Claude, the flags, the scores, the CI run and the fixtures.
 
 Current tasks measure dev workers, and results identify the `factory-worker` tree. They do not measure reviewer skills or voice quality. Review and voice eval tasks are a follow-up.
 

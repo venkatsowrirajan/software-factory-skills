@@ -7,13 +7,12 @@ It serves the person running agent-kernel, and the dev, review and captain sessi
 It turns a task, a PR or a failure into a repeatable method a worker can follow without asking.
 It owns exactly one thing: the pinned, versioned pack of skills that workers, reviewers and the captain load.
 
-## Delivery lives in two fenced places
+## Delivery lives outside the lane plugins
 
 Dev and review lane skills never push, post on a PR, call `gh api` or manage worktrees, because the kernel delivers for them.
 A local rebase is fine, because the kernel asks for one when a PR conflicts with its base.
-A remote worker plugin may push its own branch and open its own PR, since no kernel sits next to it to deliver.
-factory-captain holds the user's delivery skills, such as tl, deliver-pr and stack-ship, and runs them only with the user's approval.
-skillcheck allows delivery and posting commands only in those two plugins, so a prose promise is never the only guard.
+skillcheck rejects delivery and posting commands in factory-worker and factory-reviewer, so a prose promise is never the only guard.
+factory-captain is the one plugin skillcheck doesn't fence, and it ships no delivery skill today.
 Captain and reviewer skills post nothing under the user's name without the user's explicit approval.
 Nothing in the pack merges.
 
@@ -62,4 +61,4 @@ PRs stay at or under about 1,000 changed lines as a rule of thumb, and larger wo
 `go run ./tools/skillcheck` and `go test ./...` pass before every PR.
 
 A change aligns when it gives workers a clearer or better-proven method, keeps each job in one skill, and is enforced by skillcheck or measured by the gate.
-A change should be resisted when it lets a skill deliver or post outside the two fenced plugins, duplicates a job or a method, ships unmeasured behavior as if it were measured, ties a step to one harness, puts model choice or lane policy in the pack, or stores personal material in a shared skill.
+A change should be resisted when it lets a skill deliver or post from a lane plugin, duplicates a job or a method, ships unmeasured behavior as if it were measured, ties a step to one harness, puts model choice or lane policy in the pack, or stores personal material in a shared skill.
