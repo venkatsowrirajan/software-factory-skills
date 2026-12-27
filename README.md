@@ -4,7 +4,7 @@ These are the skills [agent-kernel](https://github.com/venkatsowrirajan/agent-ke
 
 ## What's in the pack
 
-Each tag ships three plugins. [`registry.json`](registry.json) lists every skill with its one job, the plugin that owns it and the roles that carry it.
+Each tag ships three plugins. [`registry.json`](registry.json) lists every skill with its one job and the plugin that owns it, and its roles say which skills each kind of lane loads.
 
 | Plugin | Skills | Used by |
 |---|---|---|
@@ -24,7 +24,7 @@ Skills that write prose for people (design docs, requirements, plans, tickets, P
 
 ## How agent-kernel loads it
 
-Workers load no pack until you pin a release tag, with `ak skills pin <tag>` or the captain's `pin_skills` tool:
+Workers load no pack until you pin a release tag, from the shell or with the captain's `pin_skills` tool:
 
 ```
 ak skills pin <tag>
