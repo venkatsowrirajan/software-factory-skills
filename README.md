@@ -58,7 +58,7 @@ Claude Code names a skill by its plugin, as in `factory-reviewer:review-pr`. Cop
 
 ## Changing a skill and releasing
 
-1. Open a PR. CI's `check` job runs gofmt, `go vet ./...`, `go test ./...` and `go run ./tools/skillcheck`. [AGENTS.md](AGENTS.md) lists the rules skillcheck enforces.
+1. Open a PR. CI's `check` job runs gofmt, `go vet ./...`, `go test ./...` and `go run ./tools/skillcheck`. [docs/registry.md](docs/registry.md#what-skillcheck-checks) sums up what skillcheck enforces, and [AGENTS.md](AGENTS.md) has the working rules.
 2. In the release PR, bump `"version"` in every `plugins/*/.claude-plugin/plugin.json`, then run the evals on the new pack and commit the result. [evals/README.md](evals/README.md) says how:
 
    ```

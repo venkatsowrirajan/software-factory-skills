@@ -1,6 +1,6 @@
 # The registry
 
-[`registry.json`](../registry.json) lists every skill in the pack, one entry per skill, plus a `schema` version and a `roles` map. Skillcheck (`go run ./tools/skillcheck`) holds the repo to it, and [AGENTS.md](../AGENTS.md) has the full list of rules it enforces.
+[`registry.json`](../registry.json) lists every skill in the pack, one entry per skill, plus a `schema` version and a `roles` map. Skillcheck (`go run ./tools/skillcheck`) holds the repo to it. [What skillcheck checks](#what-skillcheck-checks) sums up its rules, and [AGENTS.md](../AGENTS.md) says how to work within them.
 
 ## Skill entries
 
@@ -24,3 +24,19 @@ agent-kernel builds each lane's plugin dir from its role's list. It reads only t
 ## Schema
 
 `schema` is 1 today. It goes up when a change to `roles` or a skill entry would make an older kernel build the wrong plugin dir, such as a renamed field or a new meaning for an existing one. Adding a role, a skill or an optional field doesn't bump it. The kernel doesn't read `schema` today, so the number records the contract for people and skillcheck. A registry with no `roles` is a legacy pack that the kernel loads by plugin, but skillcheck requires both `schema` and `roles` in this repo.
+
+## What skillcheck checks
+
+[`tools/skillcheck/check.go`](../tools/skillcheck/check.go) is the source of truth. In short, skillcheck rejects:
+
+- plugin metadata that doesn't match `.claude-plugin/marketplace.json`, a plugin with no version, or plugins whose versions differ
+- a missing or unknown registry `schema`, a registry with no `roles`, and duplicate keys in `registry.json` (including keys that differ only by case)
+- a skill on disk with no registry entry, an entry with no skill, a skill name in two entries, two skills with one job, a bad `load` mode, a `source` that isn't `null`, and a `modified` field
+- a forked skill without exactly one well-formed `NOTICE` credit, and a credited license whose text `NOTICE` doesn't carry
+- role problems: a role with no skills, a skill listed twice, an unregistered or unshipped skill in a role, a registered skill in no role, role names that differ only by case, and a prose-writing skill in a role without `write-like-me`
+- a `../` reference that leaves the skills dir or names a skill outside the role
+- a mirror that differs from its canonical copy in any file
+- a `SKILL.md` whose frontmatter name, description or invocation flags don't match its registry entry
+- a prose-writing skill that never invokes `write-like-me` by bare name, a direct reference to the voice rules or profile outside `write-like-me`, a plugin-qualified skill name, and a personal home path
+- delivery commands in either lane plugin (`git push`, `git worktree`, or gh's `pr`, `api` or `repo` commands)
+- a relative link in a `SKILL.md` or `references/*.md` whose target doesn't exist
