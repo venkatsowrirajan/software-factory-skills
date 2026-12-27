@@ -74,7 +74,7 @@ A change gets to workers in four steps:
 AK_ALLOW_UNVERIFIED=1 go run ./tools/eval -pack . -harness copilot -parallel 4
 ```
 
-It needs `ak`, tmux and a logged-in Copilot CLI. Review lanes run on the worker's harness unless `-review-harness`, the repo or `AK_REVIEW_HARNESS` names another. The eval workflow can run the Copilot eval on a PR labeled `eval`, but it needs a Copilot token from a paid plan, and we don't have one yet. Without it the job skips. [evals/README.md](evals/README.md) covers running without Claude, the flags, the scores, the CI run and the fixtures.
+It needs `ak`, tmux, a logged-in Copilot CLI and a `claude` binary, since `ak supervise` resolves `AK_CLAUDE` (default `claude`) when it starts. Without Claude, point `AK_CLAUDE` at a binary that does nothing, as [evals/README.md](evals/README.md) shows. Review lanes run on the worker's harness unless `-review-harness`, the repo or `AK_REVIEW_HARNESS` names another. The eval workflow can run the Copilot eval on a PR labeled `eval`, but it needs a Copilot token from a paid plan, and we don't have one yet. Without it the job skips. [evals/README.md](evals/README.md) covers running without Claude, the flags, the scores, the CI run and the fixtures.
 
 Current tasks measure dev workers, and results identify the `factory-worker` tree. They do not measure reviewer skills or voice quality. Review and voice eval tasks are a follow-up.
 

@@ -70,4 +70,4 @@ copilot plugin update factory-captain@software-factory-skills
 copilot plugin update factory-reviewer@software-factory-skills
 ```
 
-An update copies the new files only when `plugin.json`'s version changed, which is why every release bumps it. A running captain session keeps the skills it started with, so start a new session after updating. 
+An update copies the new files only when `plugin.json`'s version changed, which is why every release bumps it. A running captain session keeps the skills it started with, so start a new session after updating.
