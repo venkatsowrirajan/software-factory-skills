@@ -76,7 +76,7 @@ func TestCompareFlagsATaskThatFailsEveryRun(t *testing.T) {
 func TestCompareFlagsEachMetric(t *testing.T) {
 	for metric, worse := range map[string]func(s *result.Score){
 		"first_pass":         func(s *result.Score) { s.FirstPasses = 6 },
-		"blocking_per_lane":  func(s *result.Score) { s.Blocking = 5 },
+		"blocking_per_lane":  func(s *result.Score) { s.Blocking = 12 },
 		"questions_per_lane": func(s *result.Score) { s.Questions = 3 },
 		"rulings":            func(s *result.Score) { s.Rulings = 2 },
 	} {
@@ -152,5 +152,28 @@ func TestCompareSkipsBlockingWhenOnlyOneSideReviewed(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(report, "\n"), "copilot blocking_per_lane: not compared, only one run had review on") {
 		t.Errorf("report:\n%s", strings.Join(report, "\n"))
+	}
+}
+
+func TestCompareBlockingToleratesRunToRunNoise(t *testing.T) {
+	// Runs of the v0.4.0 pack had 5, 7 and 7 blocking findings over 11 lanes
+	// and runs of the 0.4.1 pack had 9, 5 and 9, so any pair of them is
+	// noise. A jump far past that spread is a regression.
+	for _, c := range []struct {
+		base, head int
+		refuse     bool
+	}{
+		{5, 9, false}, {5, 5, false}, {7, 9, false}, {7, 5, false},
+		{0, 1, false},
+		{5, 16, true}, {7, 20, true}, {0, 6, true},
+	} {
+		b := &result.Score{Lanes: 11, Blocking: c.base}
+		b.Fill()
+		h := &result.Score{Lanes: 11, Blocking: c.head}
+		h.Fill()
+		_, regs, err := Compare(res(map[string]*result.Score{"copilot": b}), res(map[string]*result.Score{"copilot": h}))
+		if err != nil || (len(regs) != 0) != c.refuse {
+			t.Errorf("%d -> %d of 11 lanes: regressions %v %v, want refuse=%v", c.base, c.head, regs, err, c.refuse)
+		}
 	}
 }

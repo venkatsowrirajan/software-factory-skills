@@ -8,7 +8,8 @@
 // the pack at HEAD, made by tools/eval locally or downloaded from the eval
 // workflow. It compares that against the result for the latest v* tag's
 // pack and tags HEAD only when no task that finished there failed every run
-// at HEAD and no metric got worse by more than one lane's worth.
+// at HEAD and no metric got worse by more than its tolerance: one lane's
+// worth, or for blocking findings a band sized from their run-to-run noise.
 package main
 
 import (
