@@ -600,30 +600,6 @@ func TestReviewVerdict(t *testing.T) {
 	)
 }
 
-// TestReviewPRContext pins the kernel's PR review context: the review role
-// starts review.pr lanes with review-pr, as captain report.pr lanes do.
-func TestReviewPRContext(t *testing.T) {
-	_, file, _, _ := runtime.Caller(0)
-	body, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../registry.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var reg struct {
-		Roles map[string]role `json:"roles"`
-	}
-	if err := json.Unmarshal(body, &reg); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []string{"review.pr", "report.pr"} {
-		if got := reg.Roles["review"].Entry[c]; got != "review-pr" {
-			t.Errorf("role review: entry %s is %q, want review-pr", c, got)
-		}
-	}
-	if !knownContexts["review.pr"] {
-		t.Error("review.pr is not a known context")
-	}
-}
-
 // TestOneSeverityScale pins the reviewer's one severity scale, the kernel's
 // blocking, should_fix and nit, with should_fix blocking a clean result.
 func TestOneSeverityScale(t *testing.T) {

@@ -13,9 +13,9 @@ const goodRegistry = `{"schema":1,"skills":[
  {"name":"grill-me","plugin":"factory-captain","job":"grill the user","load":"typed","source":null},
  {"name":"review","plugin":"factory-reviewer","job":"review local code","load":"auto","source":null}
 ],"roles":{
- "dev":{"skills":["implement"],"entry":{"dev":"implement"}},
- "review":{"skills":["review"],"entry":{"review":"review"}},
- "captain":{"skills":["grill-me"],"entry":{}}
+ "dev":{"skills":["implement"]},
+ "review":{"skills":["review"]},
+ "captain":{"skills":["grill-me"]}
 }}`
 
 const goodNotice = `Forked from:
@@ -231,14 +231,14 @@ func TestProblems(t *testing.T) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"schema":1,`, `"schema":1,"schema":1,`, 1)
 		}, `registry.json: duplicate key "schema"`},
 		{"duplicate role key", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"dev":{"skills":["implement"],"entry":{}},`, 1)
+			f["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"dev":{"skills":["implement"]},`, 1)
 		}, `registry.json: duplicate key "dev"`},
 		{"top-level keys differing by case", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"schema":1,`, `"Schema":7,"schema":1,`, 1)
 		}, `registry.json: keys "Schema" and "schema" match case-insensitively`},
 		{"role keys differing by case", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"entry":{"dev":"implement"}`, `"entry":{"dev":"implement"},"Entry":{"dev.folow":"implement"}`, 1)
-		}, `registry.json: keys "entry" and "Entry" match case-insensitively`},
+			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement"]`, `"skills":["implement"],"Skills":["review"]`, 1)
+		}, `registry.json: keys "skills" and "Skills" match case-insensitively`},
 		{"top-level keys matching by Unicode folding", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"schema":1,`, `"ſchema":7,"schema":1,`, 1)
 		}, `registry.json: keys "ſchema" and "schema" match case-insensitively`},
@@ -246,7 +246,7 @@ func TestProblems(t *testing.T) {
 			f["plugins/factory-captain/skills/grill-me/SKILL.md"] += "Run cd ../..\n"
 		}, "grill-me/SKILL.md:8: ../.. escapes the skills dir"},
 		{"null role", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"captain":{"skills":["grill-me"],"entry":{}}`, `"captain":null`, 1)
+			f["registry.json"] = strings.Replace(goodRegistry, `"captain":{"skills":["grill-me"]}`, `"captain":null`, 1)
 		}, "role captain: no skills"},
 		{"name in two registry entries", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"skills":[`, `"skills":[
@@ -274,9 +274,6 @@ func TestProblems(t *testing.T) {
 		{"role skill listed twice", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement"]`, `"skills":["implement","implement"]`, 1)
 		}, "role dev: skill implement listed twice"},
-		{"entry outside role", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"entry":{"dev":"implement"}`, `"entry":{"dev":"implement","dev.follow":"review"}`, 1)
-		}, `role dev: entry dev.follow is "review", which is not one of its skills`},
 		{"skill in no role", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"skills":[`, `"skills":[
  {"name":"stow","plugin":"factory-captain","job":"stow notes","load":"auto","source":null},`, 1)
@@ -285,23 +282,11 @@ func TestProblems(t *testing.T) {
 		{"unshipped skill in a role", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"name":"grill-me","plugin":"factory-captain",`, `"name":"grill-me","plugin":"factory-captain","unshipped":true,`, 1)
 		}, "role captain: skill grill-me is marked unshipped"},
-		{"unknown entry context", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"entry":{"dev":"implement"}`, `"entry":{"dev":"implement","dev.folow":"implement"}`, 1)
-		}, `role dev: entry context "dev.folow" is not a known context`},
-		{"entry context in two roles", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"entry":{}`, `"entry":{"dev":"grill-me"}`, 1)
-		}, "entry context dev is in both role captain and role dev"},
 		{"unknown role field", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"entry":{"dev":"implement"}`, `"entries":{"dev":"implement"}`, 1)
-		}, `registry.json: roles: json: unknown field "entries"`},
-		{"internal entry skill", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(strings.Replace(goodRegistry, `"skills":[`, `"skills":[
- {"name":"review-core","plugin":"factory-reviewer","job":"shared review engine","load":"internal","source":null},`, 1),
-				`"review":{"skills":["review"],"entry":{"review":"review"}}`, `"review":{"skills":["review","review-core"],"entry":{"review":"review-core"}}`, 1)
-			f["plugins/factory-reviewer/skills/review-core/SKILL.md"] = "---\nname: review-core\ndescription: d\ndisable-model-invocation: true\nuser-invocable: false\n---\n"
-		}, `role review: entry review is "review-core", which is an internal skill`},
+			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement"]`, `"skills":["implement"],"entry":{"dev":"implement"}`, 1)
+		}, `registry.json: roles: json: unknown field "entry"`},
 		{"roles differing by case", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"Dev":{"skills":["implement"],"entry":{}},`, 1)
+			f["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"Dev":{"skills":["implement"]},`, 1)
 		}, "roles Dev and dev differ only by case"},
 		{"reference escapes skills dir", func(f map[string]string) {
 			f["plugins/factory-captain/skills/grill-me/SKILL.md"] += "Read `../../../factory-worker/skills/implement/SKILL.md`.\n"
@@ -654,10 +639,8 @@ func TestSiblingRefReportedOnce(t *testing.T) {
 
 func TestMapKeysDifferingByCase(t *testing.T) {
 	files := goodTree()
-	// roles and entry decode into maps, so "Dev" and "dev" are two keys.
-	files["registry.json"] = strings.Replace(strings.Replace(goodRegistry,
-		`"roles":{`, `"roles":{"Dev":{"skills":["implement"],"entry":{}},`, 1),
-		`"entry":{"dev":"implement"}`, `"entry":{"dev":"implement","Dev":"implement"}`, 1)
+	// roles decodes into a map, so "Dev" and "dev" are two keys.
+	files["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"Dev":{"skills":["implement"]},`, 1)
 	var sawRoles bool
 	for _, err := range Check(writeTree(t, files)) {
 		if strings.Contains(err.Error(), "registry.json: keys") {
@@ -679,14 +662,6 @@ func TestMapOrStructByDepth(t *testing.T) {
 		}
 		return nil
 	}
-	t.Run("role named entry is a struct", func(t *testing.T) {
-		files := goodTree()
-		files["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"entry":{"skills":["implement"],"Skills":["implement"]},`, 1)
-		err := keysErr(Check(writeTree(t, files)))
-		if err == nil || !strings.Contains(err.Error(), `keys "skills" and "Skills" match case-insensitively`) {
-			t.Fatalf("want skills and Skills folded inside a role named entry, got %v", err)
-		}
-	})
 	t.Run("role named roles is a struct", func(t *testing.T) {
 		files := goodTree()
 		files["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"roles":{"skills":["implement"],"Skills":["implement"]},`, 1)
@@ -698,16 +673,9 @@ func TestMapOrStructByDepth(t *testing.T) {
 	t.Run("Roles key is a map", func(t *testing.T) {
 		files := goodTree()
 		files["registry.json"] = strings.Replace(strings.Replace(goodRegistry, `"roles":{`, `"Roles":{`, 1),
-			`"captain":{`, `"dev2":{"skills":["implement"],"entry":{}},"DEV2":{"skills":["implement"],"entry":{}},"captain":{`, 1)
+			`"captain":{`, `"dev2":{"skills":["implement"]},"DEV2":{"skills":["implement"]},"captain":{`, 1)
 		if err := keysErr(Check(writeTree(t, files))); err != nil {
 			t.Fatalf("role names under Roles must not be folded: %v", err)
-		}
-	})
-	t.Run("Entry key is a map", func(t *testing.T) {
-		files := goodTree()
-		files["registry.json"] = strings.Replace(goodRegistry, `"entry":{"dev":"implement"}`, `"Entry":{"dev":"implement","DEV":"implement"}`, 1)
-		if err := keysErr(Check(writeTree(t, files))); err != nil {
-			t.Fatalf("map keys under Entry must not be folded: %v", err)
 		}
 	})
 }

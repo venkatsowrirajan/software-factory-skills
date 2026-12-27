@@ -51,9 +51,6 @@ var (
 // knownSchemas are the registry.json schema versions this checker understands.
 var knownSchemas = map[int]bool{1: true}
 
-// knownContexts are the kernel contexts a role entry may start.
-var knownContexts = map[string]bool{"dev": true, "dev.follow": true, "review": true, "review.pr": true, "report.pr": true}
-
 // sharedHomeDirs are the hidden home dirs a shared skill may name: XDG
 // defaults and the host's own config. Any other one is a personal default.
 var sharedHomeDirs = map[string]bool{"config": true, "local": true, "cache": true, "claude": true}
@@ -64,11 +61,9 @@ type registry struct {
 	Roles  json.RawMessage `json:"roles"`
 }
 
-// role is one plugin dir agent-kernel can assemble: the skills it carries and
-// the skill each kernel context starts with.
+// role is one plugin dir agent-kernel can assemble: the skills it carries.
 type role struct {
-	Skills []string          `json:"skills"`
-	Entry  map[string]string `json:"entry"`
+	Skills []string `json:"skills"`
 }
 
 type entry struct {
@@ -336,7 +331,6 @@ func checkRoles(root string, reg registry, bad func(string, ...any)) {
 	}
 	sort.Strings(names)
 	folded := map[string]string{}
-	contextRole := map[string]string{}
 	inSomeRole := map[string]bool{}
 	for _, name := range names {
 		if other, ok := folded[strings.ToLower(name)]; ok {
@@ -359,26 +353,6 @@ func checkRoles(root string, reg registry, bad func(string, ...any)) {
 				bad("role %s: skill %s is not in the registry", name, s)
 			} else if e.Unshipped {
 				bad("role %s: skill %s is marked unshipped", name, s)
-			}
-		}
-		contexts := make([]string, 0, len(r.Entry))
-		for c := range r.Entry {
-			contexts = append(contexts, c)
-		}
-		sort.Strings(contexts)
-		for _, c := range contexts {
-			skill := r.Entry[c]
-			if !knownContexts[c] {
-				bad("role %s: entry context %q is not a known context", name, c)
-			}
-			if other, ok := contextRole[c]; ok {
-				bad("entry context %s is in both role %s and role %s", c, other, name)
-			}
-			contextRole[c] = name
-			if !in[skill] {
-				bad("role %s: entry %s is %q, which is not one of its skills", name, c, skill)
-			} else if byName[skill].Load == "internal" {
-				bad("role %s: entry %s is %q, which is an internal skill", name, c, skill)
 			}
 		}
 		for _, s := range r.Skills {
@@ -471,7 +445,7 @@ func checkDuplicateKeys(path string) error {
 	type frame struct {
 		object bool
 		// fold is set for objects decoded into structs, where encoding/json
-		// matches keys case-insensitively. Maps (roles, entry) keep keys as is.
+		// matches keys case-insensitively. The roles map keeps keys as is.
 		fold bool
 		keys []string
 		key  bool   // the next token in this object is a key
@@ -505,13 +479,10 @@ func checkDuplicateKeys(path string) error {
 		}
 		switch tok {
 		case json.Delim('{'):
-			// Only two objects decode into maps: the one under the top-level
-			// roles key (depth 1) and the one under entry inside a role
-			// (depth 3). encoding/json matches the names roles and entry
+			// Only one object decodes into a map: the one under the top-level
+			// roles key (depth 1). encoding/json matches the name roles
 			// case-insensitively.
-			isMap := top != nil && top.object &&
-				((len(stack) == 1 && strings.EqualFold(top.last, "roles")) ||
-					(len(stack) == 3 && stack[1].object && !stack[1].fold && strings.EqualFold(top.last, "entry")))
+			isMap := top != nil && top.object && len(stack) == 1 && strings.EqualFold(top.last, "roles")
 			stack = append(stack, &frame{object: true, fold: !isMap, key: true})
 			continue
 		case json.Delim('['):

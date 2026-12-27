@@ -106,9 +106,9 @@ matters only if agent-kernel ever runs it as its own child.
 
 agent-kernel reads the hints from the pinned pack, applies its own routing
 table, and resolves the result to a model and effort for the active harness.
-The pack maps each context (`dev`, `dev.follow`, `review`, `report.pr`) to a
-role and its starting skill in `registry.json`. agent-kernel picks the model,
-effort and capacity for that run. The pack doesn't decide any of that.
+agent-kernel maps each context (`dev`, `dev.follow`, `review`, `report.pr`)
+to its starting skill, and the pack's `registry.json` lists the skills each
+role carries. agent-kernel picks the model, effort and capacity for that run. The pack doesn't decide any of that.
 
 The model stays fixed per run. A skill can't switch its own session model, and
 resuming a session keeps the same choice.
