@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -17,7 +18,8 @@ const eps = 1e-9
 // failed task, so a failure at HEAD means it failed every run. A metric
 // regresses when it got worse by more than one lane's worth: 1/checked for
 // first pass, 1/lanes for the per-lane ratios, and 1 for rulings, using the
-// smaller of the two runs. base is nil for a first release. It returns a
+// smaller of the two runs. Blocking findings are noisier than that, so their
+// tolerance is the wider of one lane and blockingTol. base is nil for a first release. It returns a
 // line per metric and per rerun task for the log, and a line per regression.
 func Compare(base, head *result.Result) (report, regressions []string, err error) {
 	if head == nil {
@@ -61,7 +63,7 @@ func Compare(base, head *result.Result) (report, regressions []string, err error
 			higherBetter bool
 		}{
 			{"first_pass", b.FirstPass, h.FirstPass, one(b.Checked, h.Checked), true},
-			{"blocking_per_lane", b.BlockingPerLane, h.BlockingPerLane, one(b.Lanes, h.Lanes), false},
+			{"blocking_per_lane", b.BlockingPerLane, h.BlockingPerLane, blockingTol(b, h), false},
 			{"questions_per_lane", b.QuestionsPerLane, h.QuestionsPerLane, one(b.Lanes, h.Lanes), false},
 			{"rulings", num(b.Rulings), num(h.Rulings), 1, true},
 		} {
@@ -136,6 +138,20 @@ func one(a, b int) float64 {
 		return 1
 	}
 	return 1 / float64(n)
+}
+
+// blockingTol is two standard deviations of the change in blocking per lane
+// between two runs of the same pack, or one lane's worth if that is wider.
+// It treats each run's blocking count as Poisson, so its variance is the
+// count itself. Runs of one pack have varied by that much: 9, 5 and 9 over
+// 11 lanes for 0.4.1.
+func blockingTol(b, h *result.Score) float64 {
+	tol := one(b.Lanes, h.Lanes)
+	if b.Lanes == 0 || h.Lanes == 0 {
+		return tol
+	}
+	lb, lh := float64(b.Lanes), float64(h.Lanes)
+	return max(tol, 2*math.Sqrt(float64(b.Blocking)/(lb*lb)+float64(h.Blocking)/(lh*lh)))
 }
 
 func num(n int) *float64 {
