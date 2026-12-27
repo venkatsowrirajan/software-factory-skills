@@ -146,16 +146,13 @@
   ],
   "roles": {
     "dev": {
-      "skills": ["implement", "simplify", "validate", "pr-fix", "diagnosing-bugs", "write-like-me"],
-      "entry": {"dev": "implement", "dev.follow": "pr-fix"}
+      "skills": ["implement", "simplify", "validate", "pr-fix", "diagnosing-bugs", "write-like-me"]
     },
     "review": {
-      "skills": ["review", "review-core", "review-intent", "review-pr", "write-like-me"],
-      "entry": {"review": "review", "review.pr": "review-pr", "report.pr": "review-pr"}
+      "skills": ["review", "review-core", "review-intent", "review-pr", "write-like-me"]
     },
     "captain": {
-      "skills": ["clarify", "plan", "grill-me", "to-tickets", "diagnostic-reasoning", "validation-supervision", "build-write-like-me", "write-like-me"],
-      "entry": {}
+      "skills": ["clarify", "plan", "grill-me", "to-tickets", "diagnostic-reasoning", "validation-supervision", "build-write-like-me", "write-like-me"]
     }
   }
 }
