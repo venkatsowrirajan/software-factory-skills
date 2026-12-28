@@ -1,8 +1,8 @@
 {
-  "version": "5e8f2728a732",
-  "commit": "5e8f2728a73258bd787e0133c52141c7afae7b0c",
-  "pack": "c0d52eea8e28209d0328061623f3baa118a9188d",
-  "date": "2026-12-28T19:45:07Z",
+  "version": "91ca77298b42",
+  "commit": "91ca77298b422ae3f66a5606559ca0407a06c321",
+  "pack": "e9e811716958a0082fd1f229c400f0b904073192",
+  "date": "2026-12-28T20:15:00Z",
   "tasks": [
     "go-clip-utf8",
     "go-csv-close",
@@ -70,7 +70,7 @@
       "first_passes": 11,
       "blocking": 6,
       "questions": 0,
-      "rulings": 8,
+      "rulings": 10,
       "failed": [],
       "first_pass": 1,
       "blocking_per_lane": 0.5454545454545454,
