@@ -88,6 +88,7 @@ there's no caller to finish the job, so simplify does:
    [report voice pass](../write-like-me/references/report-voice.md) on that report, keeping
    commands, output, paths and the verdict exact.
 
+## Red flags
 
 - The simplified code is longer, or harder to follow, than before.
 - Calling behavior "unchanged" from a passing suite alone, on code the suite does not exercise.
