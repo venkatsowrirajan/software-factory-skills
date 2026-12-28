@@ -1,6 +1,12 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -80,14 +86,6 @@ func TestGraphProblems(t *testing.T) {
 			"trigger clear_change starts both implement and grill-me"},
 		{"entry as a bool", withNext(`"entry":{"on":["idea"]}`, `"entry":true`),
 			"json: cannot unmarshal bool"},
-		{"limit with no on_limit", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","limit":5}`),
-			"review: next[1]: limit needs an on_limit"},
-		{"on_limit with no limit", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","on_limit":"ask_user"}`),
-			"review: next[1]: on_limit needs a limit"},
-		{"unknown on_limit", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","limit":5,"on_limit":"retry"}`),
-			`review: next[1]: on_limit "retry" is not one of [ask_user]`},
-		{"limit below one", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","limit":0,"on_limit":"ask_user"}`),
-			"review: next[1]: limit must be at least 1"},
 		{"lens with an unknown when", withNext(implementNext, implementNext+`,"lenses":[{"name":"x","ref":"SKILL.md","when":"always"}]`),
 			`implement: lens x: when "always" is not one of [requested]`},
 		{"lens with a missing ref", withNext(implementNext, implementNext+`,"lenses":[{"name":"x","ref":"references/x.md","when":"requested"}]`),
@@ -101,17 +99,45 @@ func TestGraphProblems(t *testing.T) {
 			"grill-me: a utility can't set entry, calls, next or lenses"},
 		{"prose skill that doesn't call the voice", withNext(reviewNext, reviewNext+`,"writes_prose":true`),
 			"review: writes prose but calls doesn't list write-like-me"},
-		{"loops with no round_limit", withNext(`"round_limit":{"rounds":4,"on_limit":"ask_user"},`, ``),
-			"registry.json: no round_limit, but implement -> review repeats"},
-		{"round_limit below one", withNext(`"round_limit":{"rounds":4,`, `"round_limit":{"rounds":0,`),
-			"registry.json: round_limit: rounds must be at least 1"},
-		{"round_limit with an unknown on_limit", withNext(`"on_limit":"ask_user"},"roles"`, `"on_limit":"retry"},"roles"`),
-			`registry.json: round_limit: on_limit "retry" is not one of [ask_user]`},
-		{"round_limit with an unknown field", withNext(`"round_limit":{"rounds":4,`, `"round_limit":{"round":4,`),
-			`registry.json: round_limit: json: unknown field "round"`},
-		{"limit on a move that never repeats", withNext(implementNext,
-			`"next":[{"to":"review","default":true},{"to":"end","limit":2,"on_limit":"ask_user"}]`),
-			"implement: next[1]: limit is set, but implement -> end never repeats"},
+		{"limit without loop", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","limit":5}`),
+			"review: next[1]: limit and on_limit need loop"},
+		{"on_limit without loop", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","on_limit":"ask_user"}`),
+			"review: next[1]: limit and on_limit need loop"},
+		{"unknown on_limit", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","loop":true,"on_limit":"retry"}`),
+			`review: next[1]: on_limit "retry" is not one of [ask_user]`},
+		{"limit below one", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","loop":true,"limit":0}`),
+			"review: next[1]: limit must be at least 1"},
+		{"no graph block", withNext(`"graph":{"version":1,"limit":4,"on_limit":"ask_user"},`, ``),
+			"registry.json: no graph; set \"graph\": {\"version\": 1, \"limit\": 4, \"on_limit\": \"ask_user\"}"},
+		{"graph without a version", withNext(`"graph":{"version":1,`, `"graph":{`),
+			"registry.json: graph: no version"},
+		{"unknown graph version", withNext(`"graph":{"version":1,`, `"graph":{"version":2,`),
+			"registry.json: graph: version 2 is not a known value"},
+		{"graph limit below one", withNext(`"version":1,"limit":4,`, `"version":1,"limit":0,`),
+			"registry.json: graph: limit must be at least 1"},
+		{"graph with an unknown on_limit", withNext(`"limit":4,"on_limit":"ask_user"}`, `"limit":4,"on_limit":"retry"}`),
+			`registry.json: graph: on_limit "retry" is not one of [ask_user]`},
+		{"graph with an unknown field", withNext(`"graph":{"version":1,`, `"graph":{"version":1,"limits":3,`),
+			`registry.json: graph: json: unknown field "limits"`},
+		{"loop on a move to end", withNext(implementNext, `"next":[{"to":"review","default":true},{"to":"end","loop":true}]`),
+			"implement: next[1]: loop is set, but implement -> end never repeats"},
+		{"loop on a move that never repeats", withNext(`"next":[{"to":"implement","default":true},{"to":"end"}]`,
+			`"next":[{"to":"implement","default":true,"loop":true},{"to":"end"}]`),
+			"grill-me: next[0]: loop is set, but grill-me -> implement never repeats"},
+		{"unknown when", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","when":"merged"}`),
+			`review: next[1]: when "merged" is not one of [delivered undelivered]`},
+		{"unknown guard", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","guard":"captain"}`),
+			`review: next[1]: guard "captain" is not one of [user]`},
+		{"guarded default", withNext(implementNext, `"next":[{"to":"review","default":true,"guard":"user"},{"to":"end"}]`),
+			"implement: next[0]: a guarded move can't be the default"},
+		{"two defaults for one when", withNext(`{"to":"implement","on":"changes"}`,
+			`{"to":"implement","on":"changes","when":"delivered","default":true},{"to":"user","on":"changes","when":"delivered","default":true}`),
+			"review: 2 defaults on changes when delivered, want one"},
+		{"a default for every when and one for none", withNext(`{"to":"implement","on":"changes"}`,
+			`{"to":"implement","on":"changes","when":"delivered","default":true},{"to":"user","on":"changes","default":true}`),
+			"review: 2 defaults on changes when delivered, want one"},
+		{"defaults that cover one when", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","when":"delivered","default":true}`),
+			"review: no default on changes when undelivered"},
 		{"called skill outside the caller's role", withNext(implementNext, implementNext+`,"calls":["review"]`),
 			"role dev: implement calls review, which is not in the role"},
 	}
@@ -179,16 +205,69 @@ func TestGraphRepeatedCallReportedOnce(t *testing.T) {
 	}
 }
 
-// A move to user and a capped loop with an on_limit pass, and so does a lens
+// Moves split by when, a guarded move, a move to user and a loop with its
+// own limit pass, and so does a lens
 // whose reference exists.
 func TestGraphUserExitLimitAndLens(t *testing.T) {
 	files := goodTree()
 	files["registry.json"] = strings.Replace(goodRegistry, `{"to":"implement","on":"changes"}`,
-		`{"to":"implement","on":"changes","limit":5,"on_limit":"ask_user"},{"to":"user","on":"ask_user"}`, 1)
+		`{"to":"implement","on":"changes","when":"undelivered","default":true,"loop":true,"limit":5,"on_limit":"ask_user"},`+
+			`{"to":"implement","on":"changes","when":"delivered","default":true,"loop":true},{"to":"user","on":"changes","guard":"user"},{"to":"user","on":"ask_user"}`, 1)
 	files["registry.json"] = strings.Replace(files["registry.json"], `"next":[{"to":"review","default":true},{"to":"end"}]`,
 		`"next":[{"to":"review","default":true},{"to":"end"}],"lenses":[{"name":"tidy","ref":"references/tidy.md","when":"requested"}]`, 1)
 	files["plugins/factory-worker/skills/implement/references/tidy.md"] = "Tidy.\n"
 	if errs := Check(writeTree(t, files)); len(errs) != 0 {
 		t.Fatalf("want no problems, got %v", errs)
+	}
+}
+
+// An unknown when is reported once, not again as a missing default.
+func TestGraphBadWhenReportedOnce(t *testing.T) {
+	files := goodTree()
+	files["registry.json"] = strings.Replace(goodRegistry, `{"to":"implement","on":"changes"}`,
+		`{"to":"implement","on":"changes","when":"merged","default":true}`, 1)
+	var got []string
+	for _, err := range Check(writeTree(t, files)) {
+		got = append(got, err.Error())
+	}
+	want := `review: next[1]: when "merged" is not one of [delivered undelivered]`
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("got %q, want only %q", got, want)
+	}
+}
+
+// TestRegistryDocListsLoopMoves wants docs/registry.md to list exactly the
+// moves registry.json marks loop, so the doc's list of capped moves can't
+// drift from the graph.
+func TestRegistryDocListsLoopMoves(t *testing.T) {
+	var reg registry
+	if err := readJSON(filepath.Join(repoRoot(), "registry.json"), &reg); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, e := range reg.Skills {
+		for _, raw := range e.Next {
+			var m edge
+			if err := json.Unmarshal(raw, &m); err != nil {
+				t.Fatal(err)
+			}
+			if m.Loop {
+				want = append(want, fmt.Sprintf("%s %s %s %s", e.Name, m.To, m.On, m.When))
+			}
+		}
+	}
+	doc, err := os.ReadFile(filepath.Join(repoRoot(), "docs", "registry.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := regexp.MustCompile("(?m)^- `([^`]+)` to `([^`]+)` on `([^`]+)`(?: when `([^`]+)`)?")
+	var got []string
+	for _, m := range line.FindAllStringSubmatch(string(doc), -1) {
+		got = append(got, strings.Join(m[1:], " "))
+	}
+	sort.Strings(want)
+	sort.Strings(got)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("docs/registry.md lists loop moves\n%s\nregistry.json has\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

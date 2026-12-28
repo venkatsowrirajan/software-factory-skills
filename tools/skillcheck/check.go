@@ -59,8 +59,9 @@ type registry struct {
 	Schema *int            `json:"schema"`
 	Skills []entry         `json:"skills"`
 	Roles  json.RawMessage `json:"roles"`
-	// RoundLimit caps every move that can repeat. checkGraph decodes it.
-	RoundLimit json.RawMessage `json:"round_limit"`
+	// Graph holds the skill graph's version and the default cap on a loop
+	// move. checkGraph decodes it.
+	Graph json.RawMessage `json:"graph"`
 }
 
 // role is one plugin dir agent-kernel can assemble: the skills it carries.

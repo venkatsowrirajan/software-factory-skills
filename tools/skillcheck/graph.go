@@ -17,25 +17,39 @@ import (
 // enforces the graph. docs/registry.md says what each field means.
 
 // edge is one move after a skill ends: to a skill or a terminal, on an
-// outcome. The registry's round_limit caps every move that can repeat, such as
-// review back to pr-fix. A move may override it with its own limit and
-// on_limit.
+// outcome. when picks the move by the lane's state and guard says it needs the
+// user's yes. A move marked loop repeats and counts against the graph's limit,
+// which its own limit and on_limit may override.
 type edge struct {
 	To      string `json:"to"`
 	On      string `json:"on"`
+	When    string `json:"when"`
+	Guard   string `json:"guard"`
 	Default bool   `json:"default"`
+	Loop    bool   `json:"loop"`
 	Carries string `json:"carries"`
 	Limit   *int   `json:"limit"`
 	OnLimit string `json:"on_limit"`
 	index   int    // position in the skill's next list, for messages
 }
 
-// roundLimit is the registry's cap on how many times a move that can repeat
-// runs, and what happens when it's hit.
-type roundLimit struct {
-	Rounds  int    `json:"rounds"`
+// graphInfo is the registry's top-level graph block: its version and the
+// default cap on a loop move.
+type graphInfo struct {
+	Version *int   `json:"version"`
+	Limit   int    `json:"limit"`
 	OnLimit string `json:"on_limit"`
 }
+
+// graphVersions are the graph block versions this checker understands.
+var graphVersions = map[int]bool{1: true}
+
+// whens are the lane states a move's "when" may name. An empty "when" means
+// any state.
+var whens = map[string]bool{"delivered": true, "undelivered": true}
+
+// guards are the words a move's "guard" may use.
+var guards = map[string]bool{"user": true}
 
 // outcomes are the words a move's "on" may use. An empty "on" means done.
 var outcomes = map[string]bool{"done": true, "approve": true, "changes": true, "split": true, "fail": true, "ask_user": true}
@@ -67,9 +81,11 @@ var terminals = map[string]bool{endNode: true, "user": true}
 
 const voiceSkillName = "write-like-me"
 
-// checkGraph wants every calls and next name registered, every entry trigger,
-// next outcome, artifact, on_limit and lens word known, each trigger on one
-// entry, one default per skill and outcome, every move going to a terminal or
+// checkGraph wants the graph block valid, every calls and next name
+// registered, every entry trigger, next outcome, when, guard, artifact,
+// on_limit and lens word known, each trigger on one entry, one unguarded
+// default per skill, outcome and lane state, loop only on a move that repeats,
+// every move going to a terminal or
 // a skill with next of its own, a path to a terminal from every skill with
 // next, every lens ref inside its skill, every prose skill calling the voice
 // skill, every called skill in each role that carries its caller, and every
@@ -94,7 +110,7 @@ func checkGraph(root string, reg registry, roles map[string]*role, bad func(stri
 		broken[e.Name] = !ok
 	}
 	checkCallRoles(reg, byName, roles, bad)
-	checkRoundLimits(reg, next, bad)
+	checkGraphBlock(reg, next, bad)
 	checkReachesEnd(reg, next, broken, bad)
 	checkReachable(reg, next, bad)
 }
@@ -177,8 +193,9 @@ func decodeNext(e entry, byName map[string]entry, bad func(string, ...any)) (mov
 		bad(format, a...)
 		ok = false
 	}
-	seen := map[[2]string]bool{}
-	defaults := map[string]int{}
+	seen := map[[3]string]bool{}
+	defaults := map[string]map[string]int{} // outcome -> when -> defaults
+	badWhen := map[string]bool{}            // outcomes with an unknown when, already reported
 	sizes := map[string]int{}
 	for i, raw := range e.Next {
 		var m edge
@@ -208,25 +225,36 @@ func decodeNext(e entry, byName map[string]entry, bad func(string, ...any)) (mov
 		if m.Carries != "" && !artifacts[m.Carries] {
 			report("%s: next[%d]: carries %q is not one of %s", e.Name, i, m.Carries, words(artifacts))
 		}
-		switch {
-		case m.Limit == nil && m.OnLimit != "":
-			report("%s: next[%d]: on_limit needs a limit", e.Name, i)
-		case m.Limit == nil:
-		case *m.Limit < 1:
+		if m.When != "" && !whens[m.When] {
+			report("%s: next[%d]: when %q is not one of %s", e.Name, i, m.When, words(whens))
+			badWhen[m.On] = true
+		}
+		if m.Guard != "" && !guards[m.Guard] {
+			report("%s: next[%d]: guard %q is not one of %s", e.Name, i, m.Guard, words(guards))
+		}
+		if m.Guard != "" && m.Default {
+			report("%s: next[%d]: a guarded move can't be the default", e.Name, i)
+		}
+		if (m.Limit != nil || m.OnLimit != "") && !m.Loop {
+			report("%s: next[%d]: limit and on_limit need loop", e.Name, i)
+		}
+		if m.Limit != nil && *m.Limit < 1 {
 			report("%s: next[%d]: limit must be at least 1", e.Name, i)
-		case m.OnLimit == "":
-			report("%s: next[%d]: limit needs an on_limit", e.Name, i)
-		case !limitActions[m.OnLimit]:
+		}
+		if m.OnLimit != "" && !limitActions[m.OnLimit] {
 			report("%s: next[%d]: on_limit %q is not one of %s", e.Name, i, m.OnLimit, words(limitActions))
 		}
-		key := [2]string{m.To, m.On}
+		key := [3]string{m.To, m.On, m.When}
 		if seen[key] {
 			report("%s: next lists %s on %s twice", e.Name, m.To, m.On)
 		}
 		seen[key] = true
 		sizes[m.On]++
 		if m.Default {
-			defaults[m.On]++
+			if defaults[m.On] == nil {
+				defaults[m.On] = map[string]int{}
+			}
+			defaults[m.On][m.When]++
 		}
 		if valid {
 			moves = append(moves, m)
@@ -238,12 +266,8 @@ func decodeNext(e entry, byName map[string]entry, bad func(string, ...any)) (mov
 	}
 	sort.Strings(ons)
 	for _, on := range ons {
-		n := sizes[on]
-		switch {
-		case defaults[on] > 1:
-			report("%s: %d defaults on %s, want one", e.Name, defaults[on], on)
-		case defaults[on] == 0 && n > 1:
-			report("%s: %d moves on %s and none is the default", e.Name, n, on)
+		if !badWhen[on] {
+			checkDefaults(e.Name, on, sizes[on], defaults[on], report)
 		}
 	}
 	return moves, ok
@@ -282,40 +306,62 @@ func checkCallRoles(reg registry, byName map[string]entry, roles map[string]*rol
 	}
 }
 
-// checkRoundLimits wants a valid round_limit when any move can repeat, and a
-// move's own limit only on a move that can. A move repeats when its target can
-// lead back to its source through next.
-func checkRoundLimits(reg registry, next map[string][]edge, bad func(string, ...any)) {
-	var loop string
+// checkDefaults wants one default for each lane state among an outcome's
+// moves when it has more than one. A default with no when covers every state,
+// and defaults with a when must cover them all between them.
+func checkDefaults(skill, on string, moves int, defaults map[string]int, report func(string, ...any)) {
+	if len(defaults) == 0 {
+		if moves > 1 {
+			report("%s: %d moves on %s and none is the default", skill, moves, on)
+		}
+		return
+	}
+	if defaults[""] > 1 {
+		report("%s: %d defaults on %s, want one", skill, defaults[""], on)
+	}
+	for _, w := range sortedKeys(whens) {
+		switch n := defaults[""] + defaults[w]; {
+		case defaults[w] > 0 && n > 1:
+			report("%s: %d defaults on %s when %s, want one", skill, n, on, w)
+		case n == 0:
+			report("%s: no default on %s when %s", skill, on, w)
+		}
+	}
+}
+
+// checkGraphBlock wants the registry's graph block with a known version, a
+// limit of at least 1 and a known on_limit, and loop only on a move that
+// repeats: one whose target can lead back to its source through next.
+func checkGraphBlock(reg registry, next map[string][]edge, bad func(string, ...any)) {
 	for _, e := range reg.Skills {
 		for _, m := range next[e.Name] {
-			repeats := leadsTo(next, m.To, e.Name)
-			if repeats && loop == "" {
-				loop = e.Name + " -> " + m.To
-			}
-			if m.Limit != nil && !repeats {
-				bad("%s: next[%d]: limit is set, but %s -> %s never repeats", e.Name, m.index, e.Name, m.To)
+			if m.Loop && !leadsTo(next, m.To, e.Name) {
+				bad("%s: next[%d]: loop is set, but %s -> %s never repeats", e.Name, m.index, e.Name, m.To)
 			}
 		}
 	}
-	if len(reg.RoundLimit) == 0 {
-		if loop != "" {
-			bad("registry.json: no round_limit, but %s repeats", loop)
-		}
+	if len(reg.Graph) == 0 {
+		bad(`registry.json: no graph; set "graph": {"version": 1, "limit": 4, "on_limit": "ask_user"}`)
 		return
 	}
-	var rl roundLimit
-	dec := json.NewDecoder(bytes.NewReader(reg.RoundLimit))
+	var g graphInfo
+	dec := json.NewDecoder(bytes.NewReader(reg.Graph))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&rl); err != nil {
-		bad("registry.json: round_limit: %v", err)
+	if err := dec.Decode(&g); err != nil {
+		bad("registry.json: graph: %v", err)
 		return
 	}
-	if rl.Rounds < 1 {
-		bad("registry.json: round_limit: rounds must be at least 1")
+	switch {
+	case g.Version == nil:
+		bad("registry.json: graph: no version")
+	case !graphVersions[*g.Version]:
+		bad("registry.json: graph: version %d is not a known value", *g.Version)
 	}
-	if !limitActions[rl.OnLimit] {
-		bad("registry.json: round_limit: on_limit %q is not one of %s", rl.OnLimit, words(limitActions))
+	if g.Limit < 1 {
+		bad("registry.json: graph: limit must be at least 1")
+	}
+	if !limitActions[g.OnLimit] {
+		bad("registry.json: graph: on_limit %q is not one of %s", g.OnLimit, words(limitActions))
 	}
 }
 
@@ -399,10 +445,14 @@ func checkReachable(reg registry, next map[string][]edge, bad func(string, ...an
 }
 
 func words(set map[string]bool) string {
+	return fmt.Sprint(sortedKeys(set))
+}
+
+func sortedKeys(set map[string]bool) []string {
 	ws := make([]string, 0, len(set))
 	for w := range set {
 		ws = append(ws, w)
 	}
 	sort.Strings(ws)
-	return fmt.Sprint(ws)
+	return ws
 }
