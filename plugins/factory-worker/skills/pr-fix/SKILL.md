@@ -37,7 +37,7 @@ comment, `git log` and `git blame` for its history, the repo's own test command.
    clean worktree. Fetch the base and rebase your branch onto it, as the
    brief says. For each conflict, read the commits on both sides (`git log`, `git blame`) and keep
    both intents where you can. Never abort the rebase. Resolve forward. Run the targeted tests for
-   the files the conflicts touched, not the full check, which runs once in step 5. Then confirm your
+   the files the conflicts touched, not the full check, which runs once in step 6. Then confirm your
    branch's commits are still in `git log` and the net diff against the base still has your
    changes. A resolution can drop a hunk even when the checks pass.
 
@@ -55,7 +55,7 @@ comment, `git log` and `git blame` for its history, the repo's own test command.
      you just fixed. It says which occurrences to fix in this PR and which to list as side findings.
    - **Regression test, red before and green after.** Add or adjust a test that fails without your
      fix and passes with it. Re-run the failing check's own command, scoped to the packages you
-     touched, until it's green. The full check command runs once, in step 5.
+     touched, until it's green. The full check command runs once, in step 6.
    - **Never silence a failure.** No deleting or skipping a test, no lint suppression, no loosened
      assertion. A test that now fails means behavior changed, so fix the code, not the test.
 
@@ -78,7 +78,13 @@ comment, `git log` and `git blame` for its history, the repo's own test command.
      you see. Your session resumes with the answer.
    - **When you're not sure which it is, treat it as a decision.**
 
-5. **Check the criteria, then commit.** Run the repo's full check command once, and leave it green
+5. **Simplify this round's diff.** Commit this round's fixes first. Then invoke the `simplify`
+   skill on this round's diff only: the changes since the PR head you last delivered, never code the
+   round didn't touch. It edits the code but doesn't commit. Commit its changes as a separate
+   refactor commit with its own `write-like-me` message, so a reviewer reads pure refactor. If it
+   changed nothing, there's no commit.
+
+6. **Check the criteria, then commit.** Run the repo's full check command once, and leave it green
    apart from the checks the brief marks as failing on the base. Then invoke the `validate` skill
    for **criteria only**: it checks the change against its success criteria and doesn't rerun the
    gates this check run already covered. In a follow-up round the criteria are the

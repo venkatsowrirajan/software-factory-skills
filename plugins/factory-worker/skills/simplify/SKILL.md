@@ -72,6 +72,22 @@ If the "simplified" version is longer or harder to follow, it isn't a simplifica
 6. **Verify functionality preserved** at the end: the baseline check is green and you have reasoned
    about any untested paths you touched.
 
+## When simplify is the start skill
+
+Most runs are a step inside `implement` or `pr-fix`, which commit simplify's edits and run
+`validate` themselves. A cleanup or refactor-only task can start a lane at simplify instead. Then
+there's no caller to finish the job, so simplify does:
+
+1. Scope is the code the brief names. With no names, it's the branch's diff against its base.
+2. Commit each kept simplification as its own refactor commit. Invoke the `write-like-me` skill for
+   each commit message, keeping the repo's commit conventions.
+3. Invoke the `validate` skill on the final tree. A failure means a simplification changed
+   behavior, so revert that simplification and invoke `validate` again. Don't change tests or code
+   outside the simplification to make it pass.
+4. Report `complete` with what you simplified and validate's verdict and failure count. Run the
+   [report voice pass](../write-like-me/references/report-voice.md) on that report, keeping
+   commands, output, paths and the verdict exact.
+
 ## Red flags
 
 - The simplified code is longer, or harder to follow, than before.

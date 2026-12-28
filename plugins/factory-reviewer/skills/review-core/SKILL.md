@@ -97,8 +97,9 @@ cycles with the author, then record the open question.
 Keep two axes separate: **Standards**, against trusted guidance with hard rules distinguished from
 judgment calls, and **Spec**, quoting requirements and separating missing/partial requirements,
 unasked-for changes and incorrect implementations. Judge correctness, robustness, scalability and
-runtime performance in that order. When requested, add a read-only simplification pass for needless
-abstraction, dead code and duplication. Use the harness code-review agent when available. On Claude,
+runtime performance in that order. When the brief requests it, add the read-only
+[simplification lens](references/simplification.md), which reports needless abstraction, dead code
+and duplication as nits. Use the harness code-review agent when available. On Claude,
 also run `/code-review xhigh` on the same range when supported, without widening scope or authority,
 but only when the diff touches security, concurrency or persistence paths, is over about 400
 changed lines, or the caller marks this the final round, the head it expects to call clean.

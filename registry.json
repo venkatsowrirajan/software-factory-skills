@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "graph": {"version": 1, "limit": 4, "on_limit": "ask_user"},
   "skills": [
     {
       "name": "implement",
@@ -8,7 +9,13 @@
       "load": "auto",
       "source": null,
       "forked": true,
-      "writes_prose": true
+      "writes_prose": true,
+      "entry": {"on": ["clear_change"]},
+      "calls": ["diagnosing-bugs", "simplify", "validate", "write-like-me"],
+      "next": [
+        {"to": "review", "default": true, "carries": "diff"},
+        {"to": "end"}
+      ]
     },
     {
       "name": "simplify",
@@ -16,7 +23,14 @@
       "job": "cut complexity from changed code without changing behavior",
       "load": "auto",
       "source": null,
-      "forked": true
+      "forked": true,
+      "writes_prose": true,
+      "entry": {"on": ["cleanup"]},
+      "calls": ["validate", "write-like-me"],
+      "next": [
+        {"to": "review", "default": true, "carries": "diff"},
+        {"to": "end"}
+      ]
     },
     {
       "name": "validate",
@@ -24,7 +38,8 @@
       "job": "check a change against its success criteria and the repo's gates",
       "load": "auto",
       "source": null,
-      "forked": true
+      "forked": true,
+      "calls": ["write-like-me"]
     },
     {
       "name": "pr-fix",
@@ -33,7 +48,13 @@
       "load": "auto",
       "source": null,
       "forked": true,
-      "writes_prose": true
+      "writes_prose": true,
+      "entry": {"on": ["pr_ci_failure", "pr_conflict", "pr_review_comments"]},
+      "calls": ["diagnosing-bugs", "simplify", "validate", "write-like-me"],
+      "next": [
+        {"to": "review", "default": true, "carries": "diff"},
+        {"to": "end"}
+      ]
     },
     {
       "name": "diagnosing-bugs",
@@ -42,7 +63,13 @@
       "load": "auto",
       "source": null,
       "forked": true,
-      "writes_prose": true
+      "writes_prose": true,
+      "entry": {"on": ["main_ci_failure"]},
+      "calls": ["write-like-me"],
+      "next": [
+        {"to": "diagnostic-reasoning", "default": true, "carries": "report"},
+        {"to": "end"}
+      ]
     },
     {
       "name": "clarify",
@@ -51,7 +78,15 @@
       "load": "auto",
       "source": null,
       "forked": true,
-      "writes_prose": true
+      "writes_prose": true,
+      "entry": {"on": ["feature_request"]},
+      "calls": ["write-like-me"],
+      "next": [
+        {"to": "plan", "default": true, "carries": "requirements"},
+        {"to": "grill-me"},
+        {"to": "implement", "carries": "requirements"},
+        {"to": "end"}
+      ]
     },
     {
       "name": "plan",
@@ -60,7 +95,16 @@
       "load": "auto",
       "source": null,
       "forked": true,
-      "writes_prose": true
+      "writes_prose": true,
+      "entry": {"on": ["requirements"]},
+      "calls": ["write-like-me"],
+      "next": [
+        {"to": "implement", "default": true, "carries": "plan"},
+        {"to": "clarify"},
+        {"to": "grill-me"},
+        {"to": "end"},
+        {"to": "to-tickets", "on": "split", "carries": "plan"}
+      ]
     },
     {
       "name": "review-pr",
@@ -68,7 +112,12 @@
       "job": "review a PR the user did not write as drafts for the user to post",
       "load": "auto",
       "source": null,
-      "writes_prose": true
+      "writes_prose": true,
+      "entry": {"on": ["pr_review"]},
+      "calls": ["review-core", "write-like-me"],
+      "next": [
+        {"to": "end"}
+      ]
     },
     {
       "name": "review-core",
@@ -76,7 +125,11 @@
       "job": "supply the shared review method and neutral findings contract to audience wrappers",
       "load": "internal",
       "source": null,
-      "forked": true
+      "forked": true,
+      "calls": ["review-intent"],
+      "lenses": [
+        {"name": "simplification", "ref": "references/simplification.md", "when": "requested"}
+      ]
     },
     {
       "name": "review-intent",
@@ -92,7 +145,15 @@
       "load": "auto",
       "source": null,
       "forked": true,
-      "writes_prose": true
+      "writes_prose": true,
+      "calls": ["review-core", "write-like-me"],
+      "next": [
+        {"to": "end", "on": "approve"},
+        {"to": "implement", "on": "changes", "when": "undelivered", "default": true, "loop": true, "carries": "verdict"},
+        {"to": "pr-fix", "on": "changes", "when": "delivered", "default": true, "loop": true, "carries": "verdict"},
+        {"to": "plan", "on": "changes", "guard": "user", "carries": "verdict"},
+        {"to": "user", "on": "ask_user", "carries": "verdict"}
+      ]
     },
     {
       "name": "grill-me",
@@ -100,7 +161,13 @@
       "job": "stress-test the user's plan or idea by interview",
       "load": "typed",
       "source": null,
-      "forked": true
+      "forked": true,
+      "entry": {"on": ["idea"]},
+      "next": [
+        {"to": "plan", "default": true},
+        {"to": "clarify"},
+        {"to": "end"}
+      ]
     },
     {
       "name": "to-tickets",
@@ -109,7 +176,13 @@
       "load": "auto",
       "source": null,
       "forked": true,
-      "writes_prose": true
+      "writes_prose": true,
+      "entry": {"on": ["multi_pr_plan"]},
+      "calls": ["write-like-me"],
+      "next": [
+        {"to": "implement", "default": true, "carries": "tickets"},
+        {"to": "end"}
+      ]
     },
     {
       "name": "diagnostic-reasoning",
@@ -117,7 +190,31 @@
       "job": "brief a bug investigation and judge its diagnostic report",
       "load": "auto",
       "source": null,
-      "forked": true
+      "forked": true,
+      "entry": {"on": ["bug"]},
+      "calls": ["write-like-me"],
+      "next": [
+        {"to": "implement", "default": true, "carries": "report"},
+        {"to": "diagnosing-bugs"},
+        {"to": "plan", "carries": "report"},
+        {"to": "end"}
+      ]
+    },
+    {
+      "name": "investigate",
+      "plugin": "factory-captain",
+      "job": "brief a report-only investigation that is not a bug and judge its report",
+      "load": "auto",
+      "source": null,
+      "writes_prose": true,
+      "entry": {"on": ["question"]},
+      "calls": ["write-like-me"],
+      "next": [
+        {"to": "end", "default": true},
+        {"to": "clarify", "carries": "report"},
+        {"to": "plan", "carries": "report"},
+        {"to": "implement", "carries": "report"}
+      ]
     },
     {
       "name": "validation-supervision",
@@ -125,7 +222,8 @@
       "job": "answer no-mistakes gate questions during an active validation run",
       "load": "auto",
       "source": null,
-      "forked": true
+      "forked": true,
+      "utility": true
     },
     {
       "name": "write-like-me",
@@ -133,7 +231,8 @@
       "mirrors": ["factory-worker", "factory-captain"],
       "job": "write or check prose in the user's own voice, from their voice profile",
       "load": "auto",
-      "source": null
+      "source": null,
+      "utility": true
     },
     {
       "name": "build-write-like-me",
@@ -141,18 +240,17 @@
       "job": "build a user's voice profile from their real writing",
       "load": "auto",
       "source": null,
-      "forked": true
+      "forked": true,
+      "entry": {"on": ["voice_profile"]},
+      "calls": ["write-like-me"],
+      "next": [
+        {"to": "end"}
+      ]
     }
   ],
   "roles": {
-    "dev": {
-      "skills": ["implement", "simplify", "validate", "pr-fix", "diagnosing-bugs", "write-like-me"]
-    },
-    "review": {
-      "skills": ["review", "review-core", "review-intent", "review-pr", "write-like-me"]
-    },
-    "captain": {
-      "skills": ["clarify", "plan", "grill-me", "to-tickets", "diagnostic-reasoning", "validation-supervision", "build-write-like-me", "write-like-me"]
-    }
+    "dev": {"skills": ["implement", "simplify", "validate", "pr-fix", "diagnosing-bugs", "write-like-me"]},
+    "review": {"skills": ["review", "review-core", "review-intent", "review-pr", "write-like-me"]},
+    "captain": {"skills": ["clarify", "plan", "grill-me", "to-tickets", "diagnostic-reasoning", "investigate", "validation-supervision", "build-write-like-me", "write-like-me"]}
   }
 }

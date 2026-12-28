@@ -59,6 +59,9 @@ type registry struct {
 	Schema *int            `json:"schema"`
 	Skills []entry         `json:"skills"`
 	Roles  json.RawMessage `json:"roles"`
+	// Graph holds the skill graph's version and the default cap on a loop
+	// move. checkGraph decodes it.
+	Graph json.RawMessage `json:"graph"`
 }
 
 // role is one plugin dir agent-kernel can assemble: the skills it carries.
@@ -82,6 +85,30 @@ type entry struct {
 	WritesProse bool `json:"writes_prose,omitempty"`
 	// Unshipped marks a registered skill that no role carries yet.
 	Unshipped bool `json:"unshipped,omitempty"`
+	// Entry marks a skill the captain may start a flow at, on the triggers
+	// it lists.
+	Entry *entryPoint `json:"entry,omitempty"`
+	// Calls lists the skills this one runs inside its own session, in order.
+	Calls []string `json:"calls,omitempty"`
+	// Next lists the moves after this skill ends. checkGraph decodes them.
+	Next []json.RawMessage `json:"next,omitempty"`
+	// Utility marks a skill callable from anywhere, outside the flow.
+	Utility bool `json:"utility,omitempty"`
+	// Lenses lists optional passes in this skill's own references that run
+	// only when asked for.
+	Lenses []lens `json:"lenses,omitempty"`
+}
+
+// entryPoint lists the kinds of work that start a flow at a skill.
+type entryPoint struct {
+	On []string `json:"on"`
+}
+
+// lens is an optional pass a skill runs from one of its own files.
+type lens struct {
+	Name string `json:"name"`
+	Ref  string `json:"ref"`
+	When string `json:"when"`
 }
 
 type marketplace struct {
@@ -219,7 +246,8 @@ func Check(root string) []error {
 	if err := checkDuplicateKeys(filepath.Join(root, "registry.json")); err != nil {
 		bad("%v", err)
 	}
-	checkRoles(root, reg, bad)
+	checkSkillKeys(filepath.Join(root, "registry.json"), bad)
+	checkGraph(root, reg, checkRoles(root, reg, bad), bad)
 
 	errs = append(errs, checkVoiceRules(root)...)
 	errs = append(errs, checkPluginText(root, mkt)...)
@@ -296,14 +324,15 @@ func checkNotice(root string, reg registry, bad func(string, ...any)) {
 // checkRoles wants every role's skills and entries registered and in the
 // role, every shipped skill in some role, and every ../ reference in a role's
 // skills to stay inside it, so a plugin dir built from one role is complete.
-func checkRoles(root string, reg registry, bad func(string, ...any)) {
+// It returns the decoded roles.
+func checkRoles(root string, reg registry, bad func(string, ...any)) map[string]*role {
 	var roles map[string]*role
 	if len(reg.Roles) > 0 {
 		dec := json.NewDecoder(bytes.NewReader(reg.Roles))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&roles); err != nil {
 			bad("registry.json: roles: %v", err)
-			return
+			return nil
 		}
 	}
 	if len(roles) == 0 {
@@ -369,6 +398,7 @@ func checkRoles(root string, reg registry, bad func(string, ...any)) {
 			bad("%s: in no role; add it to one or mark it unshipped", e.Name)
 		}
 	}
+	return roles
 }
 
 // checkSiblingRefs wants every relative path in skill e that names a
@@ -432,6 +462,25 @@ func trimSentenceEnd(ref string) string {
 func registered(byName map[string]entry, name string) bool {
 	_, ok := byName[name]
 	return ok
+}
+
+// checkSkillKeys reports a skill entry key the checker doesn't know, such as
+// a misspelled "next", which plain json.Unmarshal drops without a word.
+func checkSkillKeys(path string, bad func(string, ...any)) {
+	var raw struct {
+		Skills []json.RawMessage `json:"skills"`
+	}
+	if err := readJSON(path, &raw); err != nil {
+		return // Check already reported it.
+	}
+	for i, s := range raw.Skills {
+		var e entry
+		dec := json.NewDecoder(bytes.NewReader(s))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&e); err != nil {
+			bad("registry.json: skills[%d]: %v", i, err)
+		}
+	}
 }
 
 // checkDuplicateKeys reports the first object key that appears twice in one
