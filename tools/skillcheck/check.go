@@ -227,6 +227,7 @@ func Check(root string) []error {
 	if err := checkDuplicateKeys(filepath.Join(root, "registry.json")); err != nil {
 		bad("%v", err)
 	}
+	checkSkillKeys(filepath.Join(root, "registry.json"), bad)
 	checkGraph(reg, checkRoles(root, reg, bad), bad)
 
 	errs = append(errs, checkVoiceRules(root)...)
@@ -442,6 +443,25 @@ func trimSentenceEnd(ref string) string {
 func registered(byName map[string]entry, name string) bool {
 	_, ok := byName[name]
 	return ok
+}
+
+// checkSkillKeys reports a skill entry key the checker doesn't know, such as
+// a misspelled "next", which plain json.Unmarshal drops without a word.
+func checkSkillKeys(path string, bad func(string, ...any)) {
+	var raw struct {
+		Skills []json.RawMessage `json:"skills"`
+	}
+	if err := readJSON(path, &raw); err != nil {
+		return // Check already reported it.
+	}
+	for i, s := range raw.Skills {
+		var e entry
+		dec := json.NewDecoder(bytes.NewReader(s))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&e); err != nil {
+			bad("registry.json: skills[%d]: %v", i, err)
+		}
+	}
 }
 
 // checkDuplicateKeys reports the first object key that appears twice in one

@@ -522,7 +522,7 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 			// The sibling skill dir needs a registry entry to pass the other rules.
 			if _, ok := tc.files["plugins/factory-reviewer/skills/review-pr/references/voice.md"]; ok {
 				files["registry.json"] = strings.Replace(marked, `"skills":[`, `"skills":[
- {"name":"review-pr","plugin":"factory-reviewer","job":"review others","load":"auto","source":null,"utility":true},`, 1)
+ {"name":"review-pr","plugin":"factory-reviewer","job":"review others","load":"auto","source":null,"entry":true,"next":[{"to":"end"}]},`, 1)
 				files["registry.json"] = strings.Replace(files["registry.json"], `"skills":["review","write-like-me"]`, `"skills":["review","write-like-me","review-pr"]`, 1)
 				files["plugins/factory-reviewer/skills/review-pr/SKILL.md"] = "---\nname: review-pr\ndescription: d\n---\n"
 			}
@@ -544,8 +544,9 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 }
 
 func TestRoleSiblingRefs(t *testing.T) {
-	core := ` {"name":"review-core","plugin":"factory-reviewer","job":"shared review engine","load":"auto","source":null,"utility":true},`
+	core := ` {"name":"review-core","plugin":"factory-reviewer","job":"shared review engine","load":"auto","source":null},`
 	reg := strings.Replace(goodRegistry, `"skills":[`, `"skills":[`+"\n"+core, 1)
+	reg = strings.Replace(reg, `"next":[{"to":"end","on":"approve"}`, `"calls":["review-core"],"next":[{"to":"end","on":"approve"}`, 1)
 	for _, tc := range []struct {
 		name, registry, line, want string
 		refs                       string // body of review/references/x.md, if any

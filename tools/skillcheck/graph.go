@@ -29,24 +29,28 @@ var artifacts = map[string]bool{"requirements": true, "plan": true, "tickets": t
 const endNode = "end"
 
 // checkGraph wants every calls and next name registered, every next outcome
-// and artifact known, one default per skill and outcome, a path to end from
-// every skill with next, every called skill in each role that carries its
-// caller, and every shipped skill reachable from an entry or a utility.
+// and artifact known, one default per skill and outcome, every move going to
+// end or a skill with next of its own, a path to end from every skill with
+// next, every called skill in each role that carries its caller, and every
+// shipped skill reachable from an entry or a utility.
 func checkGraph(reg registry, roles map[string]*role, bad func(string, ...any)) {
 	byName := map[string]entry{}
 	for _, e := range reg.Skills {
 		byName[e.Name] = e
 	}
 	next := map[string][]edge{}
+	broken := map[string]bool{}
 	for _, e := range reg.Skills {
 		if e.Utility && (e.Entry || len(e.Calls) > 0 || len(e.Next) > 0) {
 			bad("%s: a utility can't set entry, calls or next", e.Name)
 		}
 		checkCalls(e, byName, bad)
-		next[e.Name] = decodeNext(e, byName, bad)
+		var ok bool
+		next[e.Name], ok = decodeNext(e, byName, bad)
+		broken[e.Name] = !ok
 	}
-	checkCallRoles(reg, roles, bad)
-	checkReachesEnd(reg, next, bad)
+	checkCallRoles(reg, byName, roles, bad)
+	checkReachesEnd(reg, next, broken, bad)
 	checkReachable(reg, next, bad)
 }
 
@@ -54,21 +58,25 @@ func checkCalls(e entry, byName map[string]entry, bad func(string, ...any)) {
 	seen := map[string]bool{}
 	for _, c := range e.Calls {
 		switch {
+		case seen[c]:
+			bad("%s: calls %s twice", e.Name, c)
 		case c == e.Name:
 			bad("%s: calls itself", e.Name)
 		case !registered(byName, c):
 			bad("%s: calls %s, which is not in the registry", e.Name, c)
-		case seen[c]:
-			bad("%s: calls %s twice", e.Name, c)
 		}
 		seen[c] = true
 	}
 }
 
 // decodeNext decodes e's moves strictly, reports the bad ones and returns the
-// rest with an empty "on" filled in as done.
-func decodeNext(e entry, byName map[string]entry, bad func(string, ...any)) []edge {
-	var moves []edge
+// rest with an empty "on" filled in as done. ok is false when it reported any.
+func decodeNext(e entry, byName map[string]entry, bad func(string, ...any)) (moves []edge, ok bool) {
+	ok = true
+	report := func(format string, a ...any) {
+		bad(format, a...)
+		ok = false
+	}
 	seen := map[edge]bool{}
 	defaults := map[string]int{}
 	sizes := map[string]int{}
@@ -77,51 +85,62 @@ func decodeNext(e entry, byName map[string]entry, bad func(string, ...any)) []ed
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&m); err != nil {
-			bad("%s: next[%d]: %v", e.Name, i, err)
+			report("%s: next[%d]: %v", e.Name, i, err)
 			continue
 		}
 		if m.On == "" {
 			m.On = "done"
 		}
-		ok := true
+		valid := true
 		if m.To != endNode && !registered(byName, m.To) {
-			bad("%s: next[%d] goes to %q, which is not in the registry or %q", e.Name, i, m.To, endNode)
-			ok = false
+			report("%s: next[%d] goes to %q, which is not in the registry or %q", e.Name, i, m.To, endNode)
+			valid = false
+		} else if m.To != endNode && len(byName[m.To].Next) == 0 {
+			// A called skill returns to its caller, so a move into one
+			// leaves the flow nowhere to go.
+			report("%s: next[%d] goes to %s, which has no next of its own", e.Name, i, m.To)
 		}
 		if !outcomes[m.On] {
-			bad("%s: next[%d]: on %q is not one of %s", e.Name, i, m.On, words(outcomes))
-			ok = false
+			report("%s: next[%d]: on %q is not one of %s", e.Name, i, m.On, words(outcomes))
+			valid = false
 		}
 		if m.Carries != "" && !artifacts[m.Carries] {
-			bad("%s: next[%d]: carries %q is not one of %s", e.Name, i, m.Carries, words(artifacts))
+			report("%s: next[%d]: carries %q is not one of %s", e.Name, i, m.Carries, words(artifacts))
 		}
 		key := edge{To: m.To, On: m.On}
 		if seen[key] {
-			bad("%s: next lists %s on %s twice", e.Name, m.To, m.On)
+			report("%s: next lists %s on %s twice", e.Name, m.To, m.On)
 		}
 		seen[key] = true
 		sizes[m.On]++
 		if m.Default {
 			defaults[m.On]++
 		}
-		if ok {
+		if valid {
 			moves = append(moves, m)
 		}
 	}
-	for on, n := range sizes {
+	ons := make([]string, 0, len(sizes))
+	for on := range sizes {
+		ons = append(ons, on)
+	}
+	sort.Strings(ons)
+	for _, on := range ons {
+		n := sizes[on]
 		switch {
 		case defaults[on] > 1:
-			bad("%s: %d defaults on %s, want one", e.Name, defaults[on], on)
+			report("%s: %d defaults on %s, want one", e.Name, defaults[on], on)
 		case defaults[on] == 0 && n > 1:
-			bad("%s: %d moves on %s and none is the default", e.Name, n, on)
+			report("%s: %d moves on %s and none is the default", e.Name, n, on)
 		}
 	}
-	return moves
+	return moves, ok
 }
 
 // checkCallRoles wants each skill a caller calls in every role that carries
-// the caller, since a call runs in the caller's session.
-func checkCallRoles(reg registry, roles map[string]*role, bad func(string, ...any)) {
+// the caller, since a call runs in the caller's session. checkCalls reports
+// unregistered and repeated calls.
+func checkCallRoles(reg registry, byName map[string]entry, roles map[string]*role, bad func(string, ...any)) {
 	names := make([]string, 0, len(roles))
 	for name := range roles {
 		names = append(names, name)
@@ -140,10 +159,12 @@ func checkCallRoles(reg registry, roles map[string]*role, bad func(string, ...an
 			if !in[e.Name] {
 				continue
 			}
+			seen := map[string]bool{}
 			for _, c := range e.Calls {
-				if !in[c] {
+				if !in[c] && registered(byName, c) && !seen[c] {
 					bad("role %s: %s calls %s, which is not in the role", name, e.Name, c)
 				}
+				seen[c] = true
 			}
 		}
 	}
@@ -151,7 +172,8 @@ func checkCallRoles(reg registry, roles map[string]*role, bad func(string, ...an
 
 // checkReachesEnd wants a path through next to end from every skill that has
 // moves, so a flow never strands the captain at a skill with nowhere to go.
-func checkReachesEnd(reg registry, next map[string][]edge, bad func(string, ...any)) {
+// It skips a skill whose bad moves decodeNext already reported.
+func checkReachesEnd(reg registry, next map[string][]edge, broken map[string]bool, bad func(string, ...any)) {
 	ends := map[string]bool{endNode: true}
 	for grew := true; grew; {
 		grew = false
@@ -164,7 +186,7 @@ func checkReachesEnd(reg registry, next map[string][]edge, bad func(string, ...a
 		}
 	}
 	for _, e := range reg.Skills {
-		if len(e.Next) > 0 && !ends[e.Name] {
+		if len(e.Next) > 0 && !ends[e.Name] && !broken[e.Name] {
 			bad("%s: no path through next reaches %s", e.Name, endNode)
 		}
 	}

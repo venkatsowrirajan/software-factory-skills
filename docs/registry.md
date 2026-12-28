@@ -23,14 +23,14 @@ agent-kernel builds each lane's plugin dir from its role's list. It reads only t
 
 ## Skill graph
 
-The graph says which skills may run after which. It's the order the skills' own text already gives, written down as data so skillcheck can check it. Four optional fields on a skill entry carry it:
+The graph says which skills may run after which, as data skillcheck can check. It starts from the order the skills' own text gives, and it also declares some moves on purpose that no skill's text names: `clarify` to `implement` or `grill-me`, `plan` back to `clarify` or `grill-me`, `grill-me` to `plan` or `clarify`, and `implement` as the default after `diagnostic-reasoning`. Four optional fields on a skill entry carry it:
 
 - `entry: true` marks a skill the captain may start a flow at.
 - `calls` lists the skills this one runs inside its own session, in the order its text names them. Each one returns to the caller. It means "may call", not "always calls": `implement` runs `diagnosing-bugs` only when a bug fix needs the sibling sweep.
 - `next` lists the moves after the skill ends, in a new run, lane or captain step. Each move is `{"to", "on", "default", "carries"}`. `to` is a registered skill or `end`. `on` is the skill's outcome: `done` (the default when `on` is left out), `approve`, `changes`, `split` or `fail`. When an outcome has more than one move, exactly one of them sets `"default": true`. `carries` is optional and only for display: `requirements`, `plan`, `tickets`, `diff`, `verdict` or `report`.
 - `utility: true` marks a skill any skill may use, outside the flow, like `write-like-me`. A utility sets none of the other three.
 
-A skill with no `next` and no `utility` is reached through someone's `calls`, like `simplify`, `validate`, `review-core` and `review-intent`, and goes back to its caller.
+A skill with no `next` and no `utility` is reached through someone's `calls`, like `simplify`, `validate`, `review-core` and `review-intent`, and goes back to its caller. So a `next` move goes to `end` or to a skill with `next` of its own, never to a called skill, where the flow would have nowhere to go.
 
 The graph holds skill outcomes, not lane policy. It doesn't name lane kinds, models or repo settings such as whether a repo runs a review. agent-kernel maps its own events onto the outcome words and still picks the skill each lane starts with. Nothing enforces the graph: the kernel never refuses a move that isn't in it. The captain asks the user before making one, and a move the user keeps approving means the graph is missing that edge, so add it here.
 
@@ -48,7 +48,7 @@ The graph holds skill outcomes, not lane policy. It doesn't name lane kinds, mod
 - a forked skill without exactly one well-formed `NOTICE` credit, and a credited license whose text `NOTICE` doesn't carry
 - role problems: a role with no skills, a skill listed twice, an unregistered or unshipped skill in a role, a registered skill in no role, role names that differ only by case, and a prose-writing skill in a role without `write-like-me`
 - a `../` reference that leaves the skills dir or names a skill outside the role
-- graph problems: a `calls` or `next` name that isn't registered, a skill that calls itself or calls one skill twice, a move with an unknown field, outcome or artifact, a move listed twice, two defaults for one outcome or none among several moves, a skill with `next` and no path to `end`, a called skill missing from a role that carries its caller, a utility that also sets `entry`, `calls` or `next`, and a shipped skill that isn't an entry or a utility and can't be reached from an entry through `calls` and `next`
+- graph problems: a `calls` or `next` name that isn't registered, a skill that calls itself or calls one skill twice, a skill entry or move with an unknown field, a move with an unknown outcome or artifact, a move listed twice, a move into a skill with no `next` of its own, two defaults for one outcome or none among several moves, a skill with `next` and no path to `end`, a called skill missing from a role that carries its caller, a utility that also sets `entry`, `calls` or `next`, and a shipped skill that isn't an entry or a utility and can't be reached from an entry through `calls` and `next`
 - a mirror that differs from its canonical copy in any file
 - a `SKILL.md` whose frontmatter name, description or invocation flags don't match its registry entry
 - a prose-writing skill that never invokes `write-like-me` by bare name, a direct reference to the voice rules or profile outside `write-like-me`, a plugin-qualified skill name, and a personal home path

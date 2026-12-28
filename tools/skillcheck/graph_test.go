@@ -58,6 +58,18 @@ func TestGraphProblems(t *testing.T) {
 		{"utility with moves", withNext(`"entry":true,"next":[{"to":"implement","default":true},{"to":"end"}]`,
 			`"utility":true,"next":[{"to":"end"}]`),
 			"grill-me: a utility can't set entry, calls or next"},
+		{"move into a skill with no next", func(f map[string]string) {
+			withNext(`"entry":true,"next":[{"to":"implement","default":true},{"to":"end"}]`, `"entry":true`)(f)
+			withNext(implementNext, `"next":[{"to":"grill-me","default":true},{"to":"end"}]`)(f)
+		}, "implement: next[0] goes to grill-me, which has no next of its own"},
+		{"utility that is an entry", withNext(`"entry":true,"next":[{"to":"implement","default":true},{"to":"end"}]`,
+			`"entry":true,"utility":true`),
+			"grill-me: a utility can't set entry, calls or next"},
+		{"utility with calls", withNext(`"entry":true,"next":[{"to":"implement","default":true},{"to":"end"}]`,
+			`"utility":true,"calls":["implement"]`),
+			"grill-me: a utility can't set entry, calls or next"},
+		{"unknown skill field", withNext(implementNext, `"nxet":[]`),
+			`registry.json: skills[0]: json: unknown field "nxet"`},
 		{"called skill outside the caller's role", withNext(implementNext, implementNext+`,"calls":["review"]`),
 			"role dev: implement calls review, which is not in the role"},
 	}
@@ -84,5 +96,43 @@ func TestGraphCallInRole(t *testing.T) {
 	files["registry.json"] = strings.Replace(files["registry.json"], `"skills":["implement"]`, `"skills":["implement","review"]`, 1)
 	if errs := Check(writeTree(t, files)); len(errs) != 0 {
 		t.Fatalf("want no problems, got %v", errs)
+	}
+}
+
+// A bad move or call is reported once, not again by the checks that use it.
+func TestGraphBadEdgeReportedOnce(t *testing.T) {
+	files := goodTree()
+	files["registry.json"] = strings.Replace(goodRegistry, `"entry":true,"next":[{"to":"implement","default":true},{"to":"end"}]`,
+		`"entry":true,"next":[{"to":"end","on":"approved"}]`, 1)
+	files["registry.json"] = strings.Replace(files["registry.json"], `"next":[{"to":"review","default":true},{"to":"end"}]`,
+		`"next":[{"to":"review","default":true},{"to":"end"}],"calls":["simplify","simplify"]`, 1)
+	var got []string
+	for _, err := range Check(writeTree(t, files)) {
+		got = append(got, err.Error())
+	}
+	want := []string{
+		"implement: calls simplify, which is not in the registry",
+		"implement: calls simplify twice",
+		`grill-me: next[0]: on "approved" is not one of [approve changes done fail split]`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestGraphRepeatedCallReportedOnce(t *testing.T) {
+	files := goodTree()
+	files["registry.json"] = strings.Replace(goodRegistry, `"next":[{"to":"review","default":true},{"to":"end"}]`,
+		`"next":[{"to":"review","default":true},{"to":"end"}],"calls":["review","review"]`, 1)
+	var got []string
+	for _, err := range Check(writeTree(t, files)) {
+		got = append(got, err.Error())
+	}
+	want := []string{
+		"implement: calls review twice",
+		"role dev: implement calls review, which is not in the role",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
