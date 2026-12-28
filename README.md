@@ -10,7 +10,7 @@ Each tag ships three plugins. [`registry.json`](registry.json) lists every skill
 |---|---|---|
 | [`factory-worker`](plugins/factory-worker/skills) | `implement`, `simplify`, `validate`, `pr-fix`, `diagnosing-bugs`, `gather-evidence`, `write-like-me` | dev lanes, and report and review lanes for `simplify`, `validate` and `gather-evidence` |
 | [`factory-reviewer`](plugins/factory-reviewer/skills) | `review`, `review-pr`, internal `review-core` and `review-intent`, `write-like-me` | report and review lanes, and captain sessions |
-| [`factory-captain`](plugins/factory-captain/skills) | `clarify`, `plan`, `grill-me`, `to-tickets`, `diagnostic-reasoning`, `investigate`, `validation-supervision`, `build-write-like-me`, `write-like-me` | the captain session |
+| [`factory-captain`](plugins/factory-captain/skills) | `clarify`, `plan`, `grill-me`, `to-tickets`, `diagnostic-reasoning`, `investigate`, `build-write-like-me`, `write-like-me` | the captain session |
 
 Lane skills never push or post on a PR. The kernel owns delivery. `review` reviews a local change for its author, and `review-pr` reviews a PR the user didn't write. Both use the shared method in `review-core` and end in the typed verdict in [`review-core/references/verdict.md`](plugins/factory-reviewer/skills/review-core/references/verdict.md): a `json review-verdict` block that agent-kernel parses strictly, with `head_sha` and `base_sha`, `verdict`, `intent` (`stated` or `missing`), `risk`, `findings` with `severity` (`blocking`, `should_fix`, `nit` or `ask_user`), and `coverage` with `reviewed` and `unreviewed` paths.
 

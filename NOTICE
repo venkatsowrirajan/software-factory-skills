@@ -27,7 +27,6 @@ mattpocock/skills (https://github.com/mattpocock/skills)
 firstmate (https://github.com/kunchenguid/firstmate)
   Copyright (c) 2026 Kun Chen
   Skill diagnostic-reasoning: repo kunchenguid/firstmate, path .agents/skills/diagnostic-reasoning, commit 8bfcc8832d002f6d864d0ecd1454b2ee41f96808, license MIT
-  Skill validation-supervision: repo kunchenguid/firstmate, path .agents/skills/validation-supervision, commit 8bfcc8832d002f6d864d0ecd1454b2ee41f96808, license MIT
 
 The following MIT terms apply to each project above, with its own copyright line.
 

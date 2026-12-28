@@ -244,15 +244,6 @@
       ]
     },
     {
-      "name": "validation-supervision",
-      "plugin": "factory-captain",
-      "job": "answer no-mistakes gate questions during an active validation run",
-      "load": "auto",
-      "source": null,
-      "forked": true,
-      "utility": true
-    },
-    {
       "name": "write-like-me",
       "plugin": "factory-reviewer",
       "mirrors": ["factory-worker", "factory-captain"],
@@ -279,6 +270,6 @@
   "roles": {
     "dev": {"skills": ["implement", "simplify", "validate", "pr-fix", "diagnosing-bugs", "gather-evidence", "write-like-me"]},
     "review": {"skills": ["review", "review-core", "review-intent", "review-pr", "simplify", "validate", "gather-evidence", "write-like-me"]},
-    "captain": {"skills": ["clarify", "plan", "grill-me", "to-tickets", "diagnostic-reasoning", "investigate", "validation-supervision", "build-write-like-me", "write-like-me"]}
+    "captain": {"skills": ["clarify", "plan", "grill-me", "to-tickets", "diagnostic-reasoning", "investigate", "build-write-like-me", "write-like-me"]}
   }
 }
