@@ -23,7 +23,7 @@ logs, local logs (service logs and agent-kernel run logs), Datadog, Kusto and Gr
 is the time range, services and environment, the repos and paths, and what's out of bounds. Take
 the Datadog org, Kusto cluster and Grafana instance from the user's notes, since the pack doesn't
 name them, and say so when the notes don't either.
-Ask the lane to start with the `gather-evidence` skill, which says how to query and cite each
+Point the lane at the `gather-evidence` skill, which says how to query and cite each
 source.
 Ask for evidence, not opinions. Each claim in the report should cite a `file:line`, the exact query
 or command and its output, a doc, or a measurement, and say which claims are observed and which

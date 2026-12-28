@@ -74,7 +74,7 @@ If the "simplified" version is longer or harder to follow, it isn't a simplifica
 
 ## Suggest-only mode
 
-When the caller asks for suggestions only, as `review-core`'s simplification lens does, run the
+`review-core`'s simplification lens, or any caller, may ask for suggestions only. Then run the
 scan, the deletion test and the guardrail on the code it names, and change nothing. Don't edit a
 file, commit, run the baseline or invoke `validate`. List each simplification you would make with
 its `file:line`, what to simplify and the simpler shape. Keep only the ones that keep every
