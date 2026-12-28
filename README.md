@@ -8,7 +8,7 @@ Each tag ships three plugins. [`registry.json`](registry.json) lists every skill
 
 | Plugin | Skills | Used by |
 |---|---|---|
-| [`factory-worker`](plugins/factory-worker/skills) | `implement`, `simplify`, `validate`, `pr-fix`, `diagnosing-bugs`, `write-like-me` | dev lanes |
+| [`factory-worker`](plugins/factory-worker/skills) | `implement`, `simplify`, `validate`, `pr-fix`, `diagnosing-bugs`, `gather-evidence`, `write-like-me` | dev lanes, and report and review lanes for `simplify`, `validate` and `gather-evidence` |
 | [`factory-reviewer`](plugins/factory-reviewer/skills) | `review`, `review-pr`, internal `review-core` and `review-intent`, `write-like-me` | report and review lanes, and captain sessions |
 | [`factory-captain`](plugins/factory-captain/skills) | `clarify`, `plan`, `grill-me`, `to-tickets`, `diagnostic-reasoning`, `investigate`, `validation-supervision`, `build-write-like-me`, `write-like-me` | the captain session |
 

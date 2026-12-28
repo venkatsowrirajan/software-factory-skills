@@ -18,9 +18,16 @@ session. A reported bug goes to `diagnostic-reasoning`, and a request for a chan
 
 State the question in one sentence, the way the user asked it, and what the answer is for: the
 decision it feeds or the work it may start.
-Name the scope: the repos, paths, systems and time range to look at, and what's out of bounds.
-Ask for evidence, not opinions. Each claim in the report should cite a `file:line`, a command and
-its output, a doc, or a measurement, and say which claims are observed and which are inferred.
+Name the sources that apply and the scope of each. The sources are code and git history, CI run
+logs, local logs (service logs and agent-kernel run logs), Datadog, Kusto and Grafana. The scope
+is the time range, services and environment, the repos and paths, and what's out of bounds. Take
+the Datadog org, Kusto cluster and Grafana instance from the user's notes, since the pack doesn't
+name them, and say so when the notes don't either.
+Ask the lane to start with the `gather-evidence` skill, which says how to query and cite each
+source.
+Ask for evidence, not opinions. Each claim in the report should cite a `file:line`, the exact query
+or command and its output, a doc, or a measurement, and say which claims are observed and which
+are inferred.
 Ask the lane to say what it couldn't check and what would change the answer.
 Say where the report goes, such as `~/.cache/ak-briefs/<topic>-report.md`, and that the lane
 changes no code.
