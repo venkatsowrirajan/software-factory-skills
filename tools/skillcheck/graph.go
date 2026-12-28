@@ -4,46 +4,81 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 )
 
 // The skill graph says which skills may run after which. Each registry entry
 // is an entry point the captain may start a flow at, a utility callable from
-// anywhere, or a node reached through another skill's calls or next. The graph
-// records the order the skills' prose already gives. It doesn't enforce it.
+// anywhere, or a node reached through another skill's calls or next. Nothing
+// enforces the graph. docs/registry.md says what each field means.
 
-// edge is one move after a skill ends: to a skill or "end", on an outcome.
+// edge is one move after a skill ends: to a skill or a terminal, on an
+// outcome. A move that can repeat, such as review back to pr-fix, may cap its
+// rounds with limit and say what happens then with on_limit.
 type edge struct {
 	To      string `json:"to"`
 	On      string `json:"on"`
 	Default bool   `json:"default"`
 	Carries string `json:"carries"`
+	Limit   *int   `json:"limit"`
+	OnLimit string `json:"on_limit"`
 }
 
 // outcomes are the words a move's "on" may use. An empty "on" means done.
-var outcomes = map[string]bool{"done": true, "approve": true, "changes": true, "split": true, "fail": true}
+var outcomes = map[string]bool{"done": true, "approve": true, "changes": true, "split": true, "fail": true, "ask_user": true}
+
+// triggers are the kinds of work an entry's "on" may name. Each one starts a
+// flow at exactly one entry.
+var triggers = map[string]bool{
+	"feature_request": true, "idea": true, "requirements": true, "multi_pr_plan": true,
+	"clear_change": true, "cleanup": true, "bug": true, "question": true, "main_ci_failure": true,
+	"pr_ci_failure": true, "pr_conflict": true, "pr_review_comments": true, "pr_review": true,
+	"voice_profile": true,
+}
+
+// limitActions are the words on_limit may use: what happens when a capped
+// move has run limit times.
+var limitActions = map[string]bool{"ask_user": true}
+
+// lensWhens are the words a lens's "when" may use.
+var lensWhens = map[string]bool{"requested": true}
 
 // artifacts are the words a move's "carries" may use. It's for display only.
 var artifacts = map[string]bool{"requirements": true, "plan": true, "tickets": true, "diff": true, "verdict": true, "report": true}
 
 const endNode = "end"
 
-// checkGraph wants every calls and next name registered, every next outcome
-// and artifact known, one default per skill and outcome, every move going to
-// end or a skill with next of its own, a path to end from every skill with
-// next, every called skill in each role that carries its caller, and every
+// terminals end a flow: end when the work is done, user when the decision
+// goes back to the user.
+var terminals = map[string]bool{endNode: true, "user": true}
+
+const voiceSkillName = "write-like-me"
+
+// checkGraph wants every calls and next name registered, every entry trigger,
+// next outcome, artifact, on_limit and lens word known, each trigger on one
+// entry, one default per skill and outcome, every move going to a terminal or
+// a skill with next of its own, a path to a terminal from every skill with
+// next, every lens ref inside its skill, every prose skill calling the voice
+// skill, every called skill in each role that carries its caller, and every
 // shipped skill reachable from an entry or a utility.
-func checkGraph(reg registry, roles map[string]*role, bad func(string, ...any)) {
+func checkGraph(root string, reg registry, roles map[string]*role, bad func(string, ...any)) {
 	byName := map[string]entry{}
 	for _, e := range reg.Skills {
 		byName[e.Name] = e
 	}
 	next := map[string][]edge{}
 	broken := map[string]bool{}
+	startedBy := map[string]string{}
 	for _, e := range reg.Skills {
-		if e.Utility && (e.Entry || len(e.Calls) > 0 || len(e.Next) > 0) {
-			bad("%s: a utility can't set entry, calls or next", e.Name)
+		if e.Utility && (e.Entry != nil || len(e.Calls) > 0 || len(e.Next) > 0 || len(e.Lenses) > 0) {
+			bad("%s: a utility can't set entry, calls, next or lenses", e.Name)
 		}
+		checkEntry(e, startedBy, bad)
+		checkLenses(root, e, bad)
 		checkCalls(e, byName, bad)
 		var ok bool
 		next[e.Name], ok = decodeNext(e, byName, bad)
@@ -54,7 +89,62 @@ func checkGraph(reg registry, roles map[string]*role, bad func(string, ...any)) 
 	checkReachable(reg, next, bad)
 }
 
+// checkEntry wants an entry's triggers known, listed once and claimed by no
+// other entry. startedBy maps each trigger seen so far to its entry.
+func checkEntry(e entry, startedBy map[string]string, bad func(string, ...any)) {
+	if e.Entry == nil {
+		return
+	}
+	if len(e.Entry.On) == 0 {
+		bad("%s: entry has no trigger in on", e.Name)
+	}
+	seen := map[string]bool{}
+	for _, t := range e.Entry.On {
+		switch {
+		case seen[t]:
+			bad("%s: entry lists trigger %s twice", e.Name, t)
+		case !triggers[t]:
+			bad("%s: entry trigger %q is not one of %s", e.Name, t, words(triggers))
+		case startedBy[t] != "":
+			bad("trigger %s starts both %s and %s", t, startedBy[t], e.Name)
+		default:
+			startedBy[t] = e.Name
+		}
+		seen[t] = true
+	}
+}
+
+// checkLenses wants each lens named once, with a known when and a ref to a
+// file inside the skill's own dir.
+func checkLenses(root string, e entry, bad func(string, ...any)) {
+	seen := map[string]bool{}
+	for _, l := range e.Lenses {
+		if seen[l.Name] {
+			bad("%s: lens %s listed twice", e.Name, l.Name)
+			continue
+		}
+		seen[l.Name] = true
+		if !lensWhens[l.When] {
+			bad("%s: lens %s: when %q is not one of %s", e.Name, l.Name, l.When, words(lensWhens))
+		}
+		ref := filepath.ToSlash(filepath.Clean(l.Ref))
+		if l.Ref == "" || filepath.IsAbs(l.Ref) || ref == ".." || strings.HasPrefix(ref, "../") {
+			bad("%s: lens %s: ref %q must stay inside the skill dir", e.Name, l.Name, l.Ref)
+			continue
+		}
+		path := filepath.ToSlash(filepath.Join("plugins", e.Plugin, "skills", e.Name, ref))
+		if _, err := os.Stat(filepath.Join(root, path)); err != nil {
+			bad("%s: lens %s: %s does not exist", e.Name, l.Name, path)
+		}
+	}
+}
+
+// checkCalls wants every call registered, listed once and not to the caller
+// itself, and a skill that writes prose to call the voice skill.
 func checkCalls(e entry, byName map[string]entry, bad func(string, ...any)) {
+	if e.WritesProse && !slices.Contains(e.Calls, voiceSkillName) {
+		bad("%s: writes prose but calls doesn't list %s", e.Name, voiceSkillName)
+	}
 	seen := map[string]bool{}
 	for _, c := range e.Calls {
 		switch {
@@ -77,7 +167,7 @@ func decodeNext(e entry, byName map[string]entry, bad func(string, ...any)) (mov
 		bad(format, a...)
 		ok = false
 	}
-	seen := map[edge]bool{}
+	seen := map[[2]string]bool{}
 	defaults := map[string]int{}
 	sizes := map[string]int{}
 	for i, raw := range e.Next {
@@ -92,10 +182,10 @@ func decodeNext(e entry, byName map[string]entry, bad func(string, ...any)) (mov
 			m.On = "done"
 		}
 		valid := true
-		if m.To != endNode && !registered(byName, m.To) {
-			report("%s: next[%d] goes to %q, which is not in the registry or %q", e.Name, i, m.To, endNode)
+		if !terminals[m.To] && !registered(byName, m.To) {
+			report("%s: next[%d] goes to %q, which is not a registered skill, \"end\" or \"user\"", e.Name, i, m.To)
 			valid = false
-		} else if m.To != endNode && len(byName[m.To].Next) == 0 {
+		} else if !terminals[m.To] && len(byName[m.To].Next) == 0 {
 			// A called skill returns to its caller, so a move into one
 			// leaves the flow nowhere to go.
 			report("%s: next[%d] goes to %s, which has no next of its own", e.Name, i, m.To)
@@ -107,7 +197,18 @@ func decodeNext(e entry, byName map[string]entry, bad func(string, ...any)) (mov
 		if m.Carries != "" && !artifacts[m.Carries] {
 			report("%s: next[%d]: carries %q is not one of %s", e.Name, i, m.Carries, words(artifacts))
 		}
-		key := edge{To: m.To, On: m.On}
+		switch {
+		case m.Limit == nil && m.OnLimit != "":
+			report("%s: next[%d]: on_limit needs a limit", e.Name, i)
+		case m.Limit == nil:
+		case *m.Limit < 1:
+			report("%s: next[%d]: limit must be at least 1", e.Name, i)
+		case m.OnLimit == "":
+			report("%s: next[%d]: limit needs an on_limit", e.Name, i)
+		case !limitActions[m.OnLimit]:
+			report("%s: next[%d]: on_limit %q is not one of %s", e.Name, i, m.OnLimit, words(limitActions))
+		}
+		key := [2]string{m.To, m.On}
 		if seen[key] {
 			report("%s: next lists %s on %s twice", e.Name, m.To, m.On)
 		}
@@ -170,11 +271,14 @@ func checkCallRoles(reg registry, byName map[string]entry, roles map[string]*rol
 	}
 }
 
-// checkReachesEnd wants a path through next to end from every skill that has
-// moves, so a flow never strands the captain at a skill with nowhere to go.
-// It skips a skill whose bad moves decodeNext already reported.
+// checkReachesEnd wants a path through next to a terminal from every skill
+// that has moves, so a flow never strands the captain at a skill with nowhere
+// to go. It skips a skill whose bad moves decodeNext already reported.
 func checkReachesEnd(reg registry, next map[string][]edge, broken map[string]bool, bad func(string, ...any)) {
-	ends := map[string]bool{endNode: true}
+	ends := map[string]bool{}
+	for t := range terminals {
+		ends[t] = true
+	}
 	for grew := true; grew; {
 		grew = false
 		for s, moves := range next {
@@ -187,7 +291,7 @@ func checkReachesEnd(reg registry, next map[string][]edge, broken map[string]boo
 	}
 	for _, e := range reg.Skills {
 		if len(e.Next) > 0 && !ends[e.Name] && !broken[e.Name] {
-			bad("%s: no path through next reaches %s", e.Name, endNode)
+			bad("%s: no path through next reaches end or user", e.Name)
 		}
 	}
 }
@@ -200,7 +304,7 @@ func checkReachable(reg registry, next map[string][]edge, bad func(string, ...an
 	reached := map[string]bool{}
 	for _, e := range reg.Skills {
 		calls[e.Name] = e.Calls
-		if e.Entry {
+		if e.Entry != nil {
 			reached[e.Name] = true
 			queue = append(queue, e.Name)
 		}

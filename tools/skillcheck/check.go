@@ -82,14 +82,30 @@ type entry struct {
 	WritesProse bool `json:"writes_prose,omitempty"`
 	// Unshipped marks a registered skill that no role carries yet.
 	Unshipped bool `json:"unshipped,omitempty"`
-	// Entry marks a skill the captain may start a flow at.
-	Entry bool `json:"entry,omitempty"`
+	// Entry marks a skill the captain may start a flow at, on the triggers
+	// it lists.
+	Entry *entryPoint `json:"entry,omitempty"`
 	// Calls lists the skills this one runs inside its own session, in order.
 	Calls []string `json:"calls,omitempty"`
 	// Next lists the moves after this skill ends. checkGraph decodes them.
 	Next []json.RawMessage `json:"next,omitempty"`
 	// Utility marks a skill callable from anywhere, outside the flow.
 	Utility bool `json:"utility,omitempty"`
+	// Lenses lists optional passes in this skill's own references that run
+	// only when asked for.
+	Lenses []lens `json:"lenses,omitempty"`
+}
+
+// entryPoint lists the kinds of work that start a flow at a skill.
+type entryPoint struct {
+	On []string `json:"on"`
+}
+
+// lens is an optional pass a skill runs from one of its own files.
+type lens struct {
+	Name string `json:"name"`
+	Ref  string `json:"ref"`
+	When string `json:"when"`
 }
 
 type marketplace struct {
@@ -228,7 +244,7 @@ func Check(root string) []error {
 		bad("%v", err)
 	}
 	checkSkillKeys(filepath.Join(root, "registry.json"), bad)
-	checkGraph(reg, checkRoles(root, reg, bad), bad)
+	checkGraph(root, reg, checkRoles(root, reg, bad), bad)
 
 	errs = append(errs, checkVoiceRules(root)...)
 	errs = append(errs, checkPluginText(root, mkt)...)
