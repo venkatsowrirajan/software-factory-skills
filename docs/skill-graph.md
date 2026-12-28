@@ -44,11 +44,11 @@ A reported bug starts at `diagnostic-reasoning`, where the captain briefs the in
 
 ## PR with CI failures, review comments or conflicts
 
-![pr-fix and review loop, capped at five rounds](skill-graph/pr-follow.svg)
+![pr-fix and review loop, capped at four rounds](skill-graph/pr-follow.svg)
 
 A follow round on a delivered PR starts at `pr-fix`, whatever brought it back: a failing check, a conflict with the base or new review comments. `pr-fix` calls `diagnosing-bugs` for a failure it has to trace, `simplify` on just that round's diff, and `validate` on the criteria.
 
-The `changes` move from `review` back to `pr-fix` sets `"limit": 5` and `"on_limit": "ask_user"`. After five rounds the captain stops and asks the user to ship anyway, run more rounds, or fail the work. A review whose verdict is `ask_user` also goes to the user. Today agent-kernel caps review rounds with its own constant, and reading this limit instead is a follow-up on the kernel side.
+The registry's `round_limit` caps every move that repeats at four rounds, and the `changes` move from `review` back to `pr-fix` is one of them. After four rounds the captain stops and asks the user to ship anyway, run more rounds, or fail the work. A review whose verdict is `ask_user` also goes to the user. Today agent-kernel caps review rounds with its own `review_rounds` setting, which also defaults to 4, and reading the limit from the registry instead is a follow-up on the kernel side.
 
 ## Reviewing someone else's PR
 

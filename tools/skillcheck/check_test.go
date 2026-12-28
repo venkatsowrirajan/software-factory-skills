@@ -15,7 +15,7 @@ const goodRegistry = `{"schema":1,"skills":[
   "entry":{"on":["idea"]},"next":[{"to":"implement","default":true},{"to":"end"}]},
  {"name":"review","plugin":"factory-reviewer","job":"review local code","load":"auto","source":null,
   "next":[{"to":"end","on":"approve"},{"to":"implement","on":"changes"}]}
-],"roles":{
+],"round_limit":{"rounds":4,"on_limit":"ask_user"},"roles":{
  "dev":{"skills":["implement"]},
  "review":{"skills":["review"]},
  "captain":{"skills":["grill-me"]}

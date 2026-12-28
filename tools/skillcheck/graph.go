@@ -17,14 +17,23 @@ import (
 // enforces the graph. docs/registry.md says what each field means.
 
 // edge is one move after a skill ends: to a skill or a terminal, on an
-// outcome. A move that can repeat, such as review back to pr-fix, may cap its
-// rounds with limit and say what happens then with on_limit.
+// outcome. The registry's round_limit caps every move that can repeat, such as
+// review back to pr-fix. A move may override it with its own limit and
+// on_limit.
 type edge struct {
 	To      string `json:"to"`
 	On      string `json:"on"`
 	Default bool   `json:"default"`
 	Carries string `json:"carries"`
 	Limit   *int   `json:"limit"`
+	OnLimit string `json:"on_limit"`
+	index   int    // position in the skill's next list, for messages
+}
+
+// roundLimit is the registry's cap on how many times a move that can repeat
+// runs, and what happens when it's hit.
+type roundLimit struct {
+	Rounds  int    `json:"rounds"`
 	OnLimit string `json:"on_limit"`
 }
 
@@ -85,6 +94,7 @@ func checkGraph(root string, reg registry, roles map[string]*role, bad func(stri
 		broken[e.Name] = !ok
 	}
 	checkCallRoles(reg, byName, roles, bad)
+	checkRoundLimits(reg, next, bad)
 	checkReachesEnd(reg, next, broken, bad)
 	checkReachable(reg, next, bad)
 }
@@ -181,6 +191,7 @@ func decodeNext(e entry, byName map[string]entry, bad func(string, ...any)) (mov
 		if m.On == "" {
 			m.On = "done"
 		}
+		m.index = i
 		valid := true
 		if !terminals[m.To] && !registered(byName, m.To) {
 			report("%s: next[%d] goes to %q, which is not a registered skill, \"end\" or \"user\"", e.Name, i, m.To)
@@ -269,6 +280,63 @@ func checkCallRoles(reg registry, byName map[string]entry, roles map[string]*rol
 			}
 		}
 	}
+}
+
+// checkRoundLimits wants a valid round_limit when any move can repeat, and a
+// move's own limit only on a move that can. A move repeats when its target can
+// lead back to its source through next.
+func checkRoundLimits(reg registry, next map[string][]edge, bad func(string, ...any)) {
+	var loop string
+	for _, e := range reg.Skills {
+		for _, m := range next[e.Name] {
+			repeats := leadsTo(next, m.To, e.Name)
+			if repeats && loop == "" {
+				loop = e.Name + " -> " + m.To
+			}
+			if m.Limit != nil && !repeats {
+				bad("%s: next[%d]: limit is set, but %s -> %s never repeats", e.Name, m.index, e.Name, m.To)
+			}
+		}
+	}
+	if len(reg.RoundLimit) == 0 {
+		if loop != "" {
+			bad("registry.json: no round_limit, but %s repeats", loop)
+		}
+		return
+	}
+	var rl roundLimit
+	dec := json.NewDecoder(bytes.NewReader(reg.RoundLimit))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&rl); err != nil {
+		bad("registry.json: round_limit: %v", err)
+		return
+	}
+	if rl.Rounds < 1 {
+		bad("registry.json: round_limit: rounds must be at least 1")
+	}
+	if !limitActions[rl.OnLimit] {
+		bad("registry.json: round_limit: on_limit %q is not one of %s", rl.OnLimit, words(limitActions))
+	}
+}
+
+// leadsTo reports whether a path through next goes from skill from to skill to.
+func leadsTo(next map[string][]edge, from, to string) bool {
+	seen := map[string]bool{from: true}
+	queue := []string{from}
+	for len(queue) > 0 {
+		s := queue[0]
+		queue = queue[1:]
+		if s == to {
+			return true
+		}
+		for _, m := range next[s] {
+			if !seen[m.To] {
+				seen[m.To] = true
+				queue = append(queue, m.To)
+			}
+		}
+	}
+	return false
 }
 
 // checkReachesEnd wants a path through next to a terminal from every skill

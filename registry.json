@@ -148,7 +148,7 @@
       "calls": ["review-core", "write-like-me"],
       "next": [
         {"to": "end", "on": "approve"},
-        {"to": "pr-fix", "on": "changes", "default": true, "carries": "verdict", "limit": 5, "on_limit": "ask_user"},
+        {"to": "pr-fix", "on": "changes", "default": true, "carries": "verdict"},
         {"to": "implement", "on": "changes", "carries": "verdict"},
         {"to": "plan", "on": "changes", "carries": "verdict"},
         {"to": "user", "on": "ask_user", "carries": "verdict"}
@@ -247,6 +247,7 @@
       ]
     }
   ],
+  "round_limit": {"rounds": 4, "on_limit": "ask_user"},
   "roles": {
     "dev": {"skills": ["implement", "simplify", "validate", "pr-fix", "diagnosing-bugs", "write-like-me"]},
     "review": {"skills": ["review", "review-core", "review-intent", "review-pr", "write-like-me"]},
