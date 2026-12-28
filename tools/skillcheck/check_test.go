@@ -9,9 +9,12 @@ import (
 )
 
 const goodRegistry = `{"schema":1,"skills":[
- {"name":"implement","plugin":"factory-worker","job":"write code","load":"auto","source":null,"forked":true},
- {"name":"grill-me","plugin":"factory-captain","job":"grill the user","load":"typed","source":null},
- {"name":"review","plugin":"factory-reviewer","job":"review local code","load":"auto","source":null}
+ {"name":"implement","plugin":"factory-worker","job":"write code","load":"auto","source":null,"forked":true,
+  "entry":true,"next":[{"to":"review","default":true},{"to":"end"}]},
+ {"name":"grill-me","plugin":"factory-captain","job":"grill the user","load":"typed","source":null,
+  "entry":true,"next":[{"to":"implement","default":true},{"to":"end"}]},
+ {"name":"review","plugin":"factory-reviewer","job":"review local code","load":"auto","source":null,
+  "next":[{"to":"end","on":"approve"},{"to":"implement","on":"changes"}]}
 ],"roles":{
  "dev":{"skills":["implement"]},
  "review":{"skills":["review"]},
@@ -54,7 +57,7 @@ const voiceSkillMD = "---\nname: write-like-me\ndescription: d\n---\nVoice.\n"
 // withVoice registers write-like-me in reg. The caller adds it to a role.
 func withVoice(reg string) string {
 	return strings.Replace(reg, `"skills":[`, `"skills":[
- {"name":"write-like-me","plugin":"factory-reviewer","job":"write in the user's voice","load":"auto","source":null},`, 1)
+ {"name":"write-like-me","plugin":"factory-reviewer","job":"write in the user's voice","load":"auto","source":null,"utility":true},`, 1)
 }
 
 func writeTree(t *testing.T, files map[string]string) string {
@@ -519,7 +522,7 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 			// The sibling skill dir needs a registry entry to pass the other rules.
 			if _, ok := tc.files["plugins/factory-reviewer/skills/review-pr/references/voice.md"]; ok {
 				files["registry.json"] = strings.Replace(marked, `"skills":[`, `"skills":[
- {"name":"review-pr","plugin":"factory-reviewer","job":"review others","load":"auto","source":null},`, 1)
+ {"name":"review-pr","plugin":"factory-reviewer","job":"review others","load":"auto","source":null,"utility":true},`, 1)
 				files["registry.json"] = strings.Replace(files["registry.json"], `"skills":["review","write-like-me"]`, `"skills":["review","write-like-me","review-pr"]`, 1)
 				files["plugins/factory-reviewer/skills/review-pr/SKILL.md"] = "---\nname: review-pr\ndescription: d\n---\n"
 			}
@@ -541,7 +544,7 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 }
 
 func TestRoleSiblingRefs(t *testing.T) {
-	core := ` {"name":"review-core","plugin":"factory-reviewer","job":"shared review engine","load":"auto","source":null},`
+	core := ` {"name":"review-core","plugin":"factory-reviewer","job":"shared review engine","load":"auto","source":null,"utility":true},`
 	reg := strings.Replace(goodRegistry, `"skills":[`, `"skills":[`+"\n"+core, 1)
 	for _, tc := range []struct {
 		name, registry, line, want string

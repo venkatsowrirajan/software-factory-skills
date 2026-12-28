@@ -82,6 +82,14 @@ type entry struct {
 	WritesProse bool `json:"writes_prose,omitempty"`
 	// Unshipped marks a registered skill that no role carries yet.
 	Unshipped bool `json:"unshipped,omitempty"`
+	// Entry marks a skill the captain may start a flow at.
+	Entry bool `json:"entry,omitempty"`
+	// Calls lists the skills this one runs inside its own session, in order.
+	Calls []string `json:"calls,omitempty"`
+	// Next lists the moves after this skill ends. checkGraph decodes them.
+	Next []json.RawMessage `json:"next,omitempty"`
+	// Utility marks a skill callable from anywhere, outside the flow.
+	Utility bool `json:"utility,omitempty"`
 }
 
 type marketplace struct {
@@ -219,7 +227,7 @@ func Check(root string) []error {
 	if err := checkDuplicateKeys(filepath.Join(root, "registry.json")); err != nil {
 		bad("%v", err)
 	}
-	checkRoles(root, reg, bad)
+	checkGraph(reg, checkRoles(root, reg, bad), bad)
 
 	errs = append(errs, checkVoiceRules(root)...)
 	errs = append(errs, checkPluginText(root, mkt)...)
@@ -296,14 +304,15 @@ func checkNotice(root string, reg registry, bad func(string, ...any)) {
 // checkRoles wants every role's skills and entries registered and in the
 // role, every shipped skill in some role, and every ../ reference in a role's
 // skills to stay inside it, so a plugin dir built from one role is complete.
-func checkRoles(root string, reg registry, bad func(string, ...any)) {
+// It returns the decoded roles.
+func checkRoles(root string, reg registry, bad func(string, ...any)) map[string]*role {
 	var roles map[string]*role
 	if len(reg.Roles) > 0 {
 		dec := json.NewDecoder(bytes.NewReader(reg.Roles))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&roles); err != nil {
 			bad("registry.json: roles: %v", err)
-			return
+			return nil
 		}
 	}
 	if len(roles) == 0 {
@@ -369,6 +378,7 @@ func checkRoles(root string, reg registry, bad func(string, ...any)) {
 			bad("%s: in no role; add it to one or mark it unshipped", e.Name)
 		}
 	}
+	return roles
 }
 
 // checkSiblingRefs wants every relative path in skill e that names a
