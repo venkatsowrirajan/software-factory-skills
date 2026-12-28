@@ -118,6 +118,14 @@ worktree doesn't have it.
 - Don't stack a blocked ticket on its blocker's branch.
 - Record each lane id or todo id in the ticket's **Lane** line.
 
+When the kernel's diff-size gate parks a lane, the worker has already exited, so the question is
+yours. The recommendation the kernel prints is the kernel's, not the worker's. First check the size
+against the PR's real base: for a stack whose parent PR merged, run
+`git diff --shortstat origin/<default>...<head>` rather than trusting the lane's recorded base. The
+gate counts added lines only. Answer "deliver anyway" yourself for a false positive or a cohesive
+change. Ask the user only when the change has a real natural seam and you'd recommend a split, and
+name the seam. When the user already named a seam for that work, follow their instruction.
+
 ## Ticket template
 
 ```markdown
