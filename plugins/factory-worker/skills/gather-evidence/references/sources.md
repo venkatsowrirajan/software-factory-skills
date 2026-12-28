@@ -25,11 +25,31 @@ query, not the picture.
 
 ## Kusto (KQL)
 
-Use it for telemetry and event tables. Use whatever Kusto tool the session has. If it has none, say
-so in the report and don't guess at results. Open each query with a `where` on the time column,
-like `Timestamp between (datetime(2026-12-01T00:00Z) .. datetime(2026-12-02T00:00Z))`, then the
-service and environment columns. `summarize` or `take` before you pull raw rows. Cite the cluster
-and database as the notes name them, the full query and the rows it returned.
+Use it for telemetry and event tables: when the team's raw events, request logs or usage counts
+land in Azure Data Explorer rather than Datadog or Grafana, or when you need a join or an aggregate
+over events that a dashboard doesn't show. Use the session's Kusto tool if it has one. If not, run
+[`kusto_query.py`](../scripts/kusto_query.py) from this skill's `scripts` dir:
+
+```sh
+python3 <gather-evidence dir>/scripts/kusto_query.py --cluster <name or https URL> \
+  --database <db> [--format tsv|json] [--max-rows N] '<KQL query>'
+```
+
+Pass the cluster and database the notes name. A short name like `mycluster` means
+`https://mycluster.kusto.windows.net`. Pass `-` as the query to read it from stdin. It prints a
+header and up to 100 rows as TSV by default, and says on stderr when it cut rows. It signs in
+through the existing `az login` and stores no credential. If az isn't logged in, it says so: ask the
+user to run `az login`, and don't run it yourself. On first use it installs `azure-kusto-data` into
+a venv under `~/.cache/factory-skills/`, which takes about 20 seconds. It only reads: it refuses any
+line that starts with `.`, the mark of a control command, and the cluster gets the query as read
+only.
+
+Open each query with a `where` on the time column, like
+`Timestamp between (datetime(2026-12-01T00:00Z) .. datetime(2026-12-02T00:00Z))`, then the service
+and environment columns. `summarize` or `take` before you pull raw rows. Every number you report
+from Kusto cites the cluster URL, the database, the full query and the rows it returned. If the
+session has no Kusto tool and the script can't reach the cluster, say so in the report and don't
+guess at results.
 
 ## Grafana
 
