@@ -10,11 +10,11 @@ import (
 
 const goodRegistry = `{"schema":1,"skills":[
  {"name":"implement","plugin":"factory-worker","job":"write code","load":"auto","source":null,"forked":true,
-  "entry":{"on":["clear_change"]},"next":[{"to":"review","default":true},{"to":"end"}]},
+  "entry":{"on":["clear_change"]},"next":[{"to":"review","default":true},{"to":"end"}],"outcomes":["done"]},
  {"name":"grill-me","plugin":"factory-captain","job":"grill the user","load":"typed","source":null,
-  "entry":{"on":["idea"]},"next":[{"to":"implement","default":true},{"to":"end"}]},
+  "entry":{"on":["idea"]},"next":[{"to":"implement","default":true},{"to":"end"}],"outcomes":["done"]},
  {"name":"review","plugin":"factory-reviewer","job":"review local code","load":"auto","source":null,
-  "next":[{"to":"end","on":"approve"},{"to":"implement","on":"changes"}]}
+  "next":[{"to":"end","on":"approve"},{"to":"implement","on":"changes"}],"outcomes":["approve","changes"]}
 ],"graph":{"version":1,"limit":4,"on_limit":"ask_user"},"roles":{
  "dev":{"skills":["implement"]},
  "review":{"skills":["review"]},
@@ -522,7 +522,7 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 			// The sibling skill dir needs a registry entry to pass the other rules.
 			if _, ok := tc.files["plugins/factory-reviewer/skills/review-pr/references/voice.md"]; ok {
 				files["registry.json"] = strings.Replace(marked, `"skills":[`, `"skills":[
- {"name":"review-pr","plugin":"factory-reviewer","job":"review others","load":"auto","source":null,"entry":{"on":["pr_review"]},"next":[{"to":"end"}]},`, 1)
+ {"name":"review-pr","plugin":"factory-reviewer","job":"review others","load":"auto","source":null,"entry":{"on":["pr_review"]},"next":[{"to":"end"}],"outcomes":["done"]},`, 1)
 				files["registry.json"] = strings.Replace(files["registry.json"], `"skills":["review","write-like-me"]`, `"skills":["review","write-like-me","review-pr"]`, 1)
 				files["plugins/factory-reviewer/skills/review-pr/SKILL.md"] = "---\nname: review-pr\ndescription: d\n---\n"
 			}

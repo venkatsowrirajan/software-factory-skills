@@ -12,6 +12,7 @@
       "writes_prose": true,
       "entry": {"on": ["clear_change"]},
       "calls": ["diagnosing-bugs", "simplify", "validate", "write-like-me"],
+      "outcomes": ["done"],
       "next": [
         {"to": "review", "default": true, "carries": "diff"},
         {"to": "end"}
@@ -27,6 +28,7 @@
       "writes_prose": true,
       "entry": {"on": ["cleanup"]},
       "calls": ["validate", "write-like-me"],
+      "outcomes": ["done"],
       "next": [
         {"to": "review", "default": true, "carries": "diff"},
         {"to": "end"}
@@ -51,6 +53,7 @@
       "writes_prose": true,
       "entry": {"on": ["pr_ci_failure", "pr_conflict", "pr_review_comments"]},
       "calls": ["diagnosing-bugs", "simplify", "validate", "write-like-me"],
+      "outcomes": ["done"],
       "next": [
         {"to": "review", "default": true, "carries": "diff"},
         {"to": "end"}
@@ -66,6 +69,7 @@
       "writes_prose": true,
       "entry": {"on": ["main_ci_failure"]},
       "calls": ["write-like-me"],
+      "outcomes": ["done"],
       "next": [
         {"to": "diagnostic-reasoning", "default": true, "carries": "report"},
         {"to": "end"}
@@ -79,6 +83,7 @@
       "source": null,
       "writes_prose": true,
       "calls": ["write-like-me"],
+      "outcomes": ["done"],
       "next": [
         {"to": "investigate", "default": true, "carries": "report"},
         {"to": "end"}
@@ -94,11 +99,11 @@
       "writes_prose": true,
       "entry": {"on": ["feature_request"]},
       "calls": ["write-like-me"],
+      "outcomes": ["done", "open", "ask_user"],
       "next": [
         {"to": "plan", "default": true, "carries": "requirements"},
-        {"to": "grill-me"},
-        {"to": "implement", "carries": "requirements"},
-        {"to": "end"}
+        {"to": "grill-me", "on": "open"},
+        {"to": "user", "on": "ask_user"}
       ]
     },
     {
@@ -111,12 +116,13 @@
       "writes_prose": true,
       "entry": {"on": ["requirements"]},
       "calls": ["write-like-me"],
+      "outcomes": ["done", "split", "gap", "open"],
       "next": [
         {"to": "implement", "default": true, "carries": "plan"},
-        {"to": "clarify"},
-        {"to": "grill-me"},
         {"to": "end"},
-        {"to": "to-tickets", "on": "split", "carries": "plan"}
+        {"to": "to-tickets", "on": "split", "carries": "plan"},
+        {"to": "clarify", "on": "gap"},
+        {"to": "grill-me", "on": "open"}
       ]
     },
     {
@@ -128,6 +134,7 @@
       "writes_prose": true,
       "entry": {"on": ["pr_review"]},
       "calls": ["review-core", "write-like-me"],
+      "outcomes": ["done"],
       "next": [
         {"to": "end"}
       ]
@@ -160,6 +167,7 @@
       "forked": true,
       "writes_prose": true,
       "calls": ["review-core", "write-like-me"],
+      "outcomes": ["approve", "changes", "ask_user"],
       "next": [
         {"to": "end", "on": "approve"},
         {"to": "implement", "on": "changes", "when": "undelivered", "default": true, "loop": true, "carries": "verdict"},
@@ -176,10 +184,11 @@
       "source": null,
       "forked": true,
       "entry": {"on": ["idea"]},
+      "outcomes": ["done", "gap"],
       "next": [
         {"to": "plan", "default": true},
-        {"to": "clarify"},
-        {"to": "end"}
+        {"to": "end"},
+        {"to": "clarify", "on": "gap", "guard": "user"}
       ]
     },
     {
@@ -192,6 +201,7 @@
       "writes_prose": true,
       "entry": {"on": ["multi_pr_plan"]},
       "calls": ["write-like-me"],
+      "outcomes": ["done"],
       "next": [
         {"to": "implement", "default": true, "carries": "tickets"},
         {"to": "end"}
@@ -206,11 +216,13 @@
       "forked": true,
       "entry": {"on": ["bug"]},
       "calls": ["write-like-me"],
+      "outcomes": ["done", "gap"],
       "next": [
-        {"to": "implement", "default": true, "carries": "report"},
-        {"to": "diagnosing-bugs"},
-        {"to": "plan", "carries": "report"},
-        {"to": "end"}
+        {"to": "user", "default": true, "carries": "report"},
+        {"to": "implement", "guard": "user", "carries": "report"},
+        {"to": "plan", "guard": "user", "carries": "report"},
+        {"to": "end"},
+        {"to": "diagnosing-bugs", "on": "gap"}
       ]
     },
     {
@@ -222,12 +234,13 @@
       "writes_prose": true,
       "entry": {"on": ["question"]},
       "calls": ["write-like-me"],
+      "outcomes": ["done"],
       "next": [
         {"to": "end", "default": true},
         {"to": "gather-evidence"},
-        {"to": "clarify", "carries": "report"},
-        {"to": "plan", "carries": "report"},
-        {"to": "implement", "carries": "report"}
+        {"to": "clarify", "guard": "user", "carries": "report"},
+        {"to": "plan", "guard": "user", "carries": "report"},
+        {"to": "implement", "guard": "user", "carries": "report"}
       ]
     },
     {
@@ -257,6 +270,7 @@
       "forked": true,
       "entry": {"on": ["voice_profile"]},
       "calls": ["write-like-me"],
+      "outcomes": ["done"],
       "next": [
         {"to": "end"}
       ]
