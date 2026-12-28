@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 KUSTO_DATA_VERSION = "7.0.0"
 DEFAULT_MAX_ROWS = 100
@@ -109,26 +110,59 @@ def venv_dir():
     return os.path.join(cache, "factory-skills", f"kusto-data-{KUSTO_DATA_VERSION}")
 
 
-def ensure_sdk():
-    """Import azure-kusto-data, or re-exec this script under a venv that has it."""
+def ensure_sdk(stdin_query=None):
+    """Import azure-kusto-data, or re-exec this script under a venv that has it.
+
+    stdin_query is the query this process already read from stdin. The re-exec'd process gets it
+    back on its own stdin.
+    """
     try:
         import azure.kusto.data  # noqa: F401
         return
     except ImportError:
         pass
     venv = venv_dir()
-    py = os.path.join(venv, "bin", "python")
     if os.environ.get("KUSTO_QUERY_IN_VENV"):
         sys.exit(f"azure-kusto-data is missing from {venv}. Remove that dir and run again.")
-    if not os.path.exists(py):
-        print(f"creating {venv} and installing azure-kusto-data=={KUSTO_DATA_VERSION}",
-              file=sys.stderr)
-        subprocess.run([sys.executable, "-m", "venv", venv], check=True)
-        subprocess.run([py, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
-                        f"azure-kusto-data=={KUSTO_DATA_VERSION}"],
-                       check=True, stdout=sys.stderr)
+    if not os.path.isdir(venv):
+        install_venv(venv)
+    if stdin_query is not None:
+        refill_stdin(stdin_query)
+    py = os.path.join(venv, "bin", "python")
     os.environ["KUSTO_QUERY_IN_VENV"] = "1"
     os.execv(py, [py, os.path.abspath(__file__)] + sys.argv[1:])
+
+
+def install_venv(venv):
+    """Build the venv in a temp dir and rename it into place only once pip succeeds.
+
+    So a failed or interrupted install leaves no half-built venv, and two runs installing at once
+    don't trip over each other: the second rename fails and that run uses the first one's venv.
+    """
+    print(f"creating {venv} and installing azure-kusto-data=={KUSTO_DATA_VERSION}",
+          file=sys.stderr)
+    tmp = f"{venv}.tmp-{os.getpid()}"
+    try:
+        subprocess.run([sys.executable, "-m", "venv", tmp], check=True)
+        subprocess.run([os.path.join(tmp, "bin", "python"), "-m", "pip", "install", "--quiet",
+                        "--disable-pip-version-check", f"azure-kusto-data=={KUSTO_DATA_VERSION}"],
+                       check=True, stdout=sys.stderr)
+        try:
+            os.rename(tmp, venv)
+        except OSError:
+            if not os.path.isdir(venv):
+                raise
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def refill_stdin(text):
+    """Point fd 0 at an unlinked temp file holding text, so an exec'd process can read it."""
+    with tempfile.TemporaryFile("w+") as f:
+        f.write(text)
+        f.flush()
+        f.seek(0)
+        os.dup2(f.fileno(), 0)
 
 
 def check_az_login():
@@ -168,8 +202,9 @@ def main(argv=None):
     except UsageError as e:
         print(f"kusto_query.py: {e}", file=sys.stderr)
         return 2
-    ensure_sdk()
-    check_az_login()
+    if not os.environ.get("KUSTO_QUERY_IN_VENV"):
+        check_az_login()  # before the install, so a host that isn't logged in fails fast
+    ensure_sdk(query if args.query == "-" else None)
     columns, rows = run_query(args, query)
     print(render(columns, rows[:args.max_rows], args.format))
     if len(rows) > args.max_rows:
