@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 532.5 218" width="532.5" height="218" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" role="img">
+  <title>Stress-test an idea</title>
+  <rect width="532.5" height="218" rx="8" fill="#ffffff"/>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#24292f"/></marker>
+    <marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6e7781"/></marker>
+  </defs>
+  <g transform="translate(0 0)">
+    <path d="M80 33L135 33" stroke="#24292f" stroke-width="1.3" marker-end="url(#a)"/>
+    <path d="M217 33L292 33" stroke="#24292f" stroke-width="1.3" marker-end="url(#a)"/>
+    <text x="255" y="27" text-anchor="middle" font-size="11" fill="#24292f">done</text>
+    <path d="M358 33L428 33" stroke="#24292f" stroke-width="1.3" marker-end="url(#a)"/>
+    <text x="393" y="27" text-anchor="middle" font-size="11" fill="#24292f">plan</text>
+    <path d="M217 33H233V107H292" fill="none" stroke="#24292f" stroke-width="1.3" marker-end="url(#a)"/>
+    <path d="M217 33H233V181H292" fill="none" stroke="#24292f" stroke-width="1.3" marker-end="url(#a)"/>
+    <rect x="16" y="16" width="64" height="34" fill="#e8f0fe" stroke="#3b6fd8" rx="17"/>
+    <text x="48" y="38" text-anchor="middle" fill="#24292f">idea</text>
+    <rect x="136.0" y="16" width="81" height="34" fill="#ffffff" stroke="#24292f" stroke-width="1.5" rx="6"/>
+    <text x="176" y="38" text-anchor="middle" fill="#24292f" font-family="SFMono-Regular, Consolas, Menlo, monospace" font-size="12.5">grill-me</text>
+    <rect x="293.5" y="16" width="64" height="34" fill="#ffffff" stroke="#24292f" stroke-width="1.5" rx="6"/>
+    <text x="326" y="38" text-anchor="middle" fill="#24292f" font-family="SFMono-Regular, Consolas, Menlo, monospace" font-size="12.5">plan</text>
+    <rect x="428.5" y="16" width="88" height="34" fill="#ffffff" stroke="#24292f" stroke-width="1.5" rx="6"/>
+    <text x="472" y="38" text-anchor="middle" fill="#24292f" font-family="SFMono-Regular, Consolas, Menlo, monospace" font-size="12.5">implement</text>
+    <rect x="293.5" y="90" width="73" height="34" fill="#ffffff" stroke="#24292f" stroke-width="1.5" rx="6"/>
+    <text x="330" y="112" text-anchor="middle" fill="#24292f" font-family="SFMono-Regular, Consolas, Menlo, monospace" font-size="12.5">clarify</text>
+    <rect x="293.5" y="164" width="64" height="34" fill="#24292f" stroke="#24292f" rx="17"/>
+    <text x="326" y="186" text-anchor="middle" fill="#ffffff">end</text>
+  </g>
+</svg>
