@@ -36,6 +36,13 @@ const marketplaceJSON = `{"name":"m","plugins":[
  {"name":"factory-captain","source":"./plugins/factory-captain"},
  {"name":"factory-reviewer","source":"./plugins/factory-reviewer"}]}`
 
+// doneOutcomes and reviewOutcomes are the Outcomes sections of the good
+// tree's skills, matching their registry outcomes.
+const (
+	doneOutcomes   = "## Outcomes\n\n- done: the work is finished.\n"
+	reviewOutcomes = "## Outcomes\n\n- approve: no finding.\n- changes: a finding to fix.\n"
+)
+
 func goodTree() map[string]string {
 	return map[string]string{
 		"registry.json":                   goodRegistry,
@@ -44,10 +51,10 @@ func goodTree() map[string]string {
 		"plugins/factory-worker/.claude-plugin/plugin.json":   `{"name":"factory-worker","version":"0.1.0"}`,
 		"plugins/factory-captain/.claude-plugin/plugin.json":  `{"name":"factory-captain","version":"0.1.0"}`,
 		"plugins/factory-reviewer/.claude-plugin/plugin.json": `{"name":"factory-reviewer","version":"0.1.0"}`,
-		"plugins/factory-reviewer/skills/review/SKILL.md":     "---\nname: review\ndescription: d\n---\nReview locally.\n",
+		"plugins/factory-reviewer/skills/review/SKILL.md":     "---\nname: review\ndescription: d\n---\nReview locally.\n\n" + reviewOutcomes,
 		"plugins/factory-worker/skills/implement/SKILL.md": "---\nname: implement\ndescription: d\n---\n\nWrite code. Merge unrelated concerns? No.\n" +
-			"Run `git merge-base HEAD origin/main`, then `git rebase origin/main`. Pushing is the kernel's job.\n",
-		"plugins/factory-captain/skills/grill-me/SKILL.md": "---\nname: grill-me\ndescription: d\ndisable-model-invocation: true\n---\n\nAsk. Then git push is fine here.\n",
+			"Run `git merge-base HEAD origin/main`, then `git rebase origin/main`. Pushing is the kernel's job.\n\n" + doneOutcomes,
+		"plugins/factory-captain/skills/grill-me/SKILL.md": "---\nname: grill-me\ndescription: d\ndisable-model-invocation: true\n---\n\nAsk. Then git push is fine here.\n\n" + doneOutcomes,
 	}
 }
 
@@ -247,7 +254,7 @@ func TestProblems(t *testing.T) {
 		}, `registry.json: keys "ſchema" and "schema" match case-insensitively`},
 		{"cd to the parent of the parent", func(f map[string]string) {
 			f["plugins/factory-captain/skills/grill-me/SKILL.md"] += "Run cd ../..\n"
-		}, "grill-me/SKILL.md:8: ../.. escapes the skills dir"},
+		}, "grill-me/SKILL.md:12: ../.. escapes the skills dir"},
 		{"null role", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"captain":{"skills":["grill-me"]}`, `"captain":null`, 1)
 		}, "role captain: no skills"},
@@ -293,13 +300,13 @@ func TestProblems(t *testing.T) {
 		}, "roles Dev and dev differ only by case"},
 		{"reference escapes skills dir", func(f map[string]string) {
 			f["plugins/factory-captain/skills/grill-me/SKILL.md"] += "Read `../../../factory-worker/skills/implement/SKILL.md`.\n"
-		}, "grill-me/SKILL.md:8: ../../../factory-worker/skills/implement/SKILL.md escapes the skills dir"},
+		}, "grill-me/SKILL.md:12: ../../../factory-worker/skills/implement/SKILL.md escapes the skills dir"},
 		{"unreadable skill file", func(f map[string]string) {
 			f["plugins/factory-reviewer/skills/review/broken"] = "\x00symlink"
 		}, "review: open "},
 		{"qualified skill name", func(f map[string]string) {
 			f["plugins/factory-captain/skills/grill-me/SKILL.md"] += "Then use `factory-captain:stow`.\n"
-		}, `grill-me/SKILL.md:8: plugin-qualified skill name "factory-captain:stow"; use the bare name "stow"`},
+		}, `grill-me/SKILL.md:12: plugin-qualified skill name "factory-captain:stow"; use the bare name "stow"`},
 		{"unknown plugin", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"plugin":"factory-captain"`, `"plugin":"factory-other"`, 1)
 		}, `grill-me: plugin "factory-other" is not in marketplace.json`},
@@ -321,7 +328,7 @@ func TestProblems(t *testing.T) {
 
 func TestTypedFlagWithComment(t *testing.T) {
 	files := goodTree()
-	files["plugins/factory-captain/skills/grill-me/SKILL.md"] = "---\nname: grill-me\ndescription: |\n  multi\n  line\ndisable-model-invocation: true # typed only\n---\n"
+	files["plugins/factory-captain/skills/grill-me/SKILL.md"] = "---\nname: grill-me\ndescription: |\n  multi\n  line\ndisable-model-invocation: true # typed only\n---\n" + doneOutcomes
 	if errs := Check(writeTree(t, files)); len(errs) != 0 {
 		t.Fatalf("want no problems, got %v", errs)
 	}
@@ -484,7 +491,7 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 	marked := strings.Replace(goodRegistry, `"name":"review","plugin":"factory-reviewer"`, `"name":"review","plugin":"factory-reviewer","writes_prose":true,"calls":["write-like-me"]`, 1)
 	marked = strings.Replace(withVoice(marked), `"skills":["review"]`, `"skills":["review","write-like-me"]`, 1)
 	skill := "plugins/factory-reviewer/skills/review/SKILL.md"
-	head := "---\nname: review\ndescription: d\n---\n"
+	head := "---\nname: review\ndescription: d\n---\n" + reviewOutcomes + "\n"
 	for _, tc := range []struct {
 		name  string
 		files map[string]string
@@ -524,7 +531,7 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 				files["registry.json"] = strings.Replace(marked, `"skills":[`, `"skills":[
  {"name":"review-pr","plugin":"factory-reviewer","job":"review others","load":"auto","source":null,"entry":{"on":["pr_review"]},"next":[{"to":"end"}],"outcomes":["done"]},`, 1)
 				files["registry.json"] = strings.Replace(files["registry.json"], `"skills":["review","write-like-me"]`, `"skills":["review","write-like-me","review-pr"]`, 1)
-				files["plugins/factory-reviewer/skills/review-pr/SKILL.md"] = "---\nname: review-pr\ndescription: d\n---\n"
+				files["plugins/factory-reviewer/skills/review-pr/SKILL.md"] = "---\nname: review-pr\ndescription: d\n---\n" + doneOutcomes
 			}
 			errs := Check(writeTree(t, files))
 			if tc.valid {
@@ -594,7 +601,7 @@ func TestRoleSiblingRefs(t *testing.T) {
 			files := goodTree()
 			files["registry.json"] = tc.registry
 			files["plugins/factory-reviewer/skills/review-core/SKILL.md"] = "---\nname: review-core\ndescription: d\n---\nCore.\n"
-			files["plugins/factory-reviewer/skills/review/SKILL.md"] = "---\nname: review\ndescription: d\n---\n" + tc.line
+			files["plugins/factory-reviewer/skills/review/SKILL.md"] = "---\nname: review\ndescription: d\n---\n" + tc.line + "\n\n" + reviewOutcomes
 			if tc.refs != "" {
 				files["plugins/factory-reviewer/skills/review/references/x.md"] = tc.refs
 			}
@@ -731,7 +738,7 @@ func TestRelativeLinks(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := goodTree()
-			f[skill+"SKILL.md"] = "---\nname: implement\ndescription: d\n---\n\n" + c.body
+			f[skill+"SKILL.md"] = "---\nname: implement\ndescription: d\n---\n\n" + c.body + "\n" + doneOutcomes
 			f[skill+"references/x.md"] = "Back to [the skill](../SKILL.md).\n"
 			f[skill+"references/x_y.md"] = "Y.\n"
 			f[skill+"references/my file.md"] = "Spaced.\n"
@@ -761,7 +768,7 @@ func TestBrokenLinkInReference(t *testing.T) {
 func TestLinkErrorsInSourceOrder(t *testing.T) {
 	f := goodTree()
 	f["plugins/factory-worker/skills/implement/SKILL.md"] = "---\nname: implement\ndescription: d\n---\n\n" +
-		"[a]: a.md\n[b]: b.md\n[c]: c.md\n[d]: d.md\n[e]: e.md\n\nSee [f](f.md).\n"
+		"[a]: a.md\n[b]: b.md\n[c]: c.md\n[d]: d.md\n[e]: e.md\n\nSee [f](f.md).\n\n" + doneOutcomes
 	for range 5 {
 		var got []string
 		for _, err := range Check(writeTree(t, f)) {

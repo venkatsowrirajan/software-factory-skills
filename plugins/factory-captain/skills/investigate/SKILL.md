@@ -40,8 +40,8 @@ Spot-check its load-bearing citations: open the `file:line` or rerun the command
 says what the report claims.
 Treat an uncited claim, or an inference stated as a fact, as open. If an open item could change the
 answer, route a focused follow-up investigation rather than acting on it.
-A report is evidence, not authorization. A change it recommends starts at `clarify`, `plan` or
-`implement` only when the user asks for it.
+A report is evidence, not authorization. Any change it recommends waits until the user asks
+for it.
 
 ## Tell the user
 
@@ -50,3 +50,9 @@ report points to one: clarify, plan, implement, or nothing.
 Run the [report voice pass](../write-like-me/references/report-voice.md) on the prose of the
 answer you write for the user. Quoted report text, commands, output and `file:line` references
 stay exact.
+
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: the report answers the question that was asked, and the user has the answer.

@@ -98,6 +98,13 @@ Stop and ask (`needs_decision`) only for these:
 A missing dependency or a check that keeps failing for a reason the plan doesn't cover is a blocker.
 Report it with `blocked` rather than guessing around it.
 
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: every plan task is built and committed, and `validate` passed on the final tree after
+  `simplify`.
+
 ## Red flags
 
 - More than ~100 lines written without running a test — you've left tracer-bullet TDD.

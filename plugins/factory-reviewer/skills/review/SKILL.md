@@ -19,7 +19,7 @@ Review until clean: after the author or `pr-fix` commits fixes, pin the new head
 finding against code and review the full `MERGE_BASE..HEAD_SHA` diff again. Do not edit the
 author's code yourself.
 Return actionable findings to the fix round, do not loop on an unchanged head. An unresolved
-disagreement after three cycles is an open question, not a clean result.
+disagreement at the graph's round cap is an open question, not a clean result.
 
 Honor the depth the caller asks for. A kernel review lane's brief asks for **thorough**, so run
 thorough there. A caller that names no depth gets **light** adversarial testing, and
@@ -68,12 +68,12 @@ clean approval.
 
 ## Standalone report
 
-Emit a terse local report for the author or `pr-fix`, grouped `blocking`, `should_fix`, `nit`, then
-Ask user. The Ask user group is for the user, not for the author or `pr-fix` to fix. Each item has
-its ID, confidence, `file:line`, evidence and concrete fix, or for Ask user the question. Keep
-Standards and Spec distinct. Include strengths and test limitations. Even when clean, emit the
-summary and say no findings were found. In committed scope, end with the verdict summary and the
-verdict block. Requested comment drafts go to a local file with path, side, line and body,
+Emit a terse local report for the author or `pr-fix`, grouped `blocking`, `should_fix`, `nit` and
+Ask user, in that order. The Ask user group is for the user, not for the author or `pr-fix` to fix.
+Each item has its ID, confidence, `file:line`, evidence and concrete fix, or for Ask user the
+question. Keep Standards and Spec distinct. Include strengths and test limitations. Even when clean,
+emit the summary and say no findings were found. In committed scope, end with the verdict summary
+and the verdict block. Requested comment drafts go to a local file with path, side, line and body,
 using core severity prefixes and validated diff anchors, never to GitHub.
 
 ## Voice
@@ -84,3 +84,11 @@ kernel verdict, findings and summary included, before it goes to the author or t
 text explicitly intended to go out under the user's name, such as a reply on their PR thread or a
 PR description, apply the final-pass contract in `../review-pr/references/postable-text.md`. Both
 change wording only, not the findings.
+
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- approve: the verdict is `approve`, with no `blocking`, `should_fix` or `ask_user` finding.
+- changes: the verdict holds a `blocking` or `should_fix` finding the author has to fix.
+- ask_user: the verdict holds an `ask_user` finding, which the user answers.
