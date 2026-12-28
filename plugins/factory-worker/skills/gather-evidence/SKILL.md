@@ -34,3 +34,9 @@ the answer. Invoke the `write-like-me` skill for the report's prose.
 
 Run the [report voice pass](../write-like-me/references/report-voice.md) on the report and the
 `complete` summary, keeping queries, commands, output and `file:line` references exact.
+
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: the report answers the question, with every claim cited and marked observed or inferred.

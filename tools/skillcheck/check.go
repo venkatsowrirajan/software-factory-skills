@@ -251,6 +251,7 @@ func Check(root string) []error {
 	}
 	checkSkillKeys(filepath.Join(root, "registry.json"), bad)
 	checkGraph(root, reg, checkRoles(root, reg, bad), bad)
+	checkSkillText(root, reg, bad)
 
 	errs = append(errs, checkVoiceRules(root)...)
 	errs = append(errs, checkPluginText(root, mkt)...)

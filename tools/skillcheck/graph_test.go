@@ -232,6 +232,7 @@ func TestGraphUserExitLimitAndLens(t *testing.T) {
 	files["registry.json"] = strings.Replace(files["registry.json"], `"next":[{"to":"review","default":true},{"to":"end"}]`,
 		`"next":[{"to":"review","default":true},{"to":"end"}],"lenses":[{"name":"tidy","ref":"references/tidy.md","when":"requested"}]`, 1)
 	files["plugins/factory-worker/skills/implement/references/tidy.md"] = "Tidy.\n"
+	files["plugins/factory-reviewer/skills/review/SKILL.md"] += "- ask_user: a question for the user.\n"
 	if errs := Check(writeTree(t, files)); len(errs) != 0 {
 		t.Fatalf("want no problems, got %v", errs)
 	}

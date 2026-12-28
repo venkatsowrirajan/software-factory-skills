@@ -53,9 +53,9 @@ If the "simplified" version is longer or harder to follow, it isn't a simplifica
 
 1. **Establish a baseline.** Run the targeted tests for the packages or modules the diff touches, not
    the full suite — or, if there are none or they cannot run, the narrowest available behavior check
-   (build, typecheck, or lint) — and confirm it is green before you start. When `implement` invokes
-   this skill, every repo gate runs afterwards across the whole repo on the final tree, in `validate`
-   or as a kernel lane check. Never fabricate a green result; if the baseline is already red for
+   (build, typecheck, or lint) — and confirm it is green before you start. Under `implement`,
+   every repo gate still covers the whole repo on the final tree afterwards, in `validate` or as a
+   kernel lane check. Never fabricate a green result; if the baseline is already red for
    unrelated reasons, note that and rely on the narrower check.
 2. **Understand before changing (Chesterton's Fence).** Work out *why* the code is shaped the way it
    is — a guard, retry, or special case may exist for a real reason. Remove a guard only when its
@@ -74,7 +74,7 @@ If the "simplified" version is longer or harder to follow, it isn't a simplifica
 
 ## Suggest-only mode
 
-When the caller asks for suggestions only, as `review-core`'s simplification lens does, run the
+`review-core`'s simplification lens, or any caller, may ask for suggestions only. Then run the
 scan, the deletion test and the guardrail on the code it names, and change nothing. Don't edit a
 file, commit, run the baseline or invoke `validate`. List each simplification you would make with
 its `file:line`, what to simplify and the simpler shape. Keep only the ones that keep every
@@ -82,9 +82,9 @@ behavior and read more easily. The caller decides how to report them.
 
 ## When simplify is the start skill
 
-Most runs are a step inside `implement` or `pr-fix`, which commit simplify's edits and run
-`validate` themselves. A cleanup or refactor-only task can start a lane at simplify instead. Then
-there's no caller to finish the job, so simplify does:
+Most of the time simplify is a step inside `implement` or `pr-fix`, and those skills commit
+simplify's edits and check them with `validate`. A cleanup or refactor-only task can start a lane at
+simplify instead. Then there's no caller to finish the job, so simplify does:
 
 1. Scope is the code the brief names. With no names, it's the branch's diff against its base.
 2. Commit each kept simplification as its own refactor commit. Invoke the `write-like-me` skill for
@@ -95,6 +95,12 @@ there's no caller to finish the job, so simplify does:
 4. Report `complete` with what you simplified and validate's verdict and failure count. Run the
    [report voice pass](../write-like-me/references/report-voice.md) on that report, keeping
    commands, output, paths and the verdict exact.
+
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: each simplification you kept left the baseline check green and the behavior unchanged.
 
 ## Red flags
 

@@ -29,3 +29,10 @@ Each round the user answers reshapes the tree: settled decisions push the fronti
 Finding _facts_ is your job, never the user's. When a frontier question needs a fact from the environment (filesystem, tools, etc.), dispatch a sub-agent with a fresh context window to find it; don't ask the user for anything you could look up yourself. The _decisions_ are the user's: put each to them and wait.
 
 The session is done when the frontier is empty: every branch of the design tree visited, every fact looked up, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
+
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: the frontier is empty and the user confirmed you reached a shared understanding.
+- gap: the decisions are made, but the success criteria aren't measurable yet.

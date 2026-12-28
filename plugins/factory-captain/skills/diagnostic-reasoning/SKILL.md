@@ -48,3 +48,10 @@ A diagnosis or implementation-ready recommendation is evidence, not authorizatio
 Implementation still requires the captain's request or another existing lifecycle authority, and the reproduction should become the regression test when a fix is authorized.
 Run the [report voice pass](../write-like-me/references/report-voice.md) on the prose of any diagnosis report the captain writes for the user.
 Quoted worker or subagent text, reproduction steps, commands, output and `file:line` references stay exact.
+
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: the claimed cause explains the end-user reproduction and the proven path.
+- gap: a load-bearing element is missing, so a focused follow-up investigation is needed. Say which.

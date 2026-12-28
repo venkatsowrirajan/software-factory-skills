@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Turn a clarified requirements artifact into a concrete, executable implementation plan — a decisive architecture blueprint and a phased build sequence with exact file paths. Use after requirements are pinned down (e.g. by `clarify`) and before writing code, whenever a multi-step change needs a design and a task breakdown. Its output feeds `implement`.
+description: Turn a clarified requirements artifact into a concrete, executable implementation plan — a decisive architecture blueprint and a phased build sequence with exact file paths. Use after requirements are pinned down (e.g. by `clarify`) and before writing code, whenever a multi-step change needs a design and a task breakdown.
 ---
 
 # Plan
@@ -9,7 +9,7 @@ Given a clarified requirements artifact, produce an implementation plan concrete
 with no prior context could execute it. The bar: exact file paths and names, one committed
 architecture decision, and a phased build sequence `implement` consumes step by step — no abstract
 advice, no "add appropriate error handling". This is a peer phase: it grounds itself in the code,
-picks ONE approach and commits, then hands a plan to `implement`. It does **not** clarify
+picks ONE approach and commits to it. It does **not** clarify
 requirements (that's `clarify`, upstream) and does **not** write production code (that's `implement`,
 downstream). It does not invoke either.
 
@@ -19,7 +19,7 @@ Don't invoke it yourself.
 ## Process
 
 1. **Ground in the codebase first.** Read the clarified artifact (`clarify`'s requirements + success
-   criteria), then explore the code (a sub-agent when the harness has one, otherwise inline) and
+   criteria). Then explore the code (a sub-agent when the harness has one, otherwise inline) and
    use what it turns up (the **essential files and `file:line` citations**) as the starting set
    for the existing patterns, conventions, and integration points this work touches. Cite each
    finding as `path/to/file.ext:line` — the blueprint
@@ -73,6 +73,15 @@ independent subsystems, or has "and" in the title — each of those is two tasks
 
 **PR size.** Keep each PR at or under about 1,000 changed lines including tests, so a reviewer can take in the high level quickly. That's a rule of thumb, not a hard cap. Split larger work at its natural seams into a stack of small PRs that each review on their own. Size the Build Sequence so each PR-sized group of tasks fits, and split any slice that won't.
 
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: the plan file is written and every Success criterion maps to a task.
+- split: the Build Sequence spans more than one PR.
+- gap: a requirement is missing or can't be tested. Say which.
+- open: a design decision belongs to the user. Say which.
+
 ## Red flags
 
 - Hedging between approaches instead of committing to one decision with a rationale.
@@ -81,7 +90,7 @@ independent subsystems, or has "and" in the title — each of those is two tasks
 - A test step with no assertion, or a "see Task N" cross-reference instead of the actual content.
 - Missing Testing Decisions or Out of Scope sections, or many low test seams where one high one fits.
 - A Success criterion from the clarified artifact with no task that satisfies it.
-- Clarifying requirements, writing production code, or invoking `clarify`/`implement` — all out of scope.
+- Clarifying requirements, writing production code, or calling `clarify`/`implement` — all out of scope.
 
 ## Verification checklist
 

@@ -140,3 +140,9 @@ approval of the exact text and action. On approval, a permitted captain/poster m
 Never submit a review, even when its suggested event is APPROVE. Record its ID and URL only after
 creation is confirmed. A pending review's body can be erased if the user submits it with an empty
 summary box, so remind them to paste the approved body before submission.
+
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: the review drafts are written, or the pending review is created once the user approved it.

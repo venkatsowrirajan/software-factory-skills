@@ -8,8 +8,8 @@ description: Verify a change is ready to ship by checking it against its success
 Decide whether a change is ready to ship and report the verdict — pass, or fail with the exact
 failures someone else can act on. The bar: every success criterion is demonstrably met, and every
 quality gate the repo defines is green, each shown by a command or observation rather than asserted.
-This skill is a gate, not a fixer: it returns the verdict and its Failures list to the skill that
-invoked it (`implement`, or `pr-fix` in a follow-up round), which fixes them. That caller also
+This skill is a gate, not a fixer: it returns the verdict and its Failures list to its caller
+(`implement`, or `pr-fix` in a follow-up round), which fixes them. That caller also
 decides how the result reaches the kernel, and says so in its own steps. It does **not** edit code
 and does **not** ship.
 
@@ -40,7 +40,7 @@ and does **not** ship.
    such a report, such as agent-kernel's `progress` with `wait_minutes`. A gate its timeout killed
    is TIMEOUT, not FAIL: report the command, the limit and how far it got, so the fixer reruns it
    with more time instead of hunting a bug that may not exist.
-   When the caller asks for **criteria only** (as `pr-fix` does, since its own check run covers the
+   When the caller asks for **criteria only** (as `pr-fix` does, since its own checks cover the
    gates), skip this step and mark the gates N/A with "criteria only".
 5. **Check each success criterion, goal-backward.** For each criterion, name the test, command, or
    direct observation that demonstrates it holds — and run/observe it. A criterion with no evidence is

@@ -1,6 +1,6 @@
 ---
 name: clarify
-description: Turn a vague or underspecified task into a crisp requirements + testable success-criteria document by closing the gap between what was asked and what is actually wanted. Use at the start of any non-trivial task before planning, whenever the goal is fuzzy ("make it faster", "make it more robust", "add validation"), or whenever you cannot predict how the user would judge "done". Its output feeds `plan`. (For tidying existing code, use `simplify`, not clarify.)
+description: Turn a vague or underspecified task into a crisp requirements + testable success-criteria document by closing the gap between what was asked and what is actually wanted. Use at the start of any non-trivial task before planning, whenever the goal is fuzzy ("make it faster", "make it more robust", "add validation"), or whenever you cannot predict how the user would judge "done". (For tidying existing code, use `simplify`, not clarify.)
 ---
 
 # Clarify
@@ -8,8 +8,8 @@ description: Turn a vague or underspecified task into a crisp requirements + tes
 Produce a requirements + success-criteria artifact that pins down what success looks like, so a
 planner never has to guess. The bar: every requirement is measurable and every success criterion is
 checkable — you could hand the artifact to someone else and they'd build the right thing. This is a
-peer phase to `plan`, not its parent: it grounds itself in the code by exploring it, then hands its
-artifact to `plan`. It does **not** design the implementation and does **not** invoke `plan`.
+peer phase to `plan`, not its parent: it grounds itself in the code by exploring it and ends with
+the artifact written. It does **not** design the implementation and does **not** call `plan`.
 
 ## Process
 
@@ -46,7 +46,7 @@ artifact to `plan`. It does **not** design the implementation and does **not** i
    would react to your next three questions — i.e. their answers wouldn't change the artifact. Don't
    pad with low-value questions once you're there; don't stop early while a checklist dimension is
    still genuinely open.
-7. **Write the artifact** in the schema below and hand it to `plan`. List anything still unresolved
+7. **Write the artifact** in the schema below. List anything still unresolved
    under *Open assumptions* with the default you're proceeding on — never silently pick. Invoke
    the `write-like-me` skill for the artifact's prose. If the name is ambiguous, use any listed
    copy. They are identical.
@@ -86,6 +86,15 @@ pull back to the outcome.
 `plan` copies the Success criteria section into the plan verbatim, under the same heading, and
 `validate` checks the finished change against that section. Keep the heading as `## Success criteria`.
 
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: the artifact is written, every requirement is measurable and every success criterion is
+  checkable.
+- open: the user can't answer because the design itself is undecided. Say which decision.
+- ask_user: the task may not be worth doing, and dropping it is the user's call. Say why.
+
 ## Red flags
 
 - Asking the user something exploring the code could have answered.
@@ -94,7 +103,7 @@ pull back to the outcome.
 - A success criterion that isn't measurable ("fast", "clean", "robust", "user-friendly").
 - Banking "sounds good" / "whatever you think" as confidence instead of restating and confirming.
 - Silently choosing when uncertain instead of recording an Open assumption with its default.
-- Designing the implementation, or invoking `plan` — both are out of scope for `clarify`.
+- Designing the implementation, or calling `plan` — both are out of scope for `clarify`.
 - Interviewing past the stop condition, or stopping while a checklist dimension is still open.
 
 ## Verification checklist

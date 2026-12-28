@@ -7,7 +7,7 @@ description: Break a plan, spec, or the current conversation into tracer-bullet 
 
 Split a plan, spec or conversation into tickets that someone can pick up and build one at a time.
 Each ticket is a tracer bullet: a thin slice that works end to end. Each one lists the tickets that
-block it. This skill runs after `plan`, when the work needs more than one PR or lane. It writes local
+block it. It takes `plan`'s output when the work needs more than one PR or lane. It writes local
 files, and files the tickets in an issue tracker only when the user chose one. It does not build
 anything, and it starts lanes only when the user asks.
 
@@ -141,6 +141,12 @@ Not a list of changes per layer.
 Leave out file paths and code. They go stale fast. The exception is a prototype snippet that pins a
 decision better than prose can, such as a state machine, a schema or a type. Inline only the part
 that carries the decision and say it came from a prototype.
+
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: every ticket is written with its blocking edges, and filed when the user chose a tracker.
 
 ## Red flags
 

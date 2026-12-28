@@ -112,6 +112,13 @@ field. Say in the summary that `validate` checked criteria only, with its verdic
 
 If nothing needs to change, commit nothing and report `complete` with `no_change`, giving the reason.
 
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: every review item and failing check in the round is fixed or answered, and the fixes are
+  committed.
+
 ## Red flags
 
 - Doing what the error message literally says without finding the root cause.

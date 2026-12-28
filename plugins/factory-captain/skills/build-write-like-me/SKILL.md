@@ -157,7 +157,7 @@ reference/source directory the invoker can inspect.
 
 ## Step 4: Analyze
 
-Two complementary passes. Do both.
+Two complementary analyses. Do both.
 
 **a) Statistical (stylometrics).** Run `scripts/analyze_style.py` over the
 gathered data. It computes, overall and per register: em-dash and semicolon
@@ -293,3 +293,9 @@ that report, keeping paths, source names, counts and quoted examples exact.
   you keep the conclusions, not the dumps.
 - **Be honest about gaps.** If a source was unusable or thin, say so in the
   handoff rather than papering over it with invented traits.
+
+## Outcomes
+
+Each word is a way this skill can end. The skill graph picks what runs after it.
+
+- done: the profile is written, passes its own rules and the invoker has the report.
