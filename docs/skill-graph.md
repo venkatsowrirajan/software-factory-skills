@@ -5,7 +5,7 @@
 How to read the drawings:
 
 - A blue pill is a trigger, one of the words in an entry's `on`. It names the kind of work that starts the flow at that skill.
-- A white box is a skill run as a move. A solid arrow is a `next` move, labeled with what it carries, or with the outcome when it isn't `done`.
+- A white box is a skill run as a move. A solid arrow is a `next` move, labeled with what it carries, or with the outcome when it isn't `done`. `user's yes` on an arrow marks a guarded move, one the captain makes only when the user says so.
 - A grey box with a dashed arrow is a `calls` step: a skill that runs inside the move above it and returns to it. Calls mean "may call", so a bug fix runs the `diagnosing-bugs` sibling sweep but a feature doesn't.
 - A yellow box is a lens, an optional pass that runs only when the brief asks for it.
 - `end` closes the flow. `user` hands the decision back to the user.
@@ -16,7 +16,7 @@ Every skill that writes prose also calls `write-like-me`. The drawings leave it 
 
 ![clarify, then plan, then implement, then review](skill-graph/feature-request.svg)
 
-The work starts at `clarify`, which turns the request into requirements. `plan` turns those into a plan, `implement` builds it, calling `simplify` and `validate` before it reports, and `review` checks the diff. `clarify` may also hand off to `grill-me` or straight to `implement` when the requirements turn out small.
+The work starts at `clarify`, which turns the request into requirements. `plan` turns those into a plan, `implement` builds it, calling `simplify` and `validate` before it reports, and `review` checks the diff. When a design decision is still open, `clarify` ends on `open` and goes to `grill-me`, and when only the user can answer, it ends on `ask_user`. It never skips `plan` to go straight to `implement`. A change that's already clear starts at `implement` instead. `plan` has the same way out on `open`, and when a requirement turns out missing or untestable it ends on `gap` and goes back to `clarify`.
 
 ## Small clear change
 
@@ -34,13 +34,13 @@ When `plan` finds the work spans several PRs, its `split` outcome goes to `to-ti
 
 ![bug enters at diagnostic-reasoning, red main enters at diagnosing-bugs](skill-graph/bug.svg)
 
-A reported bug starts at `diagnostic-reasoning`, where the captain briefs the investigation and judges its report before `implement` fixes it. A flaky test or red CI on the main branch starts at `diagnosing-bugs`, which finds the root cause and hands its report to `diagnostic-reasoning`. The fix in `implement` runs the `diagnosing-bugs` sibling sweep as a call.
+A reported bug starts at `diagnostic-reasoning`, where the captain briefs the investigation and judges its report. The report goes to the user, since a diagnosis isn't permission to change code. `implement` fixes the bug only with the user's yes, or `plan` first when the fix is too big for one slice. When the report leaves a question open, `diagnostic-reasoning` ends on `gap` and routes a follow-up investigation to `diagnosing-bugs`. A flaky test or red CI on the main branch starts at `diagnosing-bugs`, which finds the root cause and hands its report to `diagnostic-reasoning`. The fix in `implement` runs the `diagnosing-bugs` sibling sweep as a call.
 
 ## Stress-test an idea
 
 ![grill-me, then plan, clarify or end](skill-graph/idea.svg)
 
-`grill-me` interviews the user about a plan or idea. The usual next step is `plan`. It can also go back to `clarify`, or end when the idea doesn't hold up.
+`grill-me` interviews the user about a plan or idea. Once the user confirms the shared understanding, the next step is `plan`. When the decisions are made but the success criteria aren't measurable yet, it ends on `gap` and goes back to `clarify` with the user's yes. It ends when the idea doesn't hold up.
 
 ## PR with CI failures, review comments or conflicts
 
@@ -66,7 +66,7 @@ Work that only tidies code starts at `simplify`. With no caller to finish the jo
 
 ![investigate briefs gather-evidence, which hands its report back, then end, clarify, plan or implement](skill-graph/investigation.svg)
 
-A question, an audit, or "find out why X" when X isn't a bug starts at `investigate`. The captain briefs a report lane, naming the sources that apply and their scope. The lane runs `gather-evidence`, which reads the shared [where to look](../plugins/factory-worker/skills/gather-evidence/references/sources.md) guide for code, git history, CI, local logs, Datadog, Kusto and Grafana, and hands its report back to `investigate` to judge. `diagnosing-bugs` reads the same guide. Most investigations end there. When the answer calls for work, it carries the report to `clarify`, `plan` or `implement`, and only when the user asks for it.
+A question, an audit, or "find out why X" when X isn't a bug starts at `investigate`. The captain briefs a report lane, naming the sources that apply and their scope. The lane runs `gather-evidence`, which reads the shared [where to look](../plugins/factory-worker/skills/gather-evidence/references/sources.md) guide for code, git history, CI, local logs, Datadog, Kusto and Grafana, and hands its report back to `investigate` to judge. `diagnosing-bugs` reads the same guide. Most investigations end there. When the answer calls for work, it carries the report to `clarify`, `plan` or `implement`, and all three moves are guarded: the captain takes one only when the user asks for it.
 
 ## An off-graph move
 

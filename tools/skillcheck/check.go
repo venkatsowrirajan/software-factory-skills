@@ -92,6 +92,9 @@ type entry struct {
 	Calls []string `json:"calls,omitempty"`
 	// Next lists the moves after this skill ends. checkGraph decodes them.
 	Next []json.RawMessage `json:"next,omitempty"`
+	// Outcomes lists the words this skill can end on, the on words of its
+	// next moves.
+	Outcomes []string `json:"outcomes,omitempty"`
 	// Utility marks a skill callable from anywhere, outside the flow.
 	Utility bool `json:"utility,omitempty"`
 	// Lenses lists optional passes in this skill's own references that run

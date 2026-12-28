@@ -38,7 +38,7 @@ func TestGraphProblems(t *testing.T) {
 			"implement: calls itself"},
 		{"unknown outcome", withNext(reviewNext,
 			`"next":[{"to":"end","on":"approved"},{"to":"implement","on":"changes"}]`),
-			`review: next[0]: on "approved" is not one of [approve ask_user changes done fail split]`},
+			`review: next[0]: on "approved" is not one of [approve ask_user changes done fail gap open split]`},
 		{"unknown artifact", withNext(implementNext,
 			`"next":[{"to":"review","default":true,"carries":"code"},{"to":"end"}]`),
 			`implement: next[0]: carries "code" is not one of`},
@@ -138,6 +138,21 @@ func TestGraphProblems(t *testing.T) {
 			"review: 2 defaults on changes when delivered, want one"},
 		{"defaults that cover one when", withNext(`{"to":"implement","on":"changes"}`, `{"to":"implement","on":"changes","when":"delivered","default":true}`),
 			"review: no default on changes when undelivered"},
+		{"outcome missing from outcomes", withNext(`"outcomes":["approve","changes"]`, `"outcomes":["approve"]`),
+			"review: outcomes [approve] don't match the outcomes of its next moves [approve changes]"},
+		{"outcome with no move", withNext(`"outcomes":["approve","changes"]`, `"outcomes":["approve","changes","gap"]`),
+			"review: outcomes [approve changes gap] don't match the outcomes of its next moves [approve changes]"},
+		{"done left out of outcomes", withNext(`"to":"end"}],"outcomes":["done"]`, `"to":"end"}],"outcomes":[]`),
+			"implement: outcomes [] don't match the outcomes of its next moves [done]"},
+		{"no outcomes on a skill with next", withNext(`,"outcomes":["approve","changes"]`, ``),
+			"review: outcomes [] don't match the outcomes of its next moves [approve changes]"},
+		{"outcomes on a skill with no next", withNext(`"entry":{"on":["idea"]},"next":[{"to":"implement","default":true},{"to":"end"}],"outcomes":["done"]`,
+			`"entry":{"on":["idea"]},"outcomes":["done"]`),
+			"grill-me: outcomes [done] don't match the outcomes of its next moves []"},
+		{"unknown outcome word", withNext(`"outcomes":["approve","changes"]`, `"outcomes":["approve","changes","approved"]`),
+			`review: outcome "approved" is not one of [approve ask_user changes done fail gap open split]`},
+		{"outcome listed twice", withNext(`"outcomes":["approve","changes"]`, `"outcomes":["approve","changes","changes"]`),
+			"review: outcomes lists changes twice"},
 		{"called skill outside the caller's role", withNext(implementNext, implementNext+`,"calls":["review"]`),
 			"role dev: implement calls review, which is not in the role"},
 	}
@@ -181,7 +196,7 @@ func TestGraphBadEdgeReportedOnce(t *testing.T) {
 	want := []string{
 		"implement: calls simplify, which is not in the registry",
 		"implement: calls simplify twice",
-		`grill-me: next[0]: on "approved" is not one of [approve ask_user changes done fail split]`,
+		`grill-me: next[0]: on "approved" is not one of [approve ask_user changes done fail gap open split]`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -213,6 +228,7 @@ func TestGraphUserExitLimitAndLens(t *testing.T) {
 	files["registry.json"] = strings.Replace(goodRegistry, `{"to":"implement","on":"changes"}`,
 		`{"to":"implement","on":"changes","when":"undelivered","default":true,"loop":true,"limit":5,"on_limit":"ask_user"},`+
 			`{"to":"implement","on":"changes","when":"delivered","default":true,"loop":true},{"to":"user","on":"changes","guard":"user"},{"to":"user","on":"ask_user"}`, 1)
+	files["registry.json"] = strings.Replace(files["registry.json"], `"outcomes":["approve","changes"]`, `"outcomes":["approve","changes","ask_user"]`, 1)
 	files["registry.json"] = strings.Replace(files["registry.json"], `"next":[{"to":"review","default":true},{"to":"end"}]`,
 		`"next":[{"to":"review","default":true},{"to":"end"}],"lenses":[{"name":"tidy","ref":"references/tidy.md","when":"requested"}]`, 1)
 	files["plugins/factory-worker/skills/implement/references/tidy.md"] = "Tidy.\n"

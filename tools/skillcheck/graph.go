@@ -51,8 +51,14 @@ var whens = map[string]bool{"delivered": true, "undelivered": true}
 // guards are the words a move's "guard" may use.
 var guards = map[string]bool{"user": true}
 
-// outcomes are the words a move's "on" may use. An empty "on" means done.
-var outcomes = map[string]bool{"done": true, "approve": true, "changes": true, "split": true, "fail": true, "ask_user": true}
+// outcomes are the words a skill can end on, which its outcomes list and a
+// move's "on" may use. An empty "on" means done. gap means an upstream
+// artifact is missing something, and open means a decision is the user's to
+// make before the work can go on.
+var outcomes = map[string]bool{
+	"done": true, "approve": true, "changes": true, "split": true, "fail": true, "ask_user": true,
+	"gap": true, "open": true,
+}
 
 // triggers are the kinds of work an entry's "on" may name. Each one starts a
 // flow at exactly one entry.
@@ -108,6 +114,7 @@ func checkGraph(root string, reg registry, roles map[string]*role, bad func(stri
 		var ok bool
 		next[e.Name], ok = decodeNext(e, byName, bad)
 		broken[e.Name] = !ok
+		checkOutcomes(e, next[e.Name], ok, bad)
 	}
 	checkCallRoles(reg, byName, roles, bad)
 	checkGraphBlock(reg, next, bad)
@@ -271,6 +278,31 @@ func decodeNext(e entry, byName map[string]entry, bad func(string, ...any)) (mov
 		}
 	}
 	return moves, ok
+}
+
+// checkOutcomes wants a skill's outcomes to be known words, each listed once,
+// and to equal the set of on words in its next moves. It skips the comparison
+// when a word or a move was bad, since that is already reported.
+func checkOutcomes(e entry, moves []edge, movesOK bool, bad func(string, ...any)) {
+	listed := map[string]bool{}
+	ok := movesOK
+	for _, o := range e.Outcomes {
+		switch {
+		case listed[o]:
+			bad("%s: outcomes lists %s twice", e.Name, o)
+		case !outcomes[o]:
+			bad("%s: outcome %q is not one of %s", e.Name, o, words(outcomes))
+			ok = false
+		}
+		listed[o] = true
+	}
+	on := map[string]bool{}
+	for _, m := range moves {
+		on[m.On] = true
+	}
+	if ok && words(listed) != words(on) {
+		bad("%s: outcomes %s don't match the outcomes of its next moves %s", e.Name, words(listed), words(on))
+	}
 }
 
 // checkCallRoles wants each skill a caller calls in every role that carries
