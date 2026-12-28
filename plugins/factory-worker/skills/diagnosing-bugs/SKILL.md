@@ -15,6 +15,10 @@ This skill has you show commands, outputs and captured artifacts. **Redact every
 
 If the redacted output is not enough to diagnose the bug, say so and ask the user.
 
+## Where to look
+
+When the bug shows up in a running system or in CI, read [where to look](../gather-evidence/references/sources.md) before you pull logs, metrics, traces or CI logs. It says how to scope each query by time range, service and environment, and to cite every query with its output. That evidence helps you build the Phase 1 feedback loop and rank hypotheses in Phase 3. It doesn't replace the loop.
+
 ## Phase 1: Build a feedback loop
 
 **This is the skill.** Everything else is mechanical. If you have a **tight** pass/fail signal for the bug (one that goes red on _this_ bug), you will find the cause; bisection, hypothesis-testing, and instrumentation all just consume it. If you don't have one, no amount of staring at code will save you.

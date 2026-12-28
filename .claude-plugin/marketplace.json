@@ -10,7 +10,7 @@
     {
       "name": "factory-worker",
       "source": "./plugins/factory-worker",
-      "description": "Skills for dev lanes: implement, simplify, validate, pr-fix, diagnosing-bugs, write-like-me."
+      "description": "Skills for dev lanes: implement, simplify, validate, pr-fix, diagnosing-bugs, gather-evidence, write-like-me. Report and review lanes load simplify, validate and gather-evidence too."
     },
     {
       "name": "factory-reviewer",

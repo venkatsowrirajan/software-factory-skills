@@ -18,7 +18,7 @@ Bump first, then run the eval. The worker's `plugin.json` is part of the `plugin
 
 ## What the tag carries
 
-Each tag contains `factory-worker`, `factory-reviewer` and `factory-captain`. Dev lanes load `factory-worker`. Report and review lanes load the `review` role, which carries the `factory-reviewer` skills, from the same pin. Captain sessions install `factory-captain` alongside `factory-reviewer`.
+Each tag contains `factory-worker`, `factory-reviewer` and `factory-captain`. Dev lanes load `factory-worker`. Report and review lanes load the `review` role from the same pin. It carries the `factory-reviewer` skills, plus `simplify`, `validate` and `gather-evidence` from `factory-worker`. Captain sessions install `factory-captain` alongside `factory-reviewer`.
 
 Before releasing, run `go test ./...` and `go run ./tools/skillcheck`. Skillcheck validates all three plugins, including skill metadata, registry ownership, `NOTICE` credits for forked skills and identical `write-like-me` mirrors. It rejects direct rules-file references outside `write-like-me` and delivery commands in either lane plugin.
 

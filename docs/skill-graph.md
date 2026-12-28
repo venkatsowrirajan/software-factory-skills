@@ -52,9 +52,9 @@ The registry's `graph.limit` caps every loop move at four rounds, and the `chang
 
 ## Reviewing someone else's PR
 
-![review-pr calls review-core, which calls review-intent and the simplification lens when requested](skill-graph/review-pr.svg)
+![review-pr calls review-core, which calls review-intent, and the simplification lens when requested, which runs simplify in suggest-only mode](skill-graph/review-pr.svg)
 
-`review-pr` drafts a review for the user to post. It runs the shared `review-core` method, which always runs `review-intent`. When the captain asks for simplification ideas, `review-core` also runs its simplification lens and reports what it finds as nits. The review role never gets the dev `simplify` skill. The lens is unmeasured until the reviewer skills have an eval suite.
+`review-pr` drafts a review for the user to post. It runs the shared `review-core` method, which always runs `review-intent`. When the captain asks for simplification ideas, `review-core` also runs its simplification lens, which runs `simplify` in suggest-only mode and reports what it lists as nits. That mode never edits or commits, so the simplify rules live in one place and the review stays read-only. The review role carries `simplify` for this, and `validate` because `simplify` calls it. The lens is unmeasured until the reviewer skills have an eval suite.
 
 ## Cleanup or refactor only
 
@@ -64,9 +64,9 @@ Work that only tidies code starts at `simplify`. With no caller to finish the jo
 
 ## Investigation with no code change
 
-![investigate ends in a report, then end, clarify, plan or implement](skill-graph/investigation.svg)
+![investigate briefs gather-evidence, which hands its report back, then end, clarify, plan or implement](skill-graph/investigation.svg)
 
-A question, an audit, or "find out why X" when X isn't a bug starts at `investigate`. The captain briefs a report lane and judges the report. Most investigations end there. When the answer calls for work, it carries the report to `clarify`, `plan` or `implement`, and only when the user asks for it.
+A question, an audit, or "find out why X" when X isn't a bug starts at `investigate`. The captain briefs a report lane, naming the sources that apply and their scope. The lane runs `gather-evidence`, which reads the shared [where to look](../plugins/factory-worker/skills/gather-evidence/references/sources.md) guide for code, git history, CI, local logs, Datadog, Kusto and Grafana, and hands its report back to `investigate` to judge. `diagnosing-bugs` reads the same guide. Most investigations end there. When the answer calls for work, it carries the report to `clarify`, `plan` or `implement`, and only when the user asks for it.
 
 ## An off-graph move
 

@@ -72,6 +72,14 @@ If the "simplified" version is longer or harder to follow, it isn't a simplifica
 6. **Verify functionality preserved** at the end: the baseline check is green and you have reasoned
    about any untested paths you touched.
 
+## Suggest-only mode
+
+When the caller asks for suggestions only, as `review-core`'s simplification lens does, run the
+scan, the deletion test and the guardrail on the code it names, and change nothing. Don't edit a
+file, commit, run the baseline or invoke `validate`. List each simplification you would make with
+its `file:line`, what to simplify and the simpler shape. Keep only the ones that keep every
+behavior and read more easily. The caller decides how to report them.
+
 ## When simplify is the start skill
 
 Most runs are a step inside `implement` or `pr-fix`, which commit simplify's edits and run
