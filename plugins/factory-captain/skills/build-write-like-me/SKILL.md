@@ -157,7 +157,7 @@ reference/source directory the invoker can inspect.
 
 ## Step 4: Analyze
 
-Two complementary passes. Do both.
+Two complementary analyses. Do both.
 
 **a) Statistical (stylometrics).** Run `scripts/analyze_style.py` over the
 gathered data. It computes, overall and per register: em-dash and semicolon

@@ -91,8 +91,8 @@ Cover every changed file with at least one role.
 
 Run roles in fresh sub-agents when available, otherwise apply each prompt inline. Give them only
 the pinned range/artifact, trusted guidance, spec and this contract, never the parent's conclusions,
-reasoning or ledger. Ask them to find faults, not confirm correctness. At most three disagreement
-cycles with the author, then record the open question.
+reasoning or ledger. Ask them to find faults, not confirm correctness. A disagreement with the
+author that is still open at the graph's round cap is an open question, so record it.
 
 Keep two axes separate: **Standards**, against trusted guidance with hard rules distinguished from
 judgment calls, and **Spec**, quoting requirements and separating missing/partial requirements,

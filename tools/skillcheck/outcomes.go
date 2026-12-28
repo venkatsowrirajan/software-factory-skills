@@ -31,9 +31,11 @@ var outcomeItemRe = regexp.MustCompile(`^([a-z_]+):\s+\S`)
 var handoffRe = regexp.MustCompile(`(?i)\b(?:hand(?:s|ed|ing)?|feed(?:s|ing)?|fed|invok(?:e|es|ed|ing)|run(?:s|ning)?|ran|start(?:s|ed|ing)?|rout(?:e|es|ed|ing)|then)\b`)
 
 // roundCountRe matches a count of two or more next to round, cycle or pass,
-// like "after three cycles" or "5 review rounds". One round is a unit of
-// work, not a cap.
-var roundCountRe = regexp.MustCompile(`(?i)\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s+(?:more|further|review|fix))?\s+(?:rounds?|cycles?|pass(?:es)?)\b`)
+// with at most one word between them, joined by spaces, hyphens or slashes:
+// "after three cycles", "5 review rounds", "three disagreement cycles",
+// "a 3-round cap", "two review/fix passes". One round is a unit of work, not
+// a cap.
+var roundCountRe = regexp.MustCompile(`(?i)\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:[\s/-]+[a-z]+(?:[/-][a-z]+)*)?[\s/-]+(?:rounds?|cycles?|pass(?:es)?)\b`)
 
 // codeSpanRe matches an inline code span in a block's text, as blockText
 // writes it.
