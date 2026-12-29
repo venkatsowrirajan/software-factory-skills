@@ -72,9 +72,9 @@ func PackAt(dir, ref string) (Pack, error) {
 
 // SkillSetAt hashes the dev role's skills at ref: the sha256 of one
 // "<name> <tree>" line per skill, sorted by name, where tree is the git
-// tree of the skill's dir. A skill's dir is plugins/<plugin>/skills/<name>
-// when its registry entry names a plugin that has it, else skills/<name>,
-// the same way agent-kernel finds a role's skills. So moving the skill
+// tree of the skill's dir. A skill's dir is skills/<name> when ref has it,
+// else plugins/<plugin>/skills/<name> for the plugin its registry entry
+// names, the same way agent-kernel finds a role's skills. So moving the skill
 // dirs from one layout to the other keeps the hash, and so does any
 // change outside them.
 func SkillSetAt(dir, ref string) (string, error) {
@@ -113,7 +113,7 @@ func SkillSetAt(dir, ref string) (string, error) {
 			continue
 		}
 		path := "skills/" + name
-		if p := plugin[name]; p != "" && has(dir, ref, "plugins/"+p+"/skills/"+name) {
+		if p := plugin[name]; p != "" && !has(dir, ref, path) {
 			path = "plugins/" + p + "/skills/" + name
 		}
 		if !has(dir, ref, path) {

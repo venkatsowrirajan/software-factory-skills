@@ -199,3 +199,33 @@ func TestPackHashesTheSkillNames(t *testing.T) {
 		t.Fatal("renaming a dev skill kept the hash")
 	}
 }
+
+// With a skill in both layouts, agent-kernel loads skills/<name>, so the
+// hash follows that copy and not the plugin's.
+func TestPackPrefersTheFlatCopyOfASkill(t *testing.T) {
+	dir := pluginRepo(t)
+	put(t, dir, "skills/implement/SKILL.md", "flat implement\n")
+	commitAll(t, dir, "flat copy")
+	base, err := PackAt(dir, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, "skills/implement/SKILL.md", "flat implement two\n")
+	commitAll(t, dir, "edit the flat copy")
+	flat, err := PackAt(dir, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flat.Skills == base.Skills {
+		t.Fatal("an edit to skills/implement, the copy the kernel loads, kept the hash")
+	}
+	put(t, dir, "plugins/factory-worker/skills/implement/SKILL.md", "plugin implement two\n")
+	commitAll(t, dir, "edit the plugin copy")
+	plugin, err := PackAt(dir, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plugin.Skills != flat.Skills {
+		t.Fatal("an edit to the plugin copy, which the kernel doesn't load, changed the hash")
+	}
+}
