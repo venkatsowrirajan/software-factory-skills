@@ -57,11 +57,11 @@ func TestForPackTakesOnlyCompleteRunsOfTheTasks(t *testing.T) {
 	part := complete("p", "a")
 	part.Partial = true
 	other := complete("p", "a", "c")
-	if r := ForPack([]*Result{part, other}, "p", defs("a", "b")); r != nil {
+	if r := ForPack([]*Result{part, other}, Pack{Skills: "p"}, defs("a", "b")); r != nil {
 		t.Fatalf("got %+v", r)
 	}
 	full := complete("p", "b", "a")
-	if r := ForPack([]*Result{part, other, full}, "p", defs("a", "b")); r == nil {
+	if r := ForPack([]*Result{part, other, full}, Pack{Skills: "p"}, defs("a", "b")); r == nil {
 		t.Fatal("the complete run wasn't found")
 	}
 }
@@ -72,10 +72,10 @@ func TestInfraFailuresMakeAResultIneligible(t *testing.T) {
 	if clean.Eligible() != nil || broken.Eligible() == nil {
 		t.Fatalf("eligible: clean %v, broken %v", clean.Eligible(), broken.Eligible())
 	}
-	if got := ForPack([]*Result{clean, broken}, "p", defs("a")); got == nil || got.Date != "1" {
+	if got := ForPack([]*Result{clean, broken}, Pack{Skills: "p"}, defs("a")); got == nil || got.Date != "1" {
 		t.Fatalf("ForPack took the broken run: %+v", got)
 	}
-	if got := ForPack([]*Result{broken}, "p", defs("a")); got != nil {
+	if got := ForPack([]*Result{broken}, Pack{Skills: "p"}, defs("a")); got != nil {
 		t.Fatalf("ForPack took a run with an infrastructure failure: %+v", got)
 	}
 	path := filepath.Join(t.TempDir(), "r.json")
@@ -91,17 +91,17 @@ func TestAChangedTaskDefinitionDoesNotMatch(t *testing.T) {
 	old := complete("p", "a", "b")
 	edited := defs("a", "b")
 	edited["a"] = Def{Task: "tree-a2", Fixture: "blob"}
-	if r := ForPack([]*Result{old}, "p", edited); r != nil {
+	if r := ForPack([]*Result{old}, Pack{Skills: "p"}, edited); r != nil {
 		t.Fatalf("a result for the old brief of a matched: %+v", r)
 	}
 	refixtured := defs("a", "b")
 	refixtured["b"] = Def{Task: "tree-b", Fixture: "blob2"}
-	if r := ForPack([]*Result{old}, "p", refixtured); r != nil {
+	if r := ForPack([]*Result{old}, Pack{Skills: "p"}, refixtured); r != nil {
 		t.Fatalf("a result for the old fixture of b matched: %+v", r)
 	}
 	legacy := complete("p", "a", "b")
 	legacy.Defs = nil
-	if r := ForPack([]*Result{legacy}, "p", defs("a", "b")); r != nil {
+	if r := ForPack([]*Result{legacy}, Pack{Skills: "p"}, defs("a", "b")); r != nil {
 		t.Fatalf("a result with no task hashes matched: %+v", r)
 	}
 

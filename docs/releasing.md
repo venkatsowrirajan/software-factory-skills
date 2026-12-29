@@ -14,7 +14,7 @@ A release needs a clean worktree, a new `vX.Y.Z` tag, every plugin at version `X
 
 In the release PR, before tagging, set `"version"` in every `plugins/*/.claude-plugin/plugin.json` to the new version without the `v`. For `v0.4.0` that is `"0.4.0"`. `claude plugin update` refreshes an installed plugin only when this version changes, so a tag without the bump never reaches installs. The gate refuses to tag and names each `plugin.json` that doesn't match. It doesn't edit them for you. Skillcheck also wants every plugin to have a version and all of them to match.
 
-Bump first, then run the eval. The worker's `plugin.json` is part of the `plugins/factory-worker` tree that results are matched on, so a result from before the bump doesn't count for HEAD. For the same reason the pack always differs from the last tag's, so each release compares against the tag's result.
+The bump doesn't change the pack that results are matched on, so a result from before the bump still counts for HEAD.
 
 ## What the tag carries
 
@@ -22,9 +22,11 @@ Each tag contains `factory-worker`, `factory-reviewer` and `factory-captain`. De
 
 Before releasing, run `go test ./...` and `go run ./tools/skillcheck`. Skillcheck validates all three plugins, including skill metadata, registry ownership, `NOTICE` credits for forked skills and identical `write-like-me` mirrors. It rejects direct rules-file references outside `write-like-me` and delivery commands in either lane plugin.
 
-Results are matched on the git tree of `plugins/factory-worker`. So a result still counts after you commit it, or after a docs-only commit. Each result also records the git hashes of every task it ran (the `evals/tasks/<id>` tree and the fixture bundle's blob, under `defs`). Editing a task's brief, checks or fixture in place retires the results that ran the old one.
+Results are matched on the dev role's skill set: the sha256 of one `<name> <tree>` line per skill in `registry.json`'s `dev` role, sorted by name, where `<tree>` is the git tree of that skill's dir. The dir is `plugins/<plugin>/skills/<name>` when the skill's registry entry names a plugin that has it, else `skills/<name>`, the same way agent-kernel finds a role's skills. So a result still counts after you commit it, after a docs-only commit or a version bump, and after the skills move from `plugins/` to `skills/` unchanged.
 
-That result key and the current tasks cover dev-worker behavior, not reviewer skills or voice quality. A reviewer-only change does not change the result key. Review and voice evals are a follow-up, so a passing release gate is not evidence that those skills were measured.
+Older results carry the git tree of `plugins/factory-worker` instead. The gate still reads them, so a tag's older result compares with HEAD's new one. When both refs have a `dev` role, the gate compares their skill set hashes to decide whether the pack changed. A tag with no `dev` role falls back to the worker tree. Each result also records the git hashes of every task it ran (the `evals/tasks/<id>` tree and the fixture bundle's blob, under `defs`). Editing a task's brief, checks or fixture in place retires the results that ran the old one.
+
+That result key and the current tasks cover dev-worker behavior, not reviewer skills or voice quality. A reviewer-only change does not change the result key, except to `write-like-me`, which the dev role loads from `factory-reviewer`. Review and voice evals are a follow-up, so a passing release gate is not evidence that those skills were measured.
 
 ## What it compares
 
@@ -48,7 +50,7 @@ The result can come from a local run or from the [eval workflow](../evals/README
 gh run download <run-id> -R venkatsowrirajan/software-factory-skills -n eval-result -D evals/results
 ```
 
-`gh run list -R venkatsowrirajan/software-factory-skills -w eval.yml` finds the run. Check its `pack` matches `git rev-parse HEAD:plugins/factory-worker` before you commit it.
+`gh run list -R venkatsowrirajan/software-factory-skills -w eval.yml` finds the run. Check its `pack` matches `go run ./tools/release -pack` before you commit it.
 
 ## Updating a captain install
 
