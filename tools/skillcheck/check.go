@@ -235,7 +235,10 @@ func Check(root string) []error {
 		bad("%v", err)
 	}
 	checkSkillKeys(filepath.Join(root, "registry.json"), bad)
-	checkGraph(root, reg, checkRoles(root, reg, bad), bad)
+	roles = checkRoles(root, reg, bad)
+	before := len(errs)
+	checkGraph(root, reg, roles, bad)
+	checkContract(root, reg, roles, len(errs) == before, bad)
 	checkSkillText(root, reg, bad)
 
 	errs = append(errs, checkVoiceRules(root)...)

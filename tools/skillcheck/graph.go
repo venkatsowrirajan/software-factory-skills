@@ -44,12 +44,12 @@ type graphInfo struct {
 // graphVersions are the graph block versions this checker understands.
 var graphVersions = map[int]bool{1: true}
 
-// whens are the lane states a move's "when" may name. An empty "when" means
-// any state.
-var whens = map[string]bool{"delivered": true, "undelivered": true}
+// whens are the lane states a move's "when" may name, from the kernel
+// contract. An empty "when" means any state.
+var whens = setOf(kernel.Graph.LaneStates)
 
-// guards are the words a move's "guard" may use.
-var guards = map[string]bool{"user": true}
+// guards are the words a move's "guard" may use, from the kernel contract.
+var guards = setOf(kernel.Graph.Guards)
 
 // outcomes are the words a skill can end on, which its outcomes list and a
 // move's "on" may use. An empty "on" means done. gap means an upstream
@@ -70,8 +70,9 @@ var triggers = map[string]bool{
 }
 
 // limitActions are the words on_limit may use: what happens when a capped
-// move has run limit times.
-var limitActions = map[string]bool{"ask_user": true}
+// move has run limit times. The kernel contract owns the list, so a pack
+// can't pick an action that gets past a gate.
+var limitActions = setOf(kernel.Graph.OnLimit)
 
 // lensWhens are the words a lens's "when" may use.
 var lensWhens = map[string]bool{"requested": true}
@@ -81,9 +82,9 @@ var artifacts = map[string]bool{"requirements": true, "plan": true, "tickets": t
 
 const endNode = "end"
 
-// terminals end a flow: end when the work is done, user when the decision
-// goes back to the user.
-var terminals = map[string]bool{endNode: true, "user": true}
+// terminals end a flow, from the kernel contract: end when the work is
+// done, user when the decision goes back to the user.
+var terminals = setOf(kernel.Graph.Terminals)
 
 const voiceSkillName = "write-like-me"
 
@@ -487,4 +488,12 @@ func sortedKeys(set map[string]bool) []string {
 	}
 	sort.Strings(ws)
 	return ws
+}
+
+func setOf(words []string) map[string]bool {
+	set := map[string]bool{}
+	for _, w := range words {
+		set[w] = true
+	}
+	return set
 }

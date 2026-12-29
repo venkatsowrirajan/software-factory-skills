@@ -13,7 +13,7 @@ import (
 
 const goodRegistry = `{"schema":1,"skills":[
  {"name":"implement","job":"write code","load":"auto","source":null,"forked":true,
-  "entry":{"on":["clear_change"]},"next":[{"to":"review","default":true},{"to":"end"}],"outcomes":["done"]},
+  "entry":{"on":["clear_change","pr_review_comments","pr_ci_failure","pr_conflict","pr_review"]},"next":[{"to":"review","default":true},{"to":"end"}],"outcomes":["done"]},
  {"name":"grill-me","job":"grill the user","load":"typed","source":null,
   "entry":{"on":["idea"]},"next":[{"to":"implement","default":true},{"to":"end"}],"outcomes":["done"]},
  {"name":"review","job":"review local code","load":"auto","source":null,
@@ -547,7 +547,7 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 			// The sibling skill dir needs a registry entry to pass the other rules.
 			if _, ok := tc.files["skills/review-pr/references/voice.md"]; ok {
 				files["registry.json"] = strings.Replace(marked, `"skills":[`, `"skills":[
- {"name":"review-pr","job":"review others","load":"auto","source":null,"entry":{"on":["pr_review"]},"next":[{"to":"end"}],"outcomes":["done"]},`, 1)
+ {"name":"review-pr","job":"review others","load":"auto","source":null,"entry":{"on":["question"]},"next":[{"to":"end"}],"outcomes":["done"]},`, 1)
 				files["registry.json"] = strings.Replace(files["registry.json"], `"skills":["review","write-like-me"]`, `"skills":["review","write-like-me","review-pr"]`, 1)
 				files["skills/review-pr/SKILL.md"] = "---\nname: review-pr\ndescription: d\n---\n" + doneOutcomes
 			}
