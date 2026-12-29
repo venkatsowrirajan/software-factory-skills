@@ -222,6 +222,9 @@ func Check(root string) []error {
 
 	checkNotice(root, reg, bad)
 
+	roles := decodeRoles(reg)
+	errs = append(errs, checkDelivery(root, roles)...)
+	checkPlugins(root, mkt, roles, bad)
 	switch {
 	case reg.Schema == nil:
 		bad("registry.json: no schema; set \"schema\": 1")
@@ -232,11 +235,8 @@ func Check(root string) []error {
 		bad("%v", err)
 	}
 	checkSkillKeys(filepath.Join(root, "registry.json"), bad)
-	roles := checkRoles(root, reg, bad)
-	checkGraph(root, reg, roles, bad)
+	checkGraph(root, reg, checkRoles(root, reg, bad), bad)
 	checkSkillText(root, reg, bad)
-	errs = append(errs, checkDelivery(root, roles)...)
-	checkPlugins(root, mkt, roles, bad)
 
 	errs = append(errs, checkVoiceRules(root)...)
 	errs = append(errs, checkPluginText(root, mkt)...)
@@ -706,6 +706,15 @@ func frontmatter(body string) (skillMeta, error) {
 		}
 	}
 	return m, fmt.Errorf("frontmatter has no closing ---")
+}
+
+// decodeRoles reads the registry's roles without reporting anything, since
+// checkRoles reports their problems. A registry whose roles don't decode has
+// none here.
+func decodeRoles(reg registry) map[string]*role {
+	var roles map[string]*role
+	_ = json.Unmarshal(reg.Roles, &roles)
+	return roles
 }
 
 // checkDelivery wants no skill in a delivery role to push, open a worktree

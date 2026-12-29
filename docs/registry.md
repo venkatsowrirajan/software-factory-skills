@@ -18,7 +18,7 @@ Skill text names other skills by bare name, as in "invoke the `write-like-me` sk
 
 A role lists the skills one plugin dir needs. The roles are `dev` (worker skills), `review` (reviewer skills, including `review-core` and `review-intent`) and `captain`. Every registered skill belongs to at least one role unless it sets `"unshipped": true`, and a shared skill goes in each role that reads it.
 
-agent-kernel builds each lane's plugin dir from its role's list. It reads only the skills' `name` and the roles' `skills`, finds each skill at `skills/<name>`, and ignores the rest. It ignores a role it has no use for. It picks the skill each lane starts with from its own [start map](https://github.com/venkatsowrirajan/agent-kernel/blob/main/internal/skills/entry.go), not from the registry.
+agent-kernel builds each lane's plugin dir from its role's list. It reads only the skills' `name` and `plugin` and the roles' `skills`, and ignores the rest. It ignores a role it has no use for. It picks the skill each lane starts with from its own [start map](https://github.com/venkatsowrirajan/agent-kernel/blob/main/internal/skills/entry.go), not from the registry.
 
 ## Skill graph
 

@@ -24,7 +24,7 @@ Every skill we copied is a fork we own: its `source` is null, and NOTICE credits
 A method two skills need lives once in an internal engine, such as review-core, not in two copies.
 There is one review: the review role's review-core, which runs review-intent for intent, scope, coverage and risk.
 Every review ends in a typed, versioned verdict on the exact reviewed head, so nothing that decides a merge rests on prose.
-Every skill lives once, in skills/<name>, and roles only list it, so no skill has a second copy to drift.
+Every skill lives once, in `skills/<name>`, and roles only list it, so no skill has a second copy to drift.
 
 ## A change proves itself before workers load it
 
