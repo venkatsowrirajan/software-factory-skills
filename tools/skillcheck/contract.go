@@ -269,28 +269,26 @@ func checkToolNames(root string, reg registry, roles map[string]*role, bad func(
 			continue
 		}
 		sort.Strings(carriers)
-		{
-			dir := filepath.Join(root, "skills", e.Name)
-			_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-				if err != nil || d.IsDir() || filepath.Ext(path) != ".md" {
-					return nil
-				}
-				src, err := os.ReadFile(path)
-				if err != nil {
-					return nil
-				}
-				rel, _ := filepath.Rel(root, path)
-				for i, line := range strings.Split(string(src), "\n") {
-					for _, t := range namedTools(line, known) {
-						if !allowed[t] {
-							bad("%s: %s:%d names tool %s, which the kernel contract doesn't list for role %s",
-								e.Name, filepath.ToSlash(rel), i+1, t, strings.Join(carriers, ", "))
-						}
+		dir := filepath.Join(root, "skills", e.Name)
+		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || filepath.Ext(path) != ".md" {
+				return nil
+			}
+			src, err := os.ReadFile(path)
+			if err != nil {
+				return nil
+			}
+			rel, _ := filepath.Rel(root, path)
+			for i, line := range strings.Split(string(src), "\n") {
+				for _, t := range namedTools(line, known) {
+					if !allowed[t] {
+						bad("%s: %s:%d names tool %s, which the kernel contract doesn't list for role %s",
+							e.Name, filepath.ToSlash(rel), i+1, t, strings.Join(carriers, ", "))
 					}
 				}
-				return nil
-			})
-		}
+			}
+			return nil
+		})
 	}
 }
 
