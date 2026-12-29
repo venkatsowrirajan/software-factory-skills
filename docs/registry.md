@@ -1,6 +1,6 @@
 # The registry
 
-[`registry.json`](../registry.json) lists every skill in the pack, one entry per skill, plus a `schema` version and a `roles` map. Skillcheck (`go run ./tools/skillcheck`) holds the repo to it. [What skillcheck checks](#what-skillcheck-checks) sums up its rules, and [AGENTS.md](../AGENTS.md) says how to work within them.
+[`registry.json`](../registry.json) lists every skill in the pack, one entry per skill, plus a `schema` version, a `contract` version and a `roles` map. Skillcheck (`go run ./tools/skillcheck`) holds the repo to it. [What skillcheck checks](#what-skillcheck-checks) sums up its rules, and [AGENTS.md](../AGENTS.md) says how to work within them.
 
 ## Skill entries
 
@@ -18,7 +18,7 @@ Skill text names other skills by bare name, as in "invoke the `write-like-me` sk
 
 A role lists the skills one plugin dir needs. The roles are `dev` (worker skills), `review` (reviewer skills, including `review-core` and `review-intent`) and `captain`. Every registered skill belongs to at least one role unless it sets `"unshipped": true`, and a shared skill goes in each role that reads it.
 
-agent-kernel builds each lane's plugin dir from its role's list. It reads only the skills' `name` and `plugin` and the roles' `skills`, and ignores the rest. It ignores a role it has no use for. It picks the skill each lane starts with from its own [start map](https://github.com/venkatsowrirajan/agent-kernel/blob/main/internal/skills/entry.go), not from the registry.
+agent-kernel builds each lane's plugin dir from its role's list. It reads the skills' `name`, the roles' `skills` and the [skill graph](#skill-graph), and ignores the rest. It ignores a role it has no use for. The pack names the skill each lane starts with through the graph's `entry` triggers, and agent-kernel decides which trigger a lane's context fires. The [pack contract](https://github.com/venkatsowrirajan/agent-kernel/blob/main/docs/pack-contract.md#start-contexts) maps each kernel context to its trigger.
 
 ## Skill graph
 
@@ -38,22 +38,26 @@ The top-level `graph` block is `{"version": 1, "limit": 4, "on_limit": "ask_user
 - `review` to `implement` on `changes` when `undelivered`, before the PR is open
 - `review` to `pr-fix` on `changes` when `delivered`, once it is
 
-`review`'s `changes` move to `plan` is guarded, so the captain takes it only when the user says the plan itself was wrong. Every move that would start a code change from a skill that doesn't own one is guarded too. `diagnostic-reasoning` hands its report to `user` by default, and goes on to `implement` or `plan` only with the user's yes, since its diagnosis isn't permission to change code. `investigate` goes to `clarify`, `plan` or `implement` only when the user asks for it. `grill-me` goes back to `clarify` on `gap` only with the user's yes as well. `clarify` has no move straight to `implement`: a change that's already clear starts there through the `clear_change` trigger. After four rounds of a loop move, the captain asks the user to ship anyway, run more rounds, or fail the work. The only `on_limit` today is `ask_user`, and no move overrides the default. agent-kernel still uses its own `review_rounds` setting today, and reading the limit from here is a kernel follow-up. `review-core`'s `simplification` lens is how the captain gets simplification ideas on someone else's PR, as nits. It calls `simplify` in suggest-only mode, which lists changes without editing or committing, so the `review` role carries `simplify` and the `validate` skill it calls.
+`review`'s `changes` move to `plan` is guarded, so the captain takes it only when the user says the plan itself was wrong. Every move that would start a code change from a skill that doesn't own one is guarded too. `diagnostic-reasoning` hands its report to `user` by default, and goes on to `implement` or `plan` only with the user's yes, since its diagnosis isn't permission to change code. `investigate` goes to `clarify`, `plan` or `implement` only when the user asks for it. `grill-me` goes back to `clarify` on `gap` only with the user's yes as well. `clarify` has no move straight to `implement`: a change that's already clear starts there through the `clear_change` trigger. After four rounds of a loop move, the captain asks the user to ship anyway, run more rounds, or fail the work. The only `on_limit` today is `ask_user`, and no move overrides the default. agent-kernel reads `graph.limit` from the pinned pack as its default review round cap, below the lane's cap, the repo's `review_rounds` and `AK_REVIEW_ROUNDS`. `review-core`'s `simplification` lens is how the captain gets simplification ideas on someone else's PR, as nits. It calls `simplify` in suggest-only mode, which lists changes without editing or committing, so the `review` role carries `simplify` and the `validate` skill it calls.
 
 The skill text and the graph have to agree. Every skill with `next` has a `## Outcomes` section in its `SKILL.md`, with one `- word: condition` item for each of its `outcomes`, and no other words. The text says how the skill ended, and the graph picks what runs next, so the text never hands off to another skill. A sentence in a `SKILL.md` or its description that names a registered skill in backticks next to a handoff verb (hand, feed, invoke, run, start, route or then, in any form) has to name the skill itself or one in its `calls`. A sentence that names one without such a verb is fine, like "copies `clarify`'s artifact". Skill text doesn't count rounds either: `graph.limit` owns the cap, so a number of two or more next to round, cycle or pass is rejected, also with one word between them or a hyphen or slash join, like "three disagreement cycles" or "3-round". "One round" is a unit of work, not a cap, so it passes.
 
-The graph holds skill outcomes, not lane policy. It doesn't name lane kinds, models or repo settings such as whether a repo runs a review. agent-kernel maps its own events onto the outcome and trigger words and still picks the skill each lane starts with. Nothing enforces the graph: the kernel never refuses a move that isn't in it. The captain asks the user before making one, and a move the user keeps approving means the graph is missing that edge, so add it here.
+The graph holds skill outcomes, not lane policy. It doesn't name lane kinds, models or repo settings such as whether a repo runs a review. agent-kernel maps its own events onto the outcome and trigger words, and the trigger names the skill a lane starts with. Until agent-kernel [#424](https://github.com/venkatsowrirajan/agent-kernel/issues/424) lands, the kernel keeps a matching table of its own and logs when the graph disagrees. Nothing enforces the graph: the kernel never refuses a move that isn't in it. The captain asks the user before making one, and a move the user keeps approving means the graph is missing that edge, so add it here.
 
 ## Schema
 
 `schema` is 1 today. It goes up when a change to `roles` or a skill entry would make an older kernel build the wrong plugin dir, such as a renamed field or a new meaning for an existing one. Adding a role, a skill or an optional field doesn't bump it. The kernel doesn't read `schema` today, so the number records the contract for people and skillcheck. A registry with no `roles` is a legacy pack that the kernel loads by plugin, but skillcheck requires both `schema` and `roles` in this repo.
+
+## Contract
+
+`contract` is the version of agent-kernel's [skills pack contract](https://github.com/venkatsowrirajan/agent-kernel/blob/main/docs/pack-contract.md) this pack is written against, 1 today. The contract covers everything the pack relies on from the kernel and everything the kernel reads from the pack, and `ak skills contract` prints the kernel's version. Skillcheck rejects a registry with no `contract` or one it doesn't know. When the kernel bumps the contract, update the pack and this number together.
 
 ## What skillcheck checks
 
 [`tools/skillcheck/check.go`](../tools/skillcheck/check.go) is the source of truth. In short, skillcheck rejects:
 
 - plugin metadata that doesn't match `.claude-plugin/marketplace.json`, a plugin with no version, or plugins whose versions differ
-- a missing or unknown registry `schema`, a registry with no `roles`, and duplicate keys in `registry.json` (including keys that differ only by case)
+- a missing or unknown registry `schema` or `contract`, a registry with no `roles`, and duplicate keys in `registry.json` (including keys that differ only by case)
 - a skill on disk with no registry entry, an entry with no skill, a skill name in two entries, two skills with one job, a bad `load` mode, a `source` that isn't `null`, and a `modified` field
 - a forked skill without exactly one well-formed `NOTICE` credit, and a credited license whose text `NOTICE` doesn't carry
 - role problems: a role with no skills, a skill listed twice, an unregistered or unshipped skill in a role, a registered skill in no role, role names that differ only by case, and a prose-writing skill in a role without `write-like-me`

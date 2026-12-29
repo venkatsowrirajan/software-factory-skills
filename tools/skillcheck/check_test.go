@@ -11,7 +11,7 @@ import (
 	"github.com/venkatsowrirajan/software-factory-skills/tools/internal/market"
 )
 
-const goodRegistry = `{"schema":1,"skills":[
+const goodRegistry = `{"schema":1,"contract":1,"skills":[
  {"name":"implement","job":"write code","load":"auto","source":null,"forked":true,
   "entry":{"on":["clear_change"]},"next":[{"to":"review","default":true},{"to":"end"}],"outcomes":["done"]},
  {"name":"grill-me","job":"grill the user","load":"typed","source":null,
@@ -253,6 +253,12 @@ func TestProblems(t *testing.T) {
 		{"missing schema", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"schema":1,`, ``, 1)
 		}, `registry.json: no schema; set "schema": 1`},
+		{"unknown contract", func(f map[string]string) {
+			f["registry.json"] = strings.Replace(goodRegistry, `"contract":1`, `"contract":2`, 1)
+		}, "registry.json: contract 2 is not a version this checker knows"},
+		{"missing contract", func(f map[string]string) {
+			f["registry.json"] = strings.Replace(goodRegistry, `"contract":1,`, ``, 1)
+		}, `registry.json: no contract; set "contract": 1`},
 		{"duplicate top-level key", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"schema":1,`, `"schema":1,"schema":1,`, 1)
 		}, `registry.json: duplicate key "schema"`},
