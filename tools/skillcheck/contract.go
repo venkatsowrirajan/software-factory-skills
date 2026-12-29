@@ -242,18 +242,7 @@ func checkToolNames(root string, reg registry, roles map[string]*role, bad func(
 				}
 				rel, _ := filepath.Rel(root, path)
 				for i, line := range strings.Split(string(src), "\n") {
-					named := map[string]bool{}
-					for _, m := range toolPhraseRe.FindAllStringSubmatch(line, -1) {
-						for _, n := range backtickRe.FindAllStringSubmatch(m[1], -1) {
-							named[n[1]] = true
-						}
-					}
-					for _, n := range backtickRe.FindAllStringSubmatch(line, -1) {
-						if known[n[1]] {
-							named[n[1]] = true
-						}
-					}
-					for _, t := range sortedKeys(named) {
+					for _, t := range namedTools(line, known) {
 						if !allowed[t] {
 							bad("%s: %s:%d names tool %s, which the kernel contract doesn't list for role %s",
 								e.Name, filepath.ToSlash(rel), i+1, t, strings.Join(carriers, ", "))
@@ -264,4 +253,21 @@ func checkToolNames(root string, reg registry, roles map[string]*role, bad func(
 			})
 		}
 	}
+}
+
+// namedTools returns the tools line names, sorted: backticked names the line
+// calls a tool, and backticked names in known.
+func namedTools(line string, known map[string]bool) []string {
+	named := map[string]bool{}
+	for _, m := range toolPhraseRe.FindAllStringSubmatch(line, -1) {
+		for _, n := range backtickRe.FindAllStringSubmatch(m[1], -1) {
+			named[n[1]] = true
+		}
+	}
+	for _, n := range backtickRe.FindAllStringSubmatch(line, -1) {
+		if known[n[1]] {
+			named[n[1]] = true
+		}
+	}
+	return sortedKeys(named)
 }
