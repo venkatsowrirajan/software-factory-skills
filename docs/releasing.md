@@ -12,21 +12,23 @@ A release needs a clean worktree, a new `vX.Y.Z` tag, every plugin at version `X
 
 ## Bump the plugin versions
 
-In the release PR, before tagging, set `"version"` in every `plugins/*/.claude-plugin/plugin.json` to the new version without the `v`. For `v0.4.0` that is `"0.4.0"`. `claude plugin update` refreshes an installed plugin only when this version changes, so a tag without the bump never reaches installs. The gate refuses to tag and names each `plugin.json` that doesn't match. It doesn't edit them for you. Skillcheck also wants every plugin to have a version and all of them to match.
+In the release PR, before tagging, run `go run ./tools/release -plugins` so the marketplace plugins link exactly their roles' skills, then set `"version"` in every `plugins/*/.claude-plugin/plugin.json` to the new version without the `v`. For `v0.4.0` that is `"0.4.0"`. `claude plugin update` refreshes an installed plugin only when this version changes, so a tag without the bump never reaches installs. The gate refuses to tag and names each `plugin.json` that doesn't match. It doesn't edit them for you. Skillcheck also wants every plugin to have a version and all of them to match.
 
 The bump doesn't change the pack that results are matched on, so a result from before the bump still counts for HEAD.
 
 ## What the tag carries
 
-Each tag contains `factory-worker`, `factory-reviewer` and `factory-captain`. Dev lanes load `factory-worker`. Report and review lanes load the `review` role from the same pin. It carries the `factory-reviewer` skills, plus `simplify`, `validate` and `gather-evidence` from `factory-worker`. Captain sessions install `factory-captain` alongside `factory-reviewer`.
+Each tag contains every skill under `skills/<name>` and the roles in `registry.json`. Dev lanes load the `dev` role. Report and review lanes load the `review` role from the same pin. It carries the review skills, plus `simplify`, `validate` and `gather-evidence`. Captain sessions install `factory-captain` alongside `factory-reviewer` from the marketplace.
 
-Before releasing, run `go test ./...` and `go run ./tools/skillcheck`. Skillcheck validates all three plugins, including skill metadata, registry ownership, `NOTICE` credits for forked skills and identical `write-like-me` mirrors. It rejects direct rules-file references outside `write-like-me` and delivery commands in either lane plugin.
+The marketplace plugins `factory-worker`, `factory-reviewer` and `factory-captain` carry the `dev`, `review` and `captain` roles. Each `plugins/<plugin>/skills/<name>` is a symlink to `skills/<name>`, written by `go run ./tools/release -plugins`, and Claude Code and the Copilot CLI copy the linked files when they install. v0.5.0 keeps them so existing captain installs keep updating. A later release drops them once captains get their skills from agent-kernel.
+
+Before releasing, run `go test ./...` and `go run ./tools/skillcheck`. Skillcheck validates every skill and the three plugins, including skill metadata, registry entries, `NOTICE` credits for forked skills and plugin links that match the roles. It rejects direct rules-file references outside `write-like-me` and delivery commands in any skill of the `dev` or `review` role.
 
 Results are matched on the dev role's skill set: the sha256 of one `<name> <tree>` line per skill in `registry.json`'s `dev` role, sorted by name, where `<tree>` is the git tree of that skill's dir. The dir is `skills/<name>` when it exists, else `plugins/<plugin>/skills/<name>` for the plugin the skill's registry entry names, the same way agent-kernel finds a role's skills. So a result still counts after you commit it, after a docs-only commit or a version bump, and after the skills move from `plugins/` to `skills/` unchanged.
 
 Older results carry the git tree of `plugins/factory-worker` instead. The gate still reads them, so a tag's older result compares with HEAD's new one. When both refs have a `dev` role, the gate compares their skill set hashes to decide whether the pack changed. A tag with no `dev` role falls back to the worker tree. Each result also records the git hashes of every task it ran (the `evals/tasks/<id>` tree and the fixture bundle's blob, under `defs`). Editing a task's brief, checks or fixture in place retires the results that ran the old one.
 
-That result key and the current tasks cover dev-worker behavior, not reviewer skills or voice quality. A reviewer-only change does not change the result key, except to `write-like-me`, which the dev role loads from `factory-reviewer`. Review and voice evals are a follow-up, so a passing release gate is not evidence that those skills were measured.
+That result key and the current tasks cover dev-worker behavior, not reviewer skills or voice quality. A reviewer-only change does not change the result key, except to `write-like-me`, which the dev role loads too. Review and voice evals are a follow-up, so a passing release gate is not evidence that those skills were measured.
 
 ## What it compares
 

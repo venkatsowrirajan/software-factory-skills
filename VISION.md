@@ -7,12 +7,12 @@ It serves the person running agent-kernel, and the dev, review and captain sessi
 It turns a task, a PR or a failure into a repeatable method a worker can follow without asking.
 It owns exactly one thing: the pinned, versioned pack of skills that workers, reviewers and the captain load.
 
-## Delivery lives outside the lane plugins
+## Delivery lives outside the lane roles
 
 Dev and review lane skills never push, post on a PR, call `gh api` or manage worktrees, because the kernel delivers for them.
 A local rebase is fine, because the kernel asks for one when a PR conflicts with its base.
-skillcheck rejects delivery and posting commands in factory-worker and factory-reviewer, so a prose promise is never the only guard.
-factory-captain is the one plugin skillcheck doesn't fence, and it ships no delivery skill today.
+skillcheck rejects delivery and posting commands in every skill of the dev and review roles, so a prose promise is never the only guard.
+The captain role is the one skillcheck doesn't fence, and it ships no delivery skill today.
 Captain and reviewer skills post nothing under the user's name without the user's explicit approval.
 Nothing in the pack merges.
 
@@ -22,9 +22,9 @@ Each job has exactly one skill in `registry.json`, and no description triggers o
 Every skill on disk has a registry entry, and every entry has a skill on disk.
 Every skill we copied is a fork we own: its `source` is null, and NOTICE credits the upstream repo, path, commit and license.
 A method two skills need lives once in an internal engine, such as review-core, not in two copies.
-There is one review: factory-reviewer's review-core, which runs review-intent for intent, scope, coverage and risk.
+There is one review: the review role's review-core, which runs review-intent for intent, scope, coverage and risk.
 Every review ends in a typed, versioned verdict on the exact reviewed head, so nothing that decides a merge rests on prose.
-Mirrored skills stay identical, file for file.
+Every skill lives once, in skills/<name>, and roles only list it, so no skill has a second copy to drift.
 
 ## A change proves itself before workers load it
 

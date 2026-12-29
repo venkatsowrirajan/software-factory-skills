@@ -13,8 +13,7 @@ from contextlib import redirect_stderr
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, "..", "..", "plugins", "factory-worker", "skills", "gather-evidence",
-                      "scripts", "kusto_query.py")
+SCRIPT = os.path.join(HERE, "..", "..", "skills", "gather-evidence", "scripts", "kusto_query.py")
 spec = importlib.util.spec_from_file_location("kusto_query", SCRIPT)
 kq = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(kq)

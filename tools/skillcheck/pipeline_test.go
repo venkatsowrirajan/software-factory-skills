@@ -26,7 +26,7 @@ func TestDevPipeline(t *testing.T) {
 	}
 	collapse := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-	implement := collapse(read("plugins/factory-worker/skills/implement/SKILL.md"))
+	implement := collapse(read("skills/implement/SKILL.md"))
 	if !strings.Contains(implement, "**implement → simplify → validate → `complete`**") {
 		t.Error("implement does not state the order implement → simplify → validate → complete")
 	}
@@ -54,17 +54,17 @@ func TestDevPipeline(t *testing.T) {
 
 	heading := regexp.MustCompile(`(?m)^## Success criteria`)
 	for _, name := range []string{
-		"plugins/factory-captain/skills/clarify/SKILL.md",
-		"plugins/factory-worker/skills/validate/SKILL.md",
+		"skills/clarify/SKILL.md",
+		"skills/validate/SKILL.md",
 	} {
 		if !heading.MatchString(read(name)) {
 			t.Errorf("%s has no `## Success criteria` heading line", name)
 		}
 	}
-	if !strings.Contains(read("plugins/factory-captain/skills/plan/SKILL.md"), "`## Success criteria`") {
+	if !strings.Contains(read("skills/plan/SKILL.md"), "`## Success criteria`") {
 		t.Error("plan does not name the shared `## Success criteria` heading")
 	}
-	if !regexp.MustCompile(`(?m)^## Validation$`).MatchString(read("plugins/factory-worker/skills/validate/SKILL.md")) {
+	if !regexp.MustCompile(`(?m)^## Validation$`).MatchString(read("skills/validate/SKILL.md")) {
 		t.Error("validate has no `## Validation` block")
 	}
 }

@@ -89,7 +89,7 @@ func TestGraphProblems(t *testing.T) {
 		{"lens with an unknown when", withNext(implementNext, implementNext+`,"lenses":[{"name":"x","ref":"SKILL.md","when":"always"}]`),
 			`implement: lens x: when "always" is not one of [requested]`},
 		{"lens with a missing ref", withNext(implementNext, implementNext+`,"lenses":[{"name":"x","ref":"references/x.md","when":"requested"}]`),
-			"implement: lens x: plugins/factory-worker/skills/implement/references/x.md does not exist"},
+			"implement: lens x: skills/implement/references/x.md does not exist"},
 		{"lens ref outside the skill", withNext(implementNext, implementNext+`,"lenses":[{"name":"x","ref":"../review/SKILL.md","when":"requested"}]`),
 			`implement: lens x: ref "../review/SKILL.md" must stay inside the skill dir`},
 		{"lens listed twice", withNext(implementNext, implementNext+`,"lenses":[{"name":"x","ref":"SKILL.md","when":"requested"},{"name":"x","ref":"SKILL.md","when":"requested"}]`),
@@ -231,8 +231,8 @@ func TestGraphUserExitLimitAndLens(t *testing.T) {
 	files["registry.json"] = strings.Replace(files["registry.json"], `"outcomes":["approve","changes"]`, `"outcomes":["approve","changes","ask_user"]`, 1)
 	files["registry.json"] = strings.Replace(files["registry.json"], `"next":[{"to":"review","default":true},{"to":"end"}]`,
 		`"next":[{"to":"review","default":true},{"to":"end"}],"lenses":[{"name":"tidy","ref":"references/tidy.md","when":"requested"}]`, 1)
-	files["plugins/factory-worker/skills/implement/references/tidy.md"] = "Tidy.\n"
-	files["plugins/factory-reviewer/skills/review/SKILL.md"] += "- ask_user: a question for the user.\n"
+	files["skills/implement/references/tidy.md"] = "Tidy.\n"
+	files["skills/review/SKILL.md"] += "- ask_user: a question for the user.\n"
 	if errs := Check(writeTree(t, files)); len(errs) != 0 {
 		t.Fatalf("want no problems, got %v", errs)
 	}

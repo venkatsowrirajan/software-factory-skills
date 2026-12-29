@@ -4,22 +4,21 @@
 
 ## Skill entries
 
-Each entry gives the skill's `name`, its one `job`, the `plugin` that owns it and its `load` mode. Each job has exactly one skill. Each skill's own `SKILL.md` says what it does.
+Each entry gives the skill's `name`, its one `job` and its `load` mode. The skill lives at `skills/<name>/`. An entry names no plugin: roles are the only grouping. Each job has exactly one skill. Each skill's own `SKILL.md` says what it does.
 
 - `source` is always `null`. Every skill we copied is a fork we own and sets `"forked": true`. [`NOTICE`](../NOTICE) credits the upstream repo, path, commit and license it came from. We don't track upstream drift.
-- `mirrors` lists plugins that carry an identical copy, not a second owner. Today only `write-like-me` has mirrors: it's canonical in `factory-reviewer` and copied into `factory-worker` and `factory-captain`, so each plugin works on its own. Edit the canonical copy, copy it to both mirrors and run skillcheck, which rejects any difference.
 - `writes_prose: true` marks a skill that writes prose for people. It must invoke the `write-like-me` skill by bare name.
 - `unshipped: true` lets a registered skill sit outside every role.
 
 Load modes are `auto`, `typed` and `internal`. A typed skill sets `disable-model-invocation: true`, so it runs only when someone types it. An internal skill also sets `user-invocable: false`. It's a shared method other skills read, like `review-core` and `review-intent`, not a user-facing job.
 
-Skill text names other skills by bare name, as in "invoke the `write-like-me` skill", never as `plugin:skill`, so a skill works from whichever plugin dir loads it. With captain and reviewer installed together, Copilot CLI lists both voice copies under qualified names and rejects the bare name as ambiguous. They're identical, so either one works.
+Skill text names other skills by bare name, as in "invoke the `write-like-me` skill", never as `plugin:skill`, so a skill works from whichever plugin dir loads it. With captain and reviewer installed together, Copilot CLI lists `write-like-me` under both qualified names and rejects the bare name as ambiguous. Both are the same skill, so either one works.
 
 ## Roles
 
-A role lists the skills one plugin dir needs. Today's roles mirror the plugins: `dev` (worker skills), `review` (reviewer skills, including `review-core` and `review-intent`) and `captain`. Every registered skill belongs to at least one role unless it sets `"unshipped": true`, and a shared skill goes in each role that reads it.
+A role lists the skills one plugin dir needs. The roles are `dev` (worker skills), `review` (reviewer skills, including `review-core` and `review-intent`) and `captain`. Every registered skill belongs to at least one role unless it sets `"unshipped": true`, and a shared skill goes in each role that reads it.
 
-agent-kernel builds each lane's plugin dir from its role's list. It reads only the skills' `name` and `plugin` and the roles' `skills`, and ignores the rest. It ignores a role it has no use for. It picks the skill each lane starts with from its own [start map](https://github.com/venkatsowrirajan/agent-kernel/blob/main/internal/skills/entry.go), not from the registry.
+agent-kernel builds each lane's plugin dir from its role's list. It reads only the skills' `name` and the roles' `skills`, finds each skill at `skills/<name>`, and ignores the rest. It ignores a role it has no use for. It picks the skill each lane starts with from its own [start map](https://github.com/venkatsowrirajan/agent-kernel/blob/main/internal/skills/entry.go), not from the registry.
 
 ## Skill graph
 
@@ -61,8 +60,8 @@ The graph holds skill outcomes, not lane policy. It doesn't name lane kinds, mod
 - a `../` reference that leaves the skills dir or names a skill outside the role
 - graph problems: a `calls` or `next` name that isn't registered, a skill that calls itself or calls one skill twice, a prose-writing skill whose `calls` lacks `write-like-me`, an entry with no trigger, an unknown trigger or one that starts two entries, a skill entry or move with an unknown field, a move with an unknown outcome or artifact, an unknown or repeated word in `outcomes`, `outcomes` that differ from the set of `on` words in `next`, a missing `graph` block, or one with no `version`, an unknown `version` or field, a `limit` below 1 or an unknown `on_limit`, a move with an unknown `when` or `guard`, a guarded default, `loop` on a move that never repeats (a move to `end` or `user` never does), a move `limit` below 1 or with an unknown `on_limit`, a `limit` or `on_limit` on a move without `loop`, a lens with an unknown `when` or a `ref` that's missing or outside its skill, a move listed twice, a move into a skill with no `next` of its own, two defaults for one outcome and `when`, none among several moves, or defaults that leave a `when` value uncovered, a skill with `next` and no path to `end` or `user`, a called skill missing from a role that carries its caller, a utility that also sets `entry`, `calls`, `next` or `lenses`, and a shipped skill that isn't an entry or a utility and can't be reached from an entry through `calls` and `next`
 - skill text problems: a skill with `outcomes` whose `SKILL.md` has no level-two `## Outcomes` section or no list in it, an item that isn't an outcome word, a colon and its condition, a word listed twice, missing from the section or not in `outcomes`, the section on a skill with no `outcomes`, a handoff sentence that names a registered skill outside `calls`, and a round count
-- a mirror that differs from its canonical copy in any file
+- a skill dir under `plugins/`, and plugin links that don't match the roles: each marketplace plugin carries one role, and `plugins/<plugin>/skills/<name>` must be a symlink to `skills/<name>` for exactly that role's skills (`go run ./tools/release -plugins` writes them)
 - a `SKILL.md` whose frontmatter name, description or invocation flags don't match its registry entry
 - a prose-writing skill that never invokes `write-like-me` by bare name, a direct reference to the voice rules or profile outside `write-like-me`, a plugin-qualified skill name, and a personal home path
-- delivery commands in either lane plugin (`git push`, `git worktree`, or gh's `pr`, `api` or `repo` commands)
+- delivery commands in any skill of the `dev` or `review` role (`git push`, `git worktree`, or gh's `pr`, `api` or `repo` commands)
 - a relative link in a `SKILL.md` or `references/*.md` whose target doesn't exist

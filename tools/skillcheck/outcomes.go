@@ -53,7 +53,7 @@ func checkSkillText(root string, reg registry, bad func(string, ...any)) {
 		names[e.Name] = true
 	}
 	for _, e := range reg.Skills {
-		path := filepath.Join(root, "plugins", e.Plugin, "skills", e.Name, "SKILL.md")
+		path := filepath.Join(root, "skills", e.Name, "SKILL.md")
 		src, err := os.ReadFile(path)
 		if err != nil {
 			continue // checkSkillFile reports it

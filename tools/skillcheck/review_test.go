@@ -18,7 +18,7 @@ import (
 func reviewExample(t *testing.T, section string) string {
 	t.Helper()
 	_, file, _, _ := runtime.Caller(0)
-	body, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills/review-core/SKILL.md"))
+	body, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../skills/review-core/SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestReviewGuidanceSource(t *testing.T) {
 // with it.
 func TestReviewLogEntry(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
-	dir := filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills/review-pr")
+	dir := filepath.Join(filepath.Dir(file), "../../skills/review-pr")
 	read := func(name string) string {
 		t.Helper()
 		body, err := os.ReadFile(filepath.Join(dir, name))
@@ -248,7 +248,7 @@ func TestReviewLogEntry(t *testing.T) {
 // must fail and prose that must pass.
 func TestReviewLogScan(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
-	body, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills/review-pr/references/review-log.md"))
+	body, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../skills/review-pr/references/review-log.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestReviewLogScan(t *testing.T) {
 		{"a risk-free change", false},
 		{"AbstractAutowireCapableBeanFactory", false},
 		{"fixed in 3f9c2ab0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6", false},
-		{"plugins/factory-reviewer/skills/review-pr/SKILL.md", false},
+		{"skills/review-pr/SKILL.md", false},
 		{"internal/tmpl/x.go", false},
 		{"app/home/page.tsx", false},
 		{"src/Controllers/Users/Index.cs", false},
@@ -340,7 +340,7 @@ func TestReviewLogScan(t *testing.T) {
 // bumping "schema" and this test with it.
 func TestReviewVerdict(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
-	skills := filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills")
+	skills := filepath.Join(filepath.Dir(file), "../../skills")
 	read := func(name string) string {
 		t.Helper()
 		body, err := os.ReadFile(filepath.Join(skills, name))
@@ -605,7 +605,7 @@ func TestReviewVerdict(t *testing.T) {
 func TestOneSeverityScale(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	root := filepath.Join(filepath.Dir(file), "../..")
-	const dir = "plugins/factory-reviewer/skills/"
+	const dir = "skills/"
 	old := regexp.MustCompile(`\b(Critical|Important|Suggestions?)\b`)
 	// Plain English uses of the old words in the role prompts, not severity tags.
 	prose := strings.NewReplacer("Critical assumptions", "", "Identify Critical Gaps", "",
@@ -614,7 +614,7 @@ func TestOneSeverityScale(t *testing.T) {
 		"review-core/SKILL.md", "review-core/references/severity.md",
 		"review-core/references/verdict.md", "review-intent/SKILL.md", "review/SKILL.md",
 		"review-pr/SKILL.md", "review-pr/references/review-log.md",
-		"../../factory-worker/skills/pr-fix/SKILL.md",
+		"pr-fix/SKILL.md",
 	}
 	roles, err := filepath.Glob(filepath.Join(root, dir, "review-core/agents/*.md"))
 	if err != nil || len(roles) == 0 {
@@ -653,7 +653,7 @@ func TestOneSeverityScale(t *testing.T) {
 // re-review may reopen old code, and which tests a review may reuse from CI.
 func TestReviewDepthRules(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
-	dir := filepath.Join(filepath.Dir(file), "../../plugins/factory-reviewer/skills")
+	dir := filepath.Join(filepath.Dir(file), "../../skills")
 	read := func(name string) string {
 		t.Helper()
 		body, err := os.ReadFile(filepath.Join(dir, name))

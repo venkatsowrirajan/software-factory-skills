@@ -1,19 +1,22 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/venkatsowrirajan/software-factory-skills/tools/internal/market"
 )
 
 const goodRegistry = `{"schema":1,"skills":[
- {"name":"implement","plugin":"factory-worker","job":"write code","load":"auto","source":null,"forked":true,
+ {"name":"implement","job":"write code","load":"auto","source":null,"forked":true,
   "entry":{"on":["clear_change"]},"next":[{"to":"review","default":true},{"to":"end"}],"outcomes":["done"]},
- {"name":"grill-me","plugin":"factory-captain","job":"grill the user","load":"typed","source":null,
+ {"name":"grill-me","job":"grill the user","load":"typed","source":null,
   "entry":{"on":["idea"]},"next":[{"to":"implement","default":true},{"to":"end"}],"outcomes":["done"]},
- {"name":"review","plugin":"factory-reviewer","job":"review local code","load":"auto","source":null,
+ {"name":"review","job":"review local code","load":"auto","source":null,
   "next":[{"to":"end","on":"approve"},{"to":"implement","on":"changes"}],"outcomes":["approve","changes"]}
 ],"graph":{"version":1,"limit":4,"on_limit":"ask_user"},"roles":{
  "dev":{"skills":["implement"]},
@@ -51,20 +54,20 @@ func goodTree() map[string]string {
 		"plugins/factory-worker/.claude-plugin/plugin.json":   `{"name":"factory-worker","version":"0.1.0"}`,
 		"plugins/factory-captain/.claude-plugin/plugin.json":  `{"name":"factory-captain","version":"0.1.0"}`,
 		"plugins/factory-reviewer/.claude-plugin/plugin.json": `{"name":"factory-reviewer","version":"0.1.0"}`,
-		"plugins/factory-reviewer/skills/review/SKILL.md":     "---\nname: review\ndescription: d\n---\nReview locally.\n\n" + reviewOutcomes,
-		"plugins/factory-worker/skills/implement/SKILL.md": "---\nname: implement\ndescription: d\n---\n\nWrite code. Merge unrelated concerns? No.\n" +
+		"skills/review/SKILL.md":                              "---\nname: review\ndescription: d\n---\nReview locally.\n\n" + reviewOutcomes,
+		"skills/implement/SKILL.md": "---\nname: implement\ndescription: d\n---\n\nWrite code. Merge unrelated concerns? No.\n" +
 			"Run `git merge-base HEAD origin/main`, then `git rebase origin/main`. Pushing is the kernel's job.\n\n" + doneOutcomes,
-		"plugins/factory-captain/skills/grill-me/SKILL.md": "---\nname: grill-me\ndescription: d\ndisable-model-invocation: true\n---\n\nAsk. Then git push is fine here.\n\n" + doneOutcomes,
+		"skills/grill-me/SKILL.md": "---\nname: grill-me\ndescription: d\ndisable-model-invocation: true\n---\n\nAsk. Then git push is fine here.\n\n" + doneOutcomes,
 	}
 }
 
-const voiceSkill = "plugins/factory-reviewer/skills/write-like-me/SKILL.md"
+const voiceSkill = "skills/write-like-me/SKILL.md"
 const voiceSkillMD = "---\nname: write-like-me\ndescription: d\n---\nVoice.\n"
 
 // withVoice registers write-like-me in reg. The caller adds it to a role.
 func withVoice(reg string) string {
 	return strings.Replace(reg, `"skills":[`, `"skills":[
- {"name":"write-like-me","plugin":"factory-reviewer","job":"write in the user's voice","load":"auto","source":null,"utility":true},`, 1)
+ {"name":"write-like-me","job":"write in the user's voice","load":"auto","source":null,"utility":true},`, 1)
 }
 
 func writeTree(t *testing.T, files map[string]string) string {
@@ -86,7 +89,20 @@ func writeTree(t *testing.T, files map[string]string) string {
 			t.Fatal(err)
 		}
 	}
+	writePlugins(root)
 	return root
+}
+
+// writePlugins links each role's skills into its marketplace plugin, the
+// way go run ./tools/release -plugins does, when the tree's roles allow it.
+func writePlugins(root string) {
+	roles, err := market.ReadRoles(root)
+	if err != nil {
+		return
+	}
+	if want, err := market.Want(roles); err == nil {
+		_ = market.Write(root, want)
+	}
 }
 
 func TestGoodTreePasses(t *testing.T) {
@@ -105,61 +121,61 @@ func TestProblems(t *testing.T) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"grill the user"`, `"write code"`, 1)
 		}, `job "write code" is claimed by implement and grill-me`},
 		{"unregistered skill", func(f map[string]string) {
-			f["plugins/factory-captain/skills/extra/SKILL.md"] = "---\nname: extra\ndescription: d\n---\n"
-		}, "plugins/factory-captain/skills/extra has no registry entry"},
-		{"unregistered reviewer skill", func(f map[string]string) {
-			f["plugins/factory-reviewer/skills/extra/SKILL.md"] = "---\nname: extra\ndescription: d\n---\n"
-		}, "plugins/factory-reviewer/skills/extra has no registry entry"},
+			f["skills/extra/SKILL.md"] = "---\nname: extra\ndescription: d\n---\n"
+		}, "skills/extra has no registry entry"},
 		{"reviewer missing name", func(f map[string]string) {
-			f["plugins/factory-reviewer/skills/review/SKILL.md"] = "---\ndescription: d\n---\n"
+			f["skills/review/SKILL.md"] = "---\ndescription: d\n---\n"
 		}, `review: SKILL.md name is ""`},
 		{"reviewer missing description", func(f map[string]string) {
-			f["plugins/factory-reviewer/skills/review/SKILL.md"] = "---\nname: review\n---\n"
+			f["skills/review/SKILL.md"] = "---\nname: review\n---\n"
 		}, "review: SKILL.md has no description"},
 		{"missing skill", func(f map[string]string) {
-			delete(f, "plugins/factory-worker/skills/implement/SKILL.md")
-		}, "implement: plugins/factory-worker/skills/implement/SKILL.md is missing"},
+			delete(f, "skills/implement/SKILL.md")
+		}, "implement: skills/implement/SKILL.md is missing"},
 		{"worker delivery command", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/scripts/x.sh"] = "#!/bin/sh\ngit push origin HEAD\n"
-		}, `plugins/factory-worker/skills/implement/scripts/x.sh:2: worker skills must not deliver ("git push")`},
+			f["skills/implement/scripts/x.sh"] = "#!/bin/sh\ngit push origin HEAD\n"
+		}, `skills/implement/scripts/x.sh:2: dev role skills must not deliver ("git push")`},
 		{"worker gh write", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/SKILL.md"] += "Run `gh pr create`.\n"
-		}, `worker skills must not deliver ("gh pr")`},
+			f["skills/implement/SKILL.md"] += "Run `gh pr create`.\n"
+		}, `dev role skills must not deliver ("gh pr")`},
 		{"reviewer delivery command", func(f map[string]string) {
-			f["plugins/factory-reviewer/skills/review-core/agents/extra.md"] = "Run git push.\n"
-		}, `reviewer skills must not deliver ("git push")`},
+			f["skills/review/agents/extra.md"] = "Run git push.\n"
+		}, `skills/review/agents/extra.md:1: review role skills must not deliver ("git push")`},
+		{"captain skill moved into a lane role", func(f map[string]string) {
+			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["review"]`, `"skills":["review","grill-me"]`, 1)
+		}, `skills/grill-me/SKILL.md:7: review role skills must not deliver ("git push")`},
 		{"git push with global options", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/SKILL.md"] += "Then `git -C . push origin HEAD`.\n"
-		}, `worker skills must not deliver ("git -C . push")`},
+			f["skills/implement/SKILL.md"] += "Then `git -C . push origin HEAD`.\n"
+		}, `dev role skills must not deliver ("git -C . push")`},
 		{"git push with extra spaces", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/SKILL.md"] += "Then git  push.\n"
-		}, `worker skills must not deliver ("git  push")`},
+			f["skills/implement/SKILL.md"] += "Then git  push.\n"
+		}, `dev role skills must not deliver ("git  push")`},
 		{"gh with repo flag", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/SKILL.md"] += "Then gh --repo o/r pr create.\n"
-		}, `worker skills must not deliver ("gh --repo o/r pr")`},
+			f["skills/implement/SKILL.md"] += "Then gh --repo o/r pr create.\n"
+		}, `dev role skills must not deliver ("gh --repo o/r pr")`},
 		{"git push split across lines", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/scripts/x.sh"] = "#!/bin/sh\necho hi\ngit -C \"$wt\" \\\n  push origin HEAD\n"
-		}, `implement/scripts/x.sh:3: worker skills must not deliver`},
+			f["skills/implement/scripts/x.sh"] = "#!/bin/sh\necho hi\ngit -C \"$wt\" \\\n  push origin HEAD\n"
+		}, `implement/scripts/x.sh:3: dev role skills must not deliver`},
 		{"gh pr split across lines", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/scripts/x.sh"] = "gh --repo \"$R\" \\\n  pr create\n"
-		}, `implement/scripts/x.sh:1: worker skills must not deliver`},
+			f["skills/implement/scripts/x.sh"] = "gh --repo \"$R\" \\\n  pr create\n"
+		}, `implement/scripts/x.sh:1: dev role skills must not deliver`},
 		{"quoted option with a space", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/SKILL.md"] += "Then git -C 'my dir' push.\n"
-		}, `worker skills must not deliver ("git -C 'my dir' push")`},
+			f["skills/implement/SKILL.md"] += "Then git -C 'my dir' push.\n"
+		}, `dev role skills must not deliver ("git -C 'my dir' push")`},
 		{"attached -R value", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/SKILL.md"] += "Then gh -Rowner/repo pr view 1.\n"
-		}, `worker skills must not deliver ("gh -Rowner/repo pr")`},
+			f["skills/implement/SKILL.md"] += "Then gh -Rowner/repo pr view 1.\n"
+		}, `dev role skills must not deliver ("gh -Rowner/repo pr")`},
 		{"part-quoted option value", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/SKILL.md"] += "Then git -c user.name=\"Test User\" push origin HEAD.\n"
-		}, `worker skills must not deliver ("git -c user.name=\"Test User\" push")`},
+			f["skills/implement/SKILL.md"] += "Then git -c user.name=\"Test User\" push origin HEAD.\n"
+		}, `dev role skills must not deliver ("git -c user.name=\"Test User\" push")`},
 		{"command after a huge line", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/data.txt"] = strings.Repeat("x", 2<<20) + "\ngit push\n"
-		}, `implement/data.txt:2: worker skills must not deliver ("git push")`},
+			f["skills/implement/data.txt"] = strings.Repeat("x", 2<<20) + "\ngit push\n"
+		}, `implement/data.txt:2: dev role skills must not deliver ("git push")`},
 		{"unclosed frontmatter", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/SKILL.md"] = "---\nname: implement\ndescription: d\n"
+			f["skills/implement/SKILL.md"] = "---\nname: implement\ndescription: d\n"
 		}, "implement: SKILL.md frontmatter has no closing ---"},
 		{"empty block description", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/SKILL.md"] = "---\nname: implement\ndescription: >-\n---\n"
+			f["skills/implement/SKILL.md"] = "---\nname: implement\ndescription: >-\n---\n"
 		}, "implement: SKILL.md has no description"},
 		{"swapped marketplace source", func(f map[string]string) {
 			f[".claude-plugin/marketplace.json"] = strings.NewReplacer("./plugins/factory-worker", "./plugins/factory-captain",
@@ -175,13 +191,13 @@ func TestProblems(t *testing.T) {
 			f["plugins/factory-captain/.claude-plugin/plugin.json"] = `{"name":"factory-captain","version":"0.0.1"}`
 		}, `plugin versions differ (factory-captain 0.0.1; factory-worker, factory-reviewer 0.1.0)`},
 		{"typed without disable flag", func(f map[string]string) {
-			f["plugins/factory-captain/skills/grill-me/SKILL.md"] = "---\nname: grill-me\ndescription: d\n---\n"
+			f["skills/grill-me/SKILL.md"] = "---\nname: grill-me\ndescription: d\n---\n"
 		}, "grill-me: load is typed but SKILL.md lacks disable-model-invocation: true"},
 		{"auto with disable flag", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/SKILL.md"] = "---\nname: implement\ndescription: d\ndisable-model-invocation: true\n---\n"
+			f["skills/implement/SKILL.md"] = "---\nname: implement\ndescription: d\ndisable-model-invocation: true\n---\n"
 		}, "implement: SKILL.md has disable-model-invocation: true but load is auto"},
 		{"name mismatch", func(f map[string]string) {
-			f["plugins/factory-worker/skills/implement/SKILL.md"] = "---\nname: build\ndescription: d\n---\n"
+			f["skills/implement/SKILL.md"] = "---\nname: build\ndescription: d\n---\n"
 		}, `implement: SKILL.md name is "build"`},
 		{"upstream source", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"source":null`, `"source":{"repo":"o/r"}`, 1)
@@ -253,24 +269,24 @@ func TestProblems(t *testing.T) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"schema":1,`, `"ſchema":7,"schema":1,`, 1)
 		}, `registry.json: keys "ſchema" and "schema" match case-insensitively`},
 		{"cd to the parent of the parent", func(f map[string]string) {
-			f["plugins/factory-captain/skills/grill-me/SKILL.md"] += "Run cd ../..\n"
+			f["skills/grill-me/SKILL.md"] += "Run cd ../..\n"
 		}, "grill-me/SKILL.md:12: ../.. escapes the skills dir"},
 		{"null role", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"captain":{"skills":["grill-me"]}`, `"captain":null`, 1)
 		}, "role captain: no skills"},
 		{"name in two registry entries", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"skills":[`, `"skills":[
- {"name":"review","plugin":"factory-captain","job":"review again","load":"auto","source":null},`, 1)
-			f["plugins/factory-captain/skills/review/SKILL.md"] = "---\nname: review\ndescription: d\n---\n"
-		}, "review: name is in two registry entries, plugins factory-captain and factory-reviewer"},
+ {"name":"review","job":"review again","load":"auto","source":null},`, 1)
+			f["skills/review/SKILL.md"] = "---\nname: review\ndescription: d\n---\n"
+		}, "review: name is in two registry entries"},
 		{"prose skill in a role without the voice skill", func(f map[string]string) {
-			f["registry.json"] = withVoice(strings.Replace(goodRegistry, `"name":"review","plugin":"factory-reviewer"`, `"name":"review","plugin":"factory-reviewer","writes_prose":true`, 1))
+			f["registry.json"] = withVoice(strings.Replace(goodRegistry, `"name":"review",`, `"name":"review","writes_prose":true,`, 1))
 			f["registry.json"] = strings.Replace(f["registry.json"], `"skills":["implement"]`, `"skills":["implement","write-like-me"]`, 1)
 			f[voiceSkill] = voiceSkillMD
-			f["plugins/factory-reviewer/skills/review/SKILL.md"] += "Invoke `write-like-me` for replies.\n"
+			f["skills/review/SKILL.md"] += "Invoke `write-like-me` for replies.\n"
 		}, "role review: review writes prose but the role lacks write-like-me"},
 		{"missing role skill dir", func(f map[string]string) {
-			delete(f, "plugins/factory-reviewer/skills/review/SKILL.md")
+			delete(f, "skills/review/SKILL.md")
 		}, "review: lstat "},
 		{"missing roles", func(f map[string]string) {
 			f["registry.json"] = goodRegistry[:strings.Index(goodRegistry, `,"roles"`)] + "}"
@@ -286,11 +302,11 @@ func TestProblems(t *testing.T) {
 		}, "role dev: skill implement listed twice"},
 		{"skill in no role", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"skills":[`, `"skills":[
- {"name":"stow","plugin":"factory-captain","job":"stow notes","load":"auto","source":null},`, 1)
-			f["plugins/factory-captain/skills/stow/SKILL.md"] = "---\nname: stow\ndescription: d\n---\n"
+ {"name":"stow","job":"stow notes","load":"auto","source":null},`, 1)
+			f["skills/stow/SKILL.md"] = "---\nname: stow\ndescription: d\n---\n"
 		}, "stow: in no role; add it to one or mark it unshipped"},
 		{"unshipped skill in a role", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"name":"grill-me","plugin":"factory-captain",`, `"name":"grill-me","plugin":"factory-captain","unshipped":true,`, 1)
+			f["registry.json"] = strings.Replace(goodRegistry, `"name":"grill-me",`, `"name":"grill-me","unshipped":true,`, 1)
 		}, "role captain: skill grill-me is marked unshipped"},
 		{"unknown role field", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement"]`, `"skills":["implement"],"entry":{"dev":"implement"}`, 1)
@@ -299,17 +315,25 @@ func TestProblems(t *testing.T) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"Dev":{"skills":["implement"]},`, 1)
 		}, "roles Dev and dev differ only by case"},
 		{"reference escapes skills dir", func(f map[string]string) {
-			f["plugins/factory-captain/skills/grill-me/SKILL.md"] += "Read `../../../factory-worker/skills/implement/SKILL.md`.\n"
+			f["skills/grill-me/SKILL.md"] += "Read `../../../factory-worker/skills/implement/SKILL.md`.\n"
 		}, "grill-me/SKILL.md:12: ../../../factory-worker/skills/implement/SKILL.md escapes the skills dir"},
 		{"unreadable skill file", func(f map[string]string) {
-			f["plugins/factory-reviewer/skills/review/broken"] = "\x00symlink"
+			f["skills/review/broken"] = "\x00symlink"
 		}, "review: open "},
 		{"qualified skill name", func(f map[string]string) {
-			f["plugins/factory-captain/skills/grill-me/SKILL.md"] += "Then use `factory-captain:stow`.\n"
+			f["skills/grill-me/SKILL.md"] += "Then use `factory-captain:stow`.\n"
 		}, `grill-me/SKILL.md:12: plugin-qualified skill name "factory-captain:stow"; use the bare name "stow"`},
-		{"unknown plugin", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"plugin":"factory-captain"`, `"plugin":"factory-other"`, 1)
-		}, `grill-me: plugin "factory-other" is not in marketplace.json`},
+		{"plugin key in a registry entry", func(f map[string]string) {
+			f["registry.json"] = strings.Replace(goodRegistry, `"name":"grill-me",`, `"name":"grill-me","plugin":"factory-captain",`, 1)
+		}, `registry.json: skills[1]: json: unknown field "plugin"`},
+		{"skill dir copied into a plugin", func(f map[string]string) {
+			f["plugins/factory-worker/skills/implement/SKILL.md"] = f["skills/implement/SKILL.md"]
+		}, "plugins/factory-worker/skills/implement is not a symlink: skills live in skills/<name>"},
+		{"marketplace plugin with no role", func(f map[string]string) {
+			f[".claude-plugin/marketplace.json"] = strings.Replace(marketplaceJSON, `]}`, `,
+ {"name":"factory-extra","source":"./plugins/factory-extra"}]}`, 1)
+			f["plugins/factory-extra/.claude-plugin/plugin.json"] = `{"name":"factory-extra","version":"0.1.0"}`
+		}, "marketplace plugin factory-extra carries no role"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -328,7 +352,7 @@ func TestProblems(t *testing.T) {
 
 func TestTypedFlagWithComment(t *testing.T) {
 	files := goodTree()
-	files["plugins/factory-captain/skills/grill-me/SKILL.md"] = "---\nname: grill-me\ndescription: |\n  multi\n  line\ndisable-model-invocation: true # typed only\n---\n" + doneOutcomes
+	files["skills/grill-me/SKILL.md"] = "---\nname: grill-me\ndescription: |\n  multi\n  line\ndisable-model-invocation: true # typed only\n---\n" + doneOutcomes
 	if errs := Check(writeTree(t, files)); len(errs) != 0 {
 		t.Fatalf("want no problems, got %v", errs)
 	}
@@ -348,8 +372,8 @@ func TestInternalSkill(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			files := goodTree()
 			files["registry.json"] = strings.Replace(goodRegistry, `"skills":[`, `"skills":[
- {"name":"review-core","plugin":"factory-reviewer","job":"shared review engine","load":"internal","source":null,"unshipped":true},`, 1)
-			files["plugins/factory-reviewer/skills/review-core/SKILL.md"] = "---\nname: review-core\ndescription: Internal engine.\n" + tc.flags + "---\nShared method.\n"
+ {"name":"review-core","job":"shared review engine","load":"internal","source":null,"unshipped":true},`, 1)
+			files["skills/review-core/SKILL.md"] = "---\nname: review-core\ndescription: Internal engine.\n" + tc.flags + "---\nShared method.\n"
 			errs := Check(writeTree(t, files))
 			if (len(errs) == 0) != tc.valid {
 				t.Fatalf("valid=%v, got %v", tc.valid, errs)
@@ -358,45 +382,39 @@ func TestInternalSkill(t *testing.T) {
 	}
 }
 
-func TestSkillMirrors(t *testing.T) {
+// TestStalePluginLinks wants plugin links that no longer match the roles
+// reported, as after a role edit without go run ./tools/release -plugins.
+func TestStalePluginLinks(t *testing.T) {
+	root := writeTree(t, goodTree())
+	reg := strings.Replace(goodRegistry, `"skills":["review"]`, `"skills":["review","implement"]`, 1)
+	if err := os.WriteFile(filepath.Join(root, "registry.json"), []byte(reg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "plugins/factory-captain/skills/grill-me")); err != nil {
+		t.Fatal(err)
+	}
+	got := fmt.Sprint(Check(root))
+	for _, want := range []string{
+		"plugins/factory-reviewer/skills/implement is missing: role review carries it",
+		"plugins/factory-captain/skills/grill-me is missing: role captain carries it",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("want %q, got %s", want, got)
+		}
+	}
+}
+
+// TestNoMirrors wants the old mirrors key gone: every skill has one dir.
+func TestNoMirrors(t *testing.T) {
 	files := goodTree()
-	files["registry.json"] = strings.Replace(goodRegistry, `"skills":[`, `"skills":[
- {"name":"write-like-me","plugin":"factory-reviewer","mirrors":["factory-worker","factory-captain"],
-  "job":"write in the user's voice","load":"auto","source":null,"unshipped":true},`, 1)
-	for _, plugin := range []string{"factory-reviewer", "factory-worker", "factory-captain"} {
-		files["plugins/"+plugin+"/skills/write-like-me/SKILL.md"] = "---\nname: write-like-me\ndescription: d\n---\nVoice.\n"
+	files["registry.json"] = strings.Replace(goodRegistry, `"name":"grill-me",`, `"name":"grill-me","mirrors":["factory-worker"],`, 1)
+	errs := Check(writeTree(t, files))
+	for _, err := range errs {
+		if strings.Contains(err.Error(), `unknown field "mirrors"`) {
+			return
+		}
 	}
-	t.Run("identical copies", func(t *testing.T) {
-		if errs := Check(writeTree(t, files)); len(errs) != 0 {
-			t.Fatalf("want no problems, got %v", errs)
-		}
-	})
-	t.Run("changed copy", func(t *testing.T) {
-		root := writeTree(t, files)
-		path := filepath.Join(root, "plugins/factory-worker/skills/write-like-me/SKILL.md")
-		if err := os.WriteFile(path, []byte("Different.\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		errs := Check(root)
-		for _, err := range errs {
-			if strings.Contains(err.Error(), "differs from canonical") {
-				return
-			}
-		}
-		t.Fatalf("want a mirror mismatch, got %v", errs)
-	})
-	for _, plugin := range []string{"factory-reviewer", "factory-worker"} {
-		t.Run("extra file in "+plugin, func(t *testing.T) {
-			root := writeTree(t, files)
-			path := filepath.Join(root, "plugins", plugin, "skills/write-like-me/example.txt")
-			if err := os.WriteFile(path, []byte("Example.\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			if errs := Check(root); len(errs) == 0 {
-				t.Fatal("want a mismatch for missing or extra mirror file")
-			}
-		})
-	}
+	t.Fatalf("want mirrors rejected, got %v", errs)
 }
 
 func TestVoiceRulesRouting(t *testing.T) {
@@ -410,7 +428,7 @@ func TestVoiceRulesRouting(t *testing.T) {
 			t.Run(plugin+"/"+path, func(t *testing.T) {
 				files := goodTree()
 				skill := map[string]string{"factory-worker": "implement", "factory-reviewer": "review", "factory-captain": "grill-me"}[plugin]
-				files["plugins/"+plugin+"/skills/"+skill+"/rules.md"] = "Read `" + path + "` before writing.\n"
+				files["skills/"+skill+"/rules.md"] = "Read `" + path + "` before writing.\n"
 				errs := Check(writeTree(t, files))
 				for _, err := range errs {
 					if strings.Contains(err.Error(), "invoke write-like-me instead") {
@@ -424,8 +442,8 @@ func TestVoiceRulesRouting(t *testing.T) {
 	t.Run("voice skill owns rules lookup", func(t *testing.T) {
 		files := goodTree()
 		files["registry.json"] = strings.Replace(goodRegistry, `"skills":[`, `"skills":[
- {"name":"write-like-me","plugin":"factory-reviewer","job":"write in the user's voice","load":"auto","source":null,"unshipped":true},`, 1)
-		files["plugins/factory-reviewer/skills/write-like-me/SKILL.md"] = "---\nname: write-like-me\ndescription: d\n---\nRead ~/write-like-me.md, $WRITE_LIKE_ME_RULES and $WRITE_LIKE_ME_PROFILE.\n"
+ {"name":"write-like-me","job":"write in the user's voice","load":"auto","source":null,"unshipped":true},`, 1)
+		files["skills/write-like-me/SKILL.md"] = "---\nname: write-like-me\ndescription: d\n---\nRead ~/write-like-me.md, $WRITE_LIKE_ME_RULES and $WRITE_LIKE_ME_PROFILE.\n"
 		if errs := Check(writeTree(t, files)); len(errs) != 0 {
 			t.Fatalf("want voice skill allowed to load rules, got %v", errs)
 		}
@@ -433,8 +451,8 @@ func TestVoiceRulesRouting(t *testing.T) {
 	t.Run("profile builder owns profile output only", func(t *testing.T) {
 		files := goodTree()
 		files["registry.json"] = strings.Replace(goodRegistry, `"skills":[`, `"skills":[
- {"name":"build-write-like-me","plugin":"factory-captain","job":"build voice profile","load":"auto","source":null,"unshipped":true},`, 1)
-		path := "plugins/factory-captain/skills/build-write-like-me/SKILL.md"
+ {"name":"build-write-like-me","job":"build voice profile","load":"auto","source":null,"unshipped":true},`, 1)
+		path := "skills/build-write-like-me/SKILL.md"
 		files[path] = "---\nname: build-write-like-me\ndescription: d\n---\nWrite $WRITE_LIKE_ME_PROFILE or ~/.config/write-like-me/profile.md.\n"
 		if errs := Check(writeTree(t, files)); len(errs) != 0 {
 			t.Fatalf("want profile builder allowed to write profiles, got %v", errs)
@@ -461,7 +479,7 @@ func TestHomePaths(t *testing.T) {
 	} {
 		t.Run(tc.line, func(t *testing.T) {
 			files := goodTree()
-			files["plugins/factory-captain/skills/grill-me/notes.md"] = tc.line + "\n"
+			files["skills/grill-me/notes.md"] = tc.line + "\n"
 			errs := Check(writeTree(t, files))
 			if tc.valid {
 				if len(errs) != 0 {
@@ -488,9 +506,9 @@ func TestRepoPasses(t *testing.T) {
 }
 
 func TestProseSkillsInvokeVoice(t *testing.T) {
-	marked := strings.Replace(goodRegistry, `"name":"review","plugin":"factory-reviewer"`, `"name":"review","plugin":"factory-reviewer","writes_prose":true,"calls":["write-like-me"]`, 1)
+	marked := strings.Replace(goodRegistry, `"name":"review",`, `"name":"review","writes_prose":true,"calls":["write-like-me"],`, 1)
 	marked = strings.Replace(withVoice(marked), `"skills":["review"]`, `"skills":["review","write-like-me"]`, 1)
-	skill := "plugins/factory-reviewer/skills/review/SKILL.md"
+	skill := "skills/review/SKILL.md"
 	head := "---\nname: review\ndescription: d\n---\n" + reviewOutcomes + "\n"
 	for _, tc := range []struct {
 		name  string
@@ -507,16 +525,16 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 		{"exemption beside a real invocation", map[string]string{skill: head + "Don't invoke `write-like-me` for reports. Invoke `write-like-me` for replies.\n"}, true},
 		{"qualified catalog name", map[string]string{skill: head + "Invoke `factory-reviewer:write-like-me` for replies.\n"}, false},
 		{"loaded reference", map[string]string{
-			skill: head + "Apply [the final pass](references/voice.md).\n",
-			"plugins/factory-reviewer/skills/review/references/voice.md": "Invoke `write-like-me` on the drafts.\n",
+			skill:                               head + "Apply [the final pass](references/voice.md).\n",
+			"skills/review/references/voice.md": "Invoke `write-like-me` on the drafts.\n",
 		}, true},
 		{"sibling reference", map[string]string{
-			skill: head + "Use the contract in `../review-pr/references/voice.md`.\n",
-			"plugins/factory-reviewer/skills/review-pr/references/voice.md": "Invoke `write-like-me` on the drafts.\n",
+			skill:                                  head + "Use the contract in `../review-pr/references/voice.md`.\n",
+			"skills/review-pr/references/voice.md": "Invoke `write-like-me` on the drafts.\n",
 		}, true},
 		{"unloaded reference", map[string]string{
-			skill: head + "Review locally.\n",
-			"plugins/factory-reviewer/skills/review/references/voice.md": "Invoke `write-like-me` on the drafts.\n",
+			skill:                               head + "Review locally.\n",
+			"skills/review/references/voice.md": "Invoke `write-like-me` on the drafts.\n",
 		}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -527,11 +545,11 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 				files[p] = body
 			}
 			// The sibling skill dir needs a registry entry to pass the other rules.
-			if _, ok := tc.files["plugins/factory-reviewer/skills/review-pr/references/voice.md"]; ok {
+			if _, ok := tc.files["skills/review-pr/references/voice.md"]; ok {
 				files["registry.json"] = strings.Replace(marked, `"skills":[`, `"skills":[
- {"name":"review-pr","plugin":"factory-reviewer","job":"review others","load":"auto","source":null,"entry":{"on":["pr_review"]},"next":[{"to":"end"}],"outcomes":["done"]},`, 1)
+ {"name":"review-pr","job":"review others","load":"auto","source":null,"entry":{"on":["pr_review"]},"next":[{"to":"end"}],"outcomes":["done"]},`, 1)
 				files["registry.json"] = strings.Replace(files["registry.json"], `"skills":["review","write-like-me"]`, `"skills":["review","write-like-me","review-pr"]`, 1)
-				files["plugins/factory-reviewer/skills/review-pr/SKILL.md"] = "---\nname: review-pr\ndescription: d\n---\n" + doneOutcomes
+				files["skills/review-pr/SKILL.md"] = "---\nname: review-pr\ndescription: d\n---\n" + doneOutcomes
 			}
 			errs := Check(writeTree(t, files))
 			if tc.valid {
@@ -551,7 +569,7 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 }
 
 func TestRoleSiblingRefs(t *testing.T) {
-	core := ` {"name":"review-core","plugin":"factory-reviewer","job":"shared review engine","load":"auto","source":null},`
+	core := ` {"name":"review-core","job":"shared review engine","load":"auto","source":null},`
 	reg := strings.Replace(goodRegistry, `"skills":[`, `"skills":[`+"\n"+core, 1)
 	reg = strings.Replace(reg, `"next":[{"to":"end","on":"approve"}`, `"calls":["review-core"],"next":[{"to":"end","on":"approve"}`, 1)
 	for _, tc := range []struct {
@@ -600,10 +618,10 @@ func TestRoleSiblingRefs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			files := goodTree()
 			files["registry.json"] = tc.registry
-			files["plugins/factory-reviewer/skills/review-core/SKILL.md"] = "---\nname: review-core\ndescription: d\n---\nCore.\n"
-			files["plugins/factory-reviewer/skills/review/SKILL.md"] = "---\nname: review\ndescription: d\n---\n" + tc.line + "\n\n" + reviewOutcomes
+			files["skills/review-core/SKILL.md"] = "---\nname: review-core\ndescription: d\n---\nCore.\n"
+			files["skills/review/SKILL.md"] = "---\nname: review\ndescription: d\n---\n" + tc.line + "\n\n" + reviewOutcomes
 			if tc.refs != "" {
-				files["plugins/factory-reviewer/skills/review/references/x.md"] = tc.refs
+				files["skills/review/references/x.md"] = tc.refs
 			}
 			errs := Check(writeTree(t, files))
 			if tc.want == "" {
@@ -625,8 +643,8 @@ func TestRoleSiblingRefs(t *testing.T) {
 func TestUnshippedSkillNeedsNoRole(t *testing.T) {
 	files := goodTree()
 	files["registry.json"] = strings.Replace(goodRegistry, `"skills":[`, `"skills":[
- {"name":"stow","plugin":"factory-captain","job":"stow notes","load":"auto","source":null,"unshipped":true},`, 1)
-	files["plugins/factory-captain/skills/stow/SKILL.md"] = "---\nname: stow\ndescription: d\n---\n"
+ {"name":"stow","job":"stow notes","load":"auto","source":null,"unshipped":true},`, 1)
+	files["skills/stow/SKILL.md"] = "---\nname: stow\ndescription: d\n---\n"
 	if errs := Check(writeTree(t, files)); len(errs) != 0 {
 		t.Fatalf("want no problems, got %v", errs)
 	}
@@ -636,7 +654,7 @@ func TestSiblingRefReportedOnce(t *testing.T) {
 	files := goodTree()
 	// implement is in both dev and captain, so its refs are walked twice.
 	files["registry.json"] = strings.Replace(goodRegistry, `"skills":["grill-me"]`, `"skills":["grill-me","implement"]`, 1)
-	files["plugins/factory-worker/skills/implement/SKILL.md"] += "Read `../../../outside/x.md`.\n"
+	files["skills/implement/SKILL.md"] += "Read `../../../outside/x.md`.\n"
 	n := 0
 	for _, err := range Check(writeTree(t, files)) {
 		if strings.Contains(err.Error(), "escapes the skills dir") {
@@ -707,7 +725,7 @@ func TestFrontmatterOpener(t *testing.T) {
 }
 
 func TestRelativeLinks(t *testing.T) {
-	const skill = "plugins/factory-worker/skills/implement/"
+	const skill = "skills/implement/"
 	cases := []struct {
 		name, body, want string
 	}{
@@ -758,8 +776,8 @@ func TestRelativeLinks(t *testing.T) {
 
 func TestBrokenLinkInReference(t *testing.T) {
 	f := goodTree()
-	f["plugins/factory-worker/skills/implement/references/x.md"] = "Line one.\nSee [y](y.md).\n"
-	want := "plugins/factory-worker/skills/implement/references/x.md:2: link target y.md does not exist"
+	f["skills/implement/references/x.md"] = "Line one.\nSee [y](y.md).\n"
+	want := "skills/implement/references/x.md:2: link target y.md does not exist"
 	if errs := Check(writeTree(t, f)); len(errs) != 1 || errs[0].Error() != want {
 		t.Fatalf("want only %q, got %v", want, errs)
 	}
@@ -767,7 +785,7 @@ func TestBrokenLinkInReference(t *testing.T) {
 
 func TestLinkErrorsInSourceOrder(t *testing.T) {
 	f := goodTree()
-	f["plugins/factory-worker/skills/implement/SKILL.md"] = "---\nname: implement\ndescription: d\n---\n\n" +
+	f["skills/implement/SKILL.md"] = "---\nname: implement\ndescription: d\n---\n\n" +
 		"[a]: a.md\n[b]: b.md\n[c]: c.md\n[d]: d.md\n[e]: e.md\n\nSee [f](f.md).\n\n" + doneOutcomes
 	for range 5 {
 		var got []string

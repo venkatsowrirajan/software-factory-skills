@@ -10,6 +10,11 @@
 // pack and tags HEAD only when no task that finished there failed every run
 // at HEAD and no metric got worse by more than its tolerance: one lane's
 // worth, or for blocking findings a band sized from their run-to-run noise.
+//
+//	go run ./tools/release -plugins
+//
+// writes the marketplace plugins' skill links from registry.json's roles
+// instead, and tags nothing.
 package main
 
 import (
@@ -24,6 +29,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/venkatsowrirajan/software-factory-skills/tools/internal/market"
 	"github.com/venkatsowrirajan/software-factory-skills/tools/internal/result"
 )
 
@@ -49,7 +55,15 @@ func main() {
 	flag.BoolVar(&c.Push, "push", true, "push the tag")
 	flag.StringVar(&c.Remote, "remote", "origin", "where to push the tag")
 	showPack := flag.Bool("pack", false, "print the pack key HEAD's eval results carry, and tag nothing")
+	plugins := flag.Bool("plugins", false, "write plugins/*/skills links from registry.json's roles, and tag nothing")
 	flag.Parse()
+	if *plugins {
+		if err := writePlugins(c.Dir); err != nil {
+			fmt.Fprintln(os.Stderr, "release:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *showPack {
 		p, err := result.PackAt(c.Dir, "HEAD")
 		if err != nil {
@@ -63,6 +77,19 @@ func main() {
 		fmt.Fprintln(os.Stderr, "release:", err)
 		os.Exit(1)
 	}
+}
+
+// writePlugins writes the marketplace plugins for the repo at dir.
+func writePlugins(dir string) error {
+	roles, err := market.ReadRoles(dir)
+	if err != nil {
+		return err
+	}
+	want, err := market.Want(roles)
+	if err != nil {
+		return err
+	}
+	return market.Write(dir, want)
 }
 
 func release(c config) error {

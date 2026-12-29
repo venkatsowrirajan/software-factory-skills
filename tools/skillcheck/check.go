@@ -13,11 +13,14 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/venkatsowrirajan/software-factory-skills/tools/internal/market"
 )
 
-// The kernel delivers for both lane plugins. A local rebase is fine:
-// conflict rounds ask for one.
-var lanePlugins = []string{"factory-worker", "factory-reviewer"}
+// The kernel delivers for the lanes these roles load, so their skills must
+// not. A local rebase is fine: conflict rounds ask for one. The captain role
+// may deliver.
+var deliveryRoles = []string{"dev", "review"}
 
 // opts matches a command's global options, like git -C dir, gh --repo o/r or
 // gh -Ro/r. A value is any run of plain and quoted segments.
@@ -64,17 +67,16 @@ type registry struct {
 	Graph json.RawMessage `json:"graph"`
 }
 
-// role is one plugin dir agent-kernel can assemble: the skills it carries.
+// role is one skill set agent-kernel can assemble for a lane or session: the
+// skills it carries.
 type role struct {
 	Skills []string `json:"skills"`
 }
 
 type entry struct {
-	Name    string   `json:"name"`
-	Plugin  string   `json:"plugin"`
-	Mirrors []string `json:"mirrors,omitempty"`
-	Job     string   `json:"job"`
-	Load    string   `json:"load"`
+	Name string `json:"name"`
+	Job  string `json:"job"`
+	Load string `json:"load"`
 	// Source must be present and null: a copied skill is a fork we own.
 	Source json.RawMessage `json:"source"`
 	// Forked marks a skill copied from upstream. NOTICE must credit it once.
@@ -141,10 +143,8 @@ func Check(root string) []error {
 	if err := readJSON(filepath.Join(root, ".claude-plugin", "marketplace.json"), &mkt); err != nil {
 		return []error{err}
 	}
-	plugins := map[string]bool{}
 	versions := map[string][]string{}
 	for _, p := range mkt.Plugins {
-		plugins[p.Name] = true
 		if want := "./plugins/" + p.Name; p.Source != want {
 			bad("marketplace plugin %s: source is %q, want %q", p.Name, p.Source, want)
 		}
@@ -183,14 +183,11 @@ func Check(root string) []error {
 			bad("registry entry with no name")
 			continue
 		}
-		dir := filepath.ToSlash(filepath.Join("plugins", e.Plugin, "skills", e.Name))
+		dir := "skills/" + e.Name
 		if registered[dir] {
 			bad("%s: listed twice", e.Name)
 		}
 		registered[dir] = true
-		if !plugins[e.Plugin] {
-			bad("%s: plugin %q is not in marketplace.json", e.Name, e.Plugin)
-		}
 		if e.Job == "" {
 			bad("%s: no job", e.Name)
 		} else if other, ok := jobs[e.Job]; ok {
@@ -213,21 +210,9 @@ func Check(root string) []error {
 		if e.WritesProse {
 			checkVoiceInvocation(root, dir, e, bad)
 		}
-		for _, plugin := range e.Mirrors {
-			mirrorDir := filepath.ToSlash(filepath.Join("plugins", plugin, "skills", e.Name))
-			if registered[mirrorDir] {
-				bad("%s: listed twice", mirrorDir)
-			}
-			registered[mirrorDir] = true
-			if !plugins[plugin] {
-				bad("%s: mirror plugin %q is not in marketplace.json", e.Name, plugin)
-			}
-			checkSkillFile(root, mirrorDir, e, bad)
-			checkMirror(root, dir, mirrorDir, bad)
-		}
 	}
 
-	dirs, _ := filepath.Glob(filepath.Join(root, "plugins", "*", "skills", "*"))
+	dirs, _ := filepath.Glob(filepath.Join(root, "skills", "*"))
 	for _, d := range dirs {
 		rel, _ := filepath.Rel(root, d)
 		if rel = filepath.ToSlash(rel); !registered[rel] {
@@ -237,9 +222,6 @@ func Check(root string) []error {
 
 	checkNotice(root, reg, bad)
 
-	for _, plugin := range lanePlugins {
-		errs = append(errs, checkDelivery(root, plugin)...)
-	}
 	switch {
 	case reg.Schema == nil:
 		bad("registry.json: no schema; set \"schema\": 1")
@@ -250,8 +232,11 @@ func Check(root string) []error {
 		bad("%v", err)
 	}
 	checkSkillKeys(filepath.Join(root, "registry.json"), bad)
-	checkGraph(root, reg, checkRoles(root, reg, bad), bad)
+	roles := checkRoles(root, reg, bad)
+	checkGraph(root, reg, roles, bad)
 	checkSkillText(root, reg, bad)
+	errs = append(errs, checkDelivery(root, roles)...)
+	checkPlugins(root, mkt, roles, bad)
 
 	errs = append(errs, checkVoiceRules(root)...)
 	errs = append(errs, checkPluginText(root, mkt)...)
@@ -327,7 +312,7 @@ func checkNotice(root string, reg registry, bad func(string, ...any)) {
 
 // checkRoles wants every role's skills and entries registered and in the
 // role, every shipped skill in some role, and every ../ reference in a role's
-// skills to stay inside it, so a plugin dir built from one role is complete.
+// skills to stay inside it, so a skill set built from one role is complete.
 // It returns the decoded roles.
 func checkRoles(root string, reg registry, bad func(string, ...any)) map[string]*role {
 	var roles map[string]*role
@@ -353,8 +338,8 @@ func checkRoles(root string, reg registry, bad func(string, ...any)) map[string]
 	}
 	byName := map[string]entry{}
 	for _, e := range reg.Skills {
-		if other, ok := byName[e.Name]; ok && e.Name != "" {
-			bad("%s: name is in two registry entries, plugins %s and %s", e.Name, other.Plugin, e.Plugin)
+		if _, ok := byName[e.Name]; ok && e.Name != "" {
+			bad("%s: name is in two registry entries", e.Name)
 		}
 		byName[e.Name] = e
 	}
@@ -409,7 +394,7 @@ func checkRoles(root string, reg registry, bad func(string, ...any)) map[string]
 // registered skill to name one in the same role, and no path to leave the
 // skills dir.
 func checkSiblingRefs(root, roleName string, e entry, in map[string]bool, byName map[string]entry, bad func(string, ...any)) {
-	skills := filepath.Join(root, "plugins", e.Plugin, "skills")
+	skills := filepath.Join(root, "skills")
 	_ = filepath.WalkDir(filepath.Join(skills, e.Name), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			bad("%s: %v", e.Name, err)
@@ -552,9 +537,9 @@ func checkDuplicateKeys(path string) error {
 }
 
 // checkVoiceInvocation wants the skill's SKILL.md, or a .md file it names
-// inside the plugin's skills, to invoke write-like-me by bare name.
+// inside skills/, to invoke write-like-me by bare name.
 func checkVoiceInvocation(root, dir string, e entry, bad func(string, ...any)) {
-	skills := filepath.Join(root, "plugins", e.Plugin, "skills") + string(filepath.Separator)
+	skills := filepath.Join(root, "skills") + string(filepath.Separator)
 	body, err := os.ReadFile(filepath.Join(root, dir, "SKILL.md"))
 	if err != nil {
 		return
@@ -590,7 +575,7 @@ func invokesVoice(text []byte) bool {
 
 func checkVoiceRules(root string) []error {
 	var errs []error
-	base := filepath.Join(root, "plugins")
+	base := filepath.Join(root, "skills")
 	err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			errs = append(errs, err)
@@ -601,11 +586,8 @@ func checkVoiceRules(root string) []error {
 			return err
 		}
 		parts := strings.Split(filepath.ToSlash(rel), "/")
-		if len(parts) < 3 || parts[1] != "skills" {
-			return nil
-		}
 		if d.IsDir() {
-			if len(parts) == 3 && parts[2] == "write-like-me" {
+			if len(parts) == 1 && parts[0] == "write-like-me" {
 				return filepath.SkipDir
 			}
 			return nil
@@ -615,10 +597,10 @@ func checkVoiceRules(root string) []error {
 			errs = append(errs, err)
 			return nil
 		}
-		profileBuilder := parts[0] == "factory-captain" && parts[2] == "build-write-like-me"
+		profileBuilder := parts[0] == "build-write-like-me"
 		for i, line := range strings.Split(string(body), "\n") {
 			if voiceRulesRe.MatchString(line) || (!profileBuilder && voiceProfileRe.MatchString(line)) {
-				errs = append(errs, fmt.Errorf("plugins/%s:%d: invoke write-like-me instead of referencing its rules or profile files directly", filepath.ToSlash(rel), i+1))
+				errs = append(errs, fmt.Errorf("skills/%s:%d: invoke write-like-me instead of referencing its rules or profile files directly", filepath.ToSlash(rel), i+1))
 			}
 		}
 		return nil
@@ -629,8 +611,8 @@ func checkVoiceRules(root string) []error {
 	return errs
 }
 
-// checkPluginText rejects personal hidden home dirs like ~/.relay in plugin
-// files, since shared skills take such locations from an env var with an XDG
+// checkPluginText rejects personal hidden home dirs like ~/.relay in skill and
+// plugin files, since shared skills take such locations from an env var with an XDG
 // default. It also rejects plugin-qualified skill names like
 // factory-reviewer:write-like-me, since a skill may load from any plugin dir.
 func checkPluginText(root string, mkt marketplace) []error {
@@ -643,12 +625,12 @@ func checkPluginText(root string, mkt marketplace) []error {
 	if len(names) > 0 {
 		qualifiedRe = regexp.MustCompile(`\b(?:` + strings.Join(names, "|") + `):([\w-]+)`)
 	}
-	err := filepath.WalkDir(filepath.Join(root, "plugins"), func(path string, d fs.DirEntry, err error) error {
+	walk := func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			errs = append(errs, err)
 			return nil
 		}
-		if d.IsDir() {
+		if !d.Type().IsRegular() {
 			return nil
 		}
 		body, err := os.ReadFile(path)
@@ -671,49 +653,13 @@ func checkPluginText(root string, mkt marketplace) []error {
 			}
 		}
 		return nil
-	})
-	if err != nil {
-		errs = append(errs, err)
 	}
-	return errs
-}
-
-func checkMirror(root, canonical, mirror string, bad func(string, ...any)) {
-	files := map[string][]byte{}
-	for i, dir := range []string{canonical, mirror} {
-		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				return nil
-			}
-			rel, err := filepath.Rel(filepath.Join(root, dir), path)
-			if err != nil {
-				return err
-			}
-			body, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			if i == 0 {
-				files[rel] = body
-			} else {
-				want, ok := files[rel]
-				if !ok || !bytes.Equal(body, want) {
-					bad("%s/%s differs from canonical %s", mirror, filepath.ToSlash(rel), canonical)
-				}
-				delete(files, rel)
-			}
-			return nil
-		})
-		if err != nil {
-			bad("%s: %v", dir, err)
+	for _, dir := range []string{"skills", "plugins"} {
+		if err := filepath.WalkDir(filepath.Join(root, dir), walk); err != nil {
+			errs = append(errs, err)
 		}
 	}
-	for rel := range files {
-		bad("%s/%s is missing from mirror of %s", mirror, filepath.ToSlash(rel), canonical)
-	}
+	return errs
 }
 
 func checkSkillFile(root, dir string, e entry, bad func(string, ...any)) {
@@ -762,9 +708,35 @@ func frontmatter(body string) (skillMeta, error) {
 	return m, fmt.Errorf("frontmatter has no closing ---")
 }
 
-func checkDelivery(root, plugin string) []error {
+// checkDelivery wants no skill in a delivery role to push, open a worktree
+// or call gh pr, api or repo. A skill in several such roles is walked once,
+// under the first role that carries it.
+func checkDelivery(root string, roles map[string]*role) []error {
 	var errs []error
-	base := filepath.Join(root, "plugins", plugin)
+	seen := map[string]bool{}
+	for _, roleName := range deliveryRoles {
+		r := roles[roleName]
+		if r == nil {
+			continue
+		}
+		for _, skill := range r.Skills {
+			if seen[skill] || !market.ValidName(skill) {
+				continue
+			}
+			seen[skill] = true
+			errs = append(errs, checkSkillDelivery(root, roleName, skill)...)
+		}
+	}
+	sort.Slice(errs, func(i, j int) bool { return errs[i].Error() < errs[j].Error() })
+	return errs
+}
+
+func checkSkillDelivery(root, roleName, skill string) []error {
+	var errs []error
+	base := filepath.Join(root, "skills", skill)
+	if _, err := os.Lstat(base); os.IsNotExist(err) {
+		return nil // Check already reported the missing SKILL.md.
+	}
 	walkErr := filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			errs = append(errs, err)
@@ -788,7 +760,7 @@ func checkDelivery(root, plugin string) []error {
 				cmd = strings.TrimSuffix(cmd, `\`) + " " + strings.TrimRight(lines[n], "\r")
 			}
 			if m := deliveryRe.FindString(cmd); m != "" {
-				errs = append(errs, fmt.Errorf("%s:%d: %s skills must not deliver (%q)", filepath.ToSlash(rel), start+1, strings.TrimPrefix(plugin, "factory-"), m))
+				errs = append(errs, fmt.Errorf("%s:%d: %s role skills must not deliver (%q)", filepath.ToSlash(rel), start+1, roleName, m))
 			}
 		}
 		return nil
@@ -796,8 +768,31 @@ func checkDelivery(root, plugin string) []error {
 	if walkErr != nil {
 		errs = append(errs, walkErr)
 	}
-	sort.Slice(errs, func(i, j int) bool { return errs[i].Error() < errs[j].Error() })
 	return errs
+}
+
+// checkPlugins wants every marketplace plugin to carry a role, and its
+// plugins/<plugin>/skills to hold exactly that role's links.
+func checkPlugins(root string, mkt marketplace, roles map[string]*role, bad func(string, ...any)) {
+	skills := map[string][]string{}
+	for name, r := range roles {
+		if r != nil {
+			skills[name] = r.Skills
+		}
+	}
+	for _, p := range mkt.Plugins {
+		if _, ok := market.Roles[p.Name]; !ok {
+			bad("marketplace plugin %s carries no role", p.Name)
+		}
+	}
+	want, err := market.Want(skills)
+	if err != nil {
+		bad("%v", err)
+		return
+	}
+	for _, err := range market.Check(root, want) {
+		bad("%v", err)
+	}
 }
 
 func readJSON(path string, v any) error {

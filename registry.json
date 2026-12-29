@@ -4,7 +4,6 @@
   "skills": [
     {
       "name": "implement",
-      "plugin": "factory-worker",
       "job": "write the code and tests for a plan, one green slice at a time",
       "load": "auto",
       "source": null,
@@ -20,7 +19,6 @@
     },
     {
       "name": "simplify",
-      "plugin": "factory-worker",
       "job": "cut complexity from changed code without changing behavior",
       "load": "auto",
       "source": null,
@@ -36,7 +34,6 @@
     },
     {
       "name": "validate",
-      "plugin": "factory-worker",
       "job": "check a change against its success criteria and the repo's gates",
       "load": "auto",
       "source": null,
@@ -45,7 +42,6 @@
     },
     {
       "name": "pr-fix",
-      "plugin": "factory-worker",
       "job": "fix the CI failures and review comments the kernel hands back for an open PR",
       "load": "auto",
       "source": null,
@@ -61,7 +57,6 @@
     },
     {
       "name": "diagnosing-bugs",
-      "plugin": "factory-worker",
       "job": "find the root cause of a hard bug or performance regression",
       "load": "auto",
       "source": null,
@@ -77,7 +72,6 @@
     },
     {
       "name": "gather-evidence",
-      "plugin": "factory-worker",
       "job": "answer a non-bug question with evidence cited from code, logs, metrics and CI runs",
       "load": "auto",
       "source": null,
@@ -91,7 +85,6 @@
     },
     {
       "name": "clarify",
-      "plugin": "factory-captain",
       "job": "turn a vague task into requirements and success criteria",
       "load": "auto",
       "source": null,
@@ -108,7 +101,6 @@
     },
     {
       "name": "plan",
-      "plugin": "factory-captain",
       "job": "turn clarified requirements into an implementation plan",
       "load": "auto",
       "source": null,
@@ -127,7 +119,6 @@
     },
     {
       "name": "review-pr",
-      "plugin": "factory-reviewer",
       "job": "review a PR the user did not write as drafts for the user to post",
       "load": "auto",
       "source": null,
@@ -141,7 +132,6 @@
     },
     {
       "name": "review-core",
-      "plugin": "factory-reviewer",
       "job": "supply the shared review method and neutral findings contract to audience wrappers",
       "load": "internal",
       "source": null,
@@ -153,14 +143,12 @@
     },
     {
       "name": "review-intent",
-      "plugin": "factory-reviewer",
       "job": "check a change against its stated intent and record ask-user findings, coverage and risk for review-core",
       "load": "internal",
       "source": null
     },
     {
       "name": "review",
-      "plugin": "factory-reviewer",
       "job": "review a local code change for the author and report findings without posting",
       "load": "auto",
       "source": null,
@@ -178,7 +166,6 @@
     },
     {
       "name": "grill-me",
-      "plugin": "factory-captain",
       "job": "stress-test the user's plan or idea by interview",
       "load": "typed",
       "source": null,
@@ -193,7 +180,6 @@
     },
     {
       "name": "to-tickets",
-      "plugin": "factory-captain",
       "job": "split a multi-PR plan into tickets with blocking edges, filed locally or in a chosen tracker",
       "load": "auto",
       "source": null,
@@ -209,7 +195,6 @@
     },
     {
       "name": "diagnostic-reasoning",
-      "plugin": "factory-captain",
       "job": "brief a bug investigation and judge its diagnostic report",
       "load": "auto",
       "source": null,
@@ -227,7 +212,6 @@
     },
     {
       "name": "investigate",
-      "plugin": "factory-captain",
       "job": "brief a report-only investigation that is not a bug and judge its report",
       "load": "auto",
       "source": null,
@@ -245,8 +229,6 @@
     },
     {
       "name": "write-like-me",
-      "plugin": "factory-reviewer",
-      "mirrors": ["factory-worker", "factory-captain"],
       "job": "write or check prose in the user's own voice, from their voice profile",
       "load": "auto",
       "source": null,
@@ -254,7 +236,6 @@
     },
     {
       "name": "build-write-like-me",
-      "plugin": "factory-captain",
       "job": "build a user's voice profile from their real writing",
       "load": "auto",
       "source": null,

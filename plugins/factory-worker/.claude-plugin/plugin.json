@@ -1,6 +1,6 @@
 {
   "name": "factory-worker",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Skills agent-kernel loads into dev lanes. They write, test and fix code in the lane's worktree, use the user's voice, and never deliver. Report and review lanes load simplify, validate and gather-evidence from here too.",
   "author": {
     "name": "venkatsowrirajan"
