@@ -238,14 +238,16 @@ func roleTools(name string) map[string]bool {
 // toolPhraseRe matches backticked names written as tools, "the `ruling`
 // tool" or "`approve` or `request_changes` tool", and callPhraseRe names
 // called, "call `submit_task`" or "calls the `add_todo` or `done_todo`".
+// Words may be split by any whitespace, so a phrase wrapped across a line
+// break still matches.
 var (
-	toolPhraseRe = regexp.MustCompile("(" + nameList + ") tools?\\b")
-	callPhraseRe = regexp.MustCompile("(?i)\\bcall(?:s|ed|ing)? (?:the )?(" + nameList + ")")
+	toolPhraseRe = regexp.MustCompile("(" + nameList + `)\s+tools?\b`)
+	callPhraseRe = regexp.MustCompile(`(?i)\bcall(?:s|ed|ing)?\s+(?:the\s+)?(` + nameList + ")")
 	backtickRe   = regexp.MustCompile("`([a-z][a-z_]*)`")
 )
 
 // nameList matches one backticked name or a list of them.
-const nameList = "(?:`[a-z][a-z_]*`(?:,? (?:or|and) |, ))*`[a-z][a-z_]*`"
+const nameList = "(?:`[a-z][a-z_]*`(?:,?\\s+(?:or|and)\\s+|,\\s+))*`[a-z][a-z_]*`"
 
 // checkToolNames wants every kernel tool a skill's files name in backticks
 // to be one some role carrying the skill gets. namedTools says which
@@ -282,12 +284,10 @@ func checkToolNames(root string, reg registry, roles map[string]*role, bad func(
 				return nil
 			}
 			rel, _ := filepath.Rel(root, path)
-			for i, line := range strings.Split(string(src), "\n") {
-				for _, t := range namedTools(line, known) {
-					if !allowed[t] {
-						bad("%s: %s:%d names tool %s, which the kernel contract doesn't list for role %s",
-							e.Name, filepath.ToSlash(rel), i+1, t, strings.Join(carriers, ", "))
-					}
+			for _, t := range namedTools(string(src), known) {
+				if !allowed[t.name] {
+					bad("%s: %s:%d names tool %s, which the kernel contract doesn't list for role %s",
+						e.Name, filepath.ToSlash(rel), t.line, t.name, strings.Join(carriers, ", "))
 				}
 			}
 			return nil
@@ -295,23 +295,43 @@ func checkToolNames(root string, reg registry, roles map[string]*role, bad func(
 	}
 }
 
-// namedTools returns the tools line names, sorted: the backticked names it
-// calls a tool or says to call. A name there counts when the contract lists
-// it for any role, has an underscore like the kernel's tool names, or is a
-// typo of a listed one. So a verdict word like `approve` elsewhere, or "the
-// `gh` tool", isn't a tool, but "the `aprove` tool" is.
-func namedTools(line string, known map[string]bool) []string {
-	named := map[string]bool{}
+// toolName is a tool a skill's text names, and the line its name is on.
+type toolName struct {
+	name string
+	line int
+}
+
+// namedTools returns the tools text names, by line and then name: the
+// backticked names it calls a tool or says to call. A name there counts when
+// the contract lists it for any role, has an underscore like the kernel's
+// tool names, or is a typo of a listed one. So a verdict word like `approve`
+// elsewhere, or "the `gh` tool", isn't a tool, but "the `aprove` tool" is.
+func namedTools(text string, known map[string]bool) []toolName {
+	seen := map[toolName]bool{}
+	var named []toolName
 	for _, re := range []*regexp.Regexp{toolPhraseRe, callPhraseRe} {
-		for _, m := range re.FindAllStringSubmatch(line, -1) {
-			for _, n := range backtickRe.FindAllStringSubmatch(m[1], -1) {
-				if name := n[1]; known[name] || strings.Contains(name, "_") || nearTool(name, known) {
-					named[name] = true
+		for _, m := range re.FindAllStringSubmatchIndex(text, -1) {
+			list := text[m[2]:m[3]]
+			for _, n := range backtickRe.FindAllStringSubmatchIndex(list, -1) {
+				name := list[n[2]:n[3]]
+				if !known[name] && !strings.Contains(name, "_") && !nearTool(name, known) {
+					continue
+				}
+				t := toolName{name, 1 + strings.Count(text[:m[2]+n[2]], "\n")}
+				if !seen[t] {
+					seen[t] = true
+					named = append(named, t)
 				}
 			}
 		}
 	}
-	return sortedKeys(named)
+	sort.Slice(named, func(i, j int) bool {
+		if named[i].line != named[j].line {
+			return named[i].line < named[j].line
+		}
+		return named[i].name < named[j].name
+	})
+	return named
 }
 
 // nearTool says whether name, five letters or more, is within two edits of

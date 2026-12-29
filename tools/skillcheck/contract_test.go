@@ -45,6 +45,10 @@ func TestContractToolNames(t *testing.T) {
 			"names tool request_review, which the kernel contract doesn't list for role dev"},
 		{"unknown tool in a list", review, "Use the `approve`, `request_veto` and `request_changes` tools.",
 			"names tool request_veto, which the kernel contract doesn't list for role review"},
+		{"tool phrase wrapped", implement, "Report it with the `approve`\ntool.",
+			"implement: " + implement + ":13 names tool approve, which the kernel contract doesn't list for role dev"},
+		{"call phrase wrapped", implement, "When it is ready, call\n`submit_task` on it.",
+			"implement: " + implement + ":14 names tool submit_task, which the kernel contract doesn't list for role dev"},
 		{"in a reference", implement + "/../references/x.md", "Call `add_todo`.",
 			"skills/implement/references/x.md:1 names tool add_todo"},
 	}
