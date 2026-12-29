@@ -235,14 +235,17 @@ func roleTools(name string) map[string]bool {
 	return tools
 }
 
-// toolPhraseRe matches backticked names written as tools: "the `ruling`
-// tool", "`approve` or `request_changes` tool". toolWordRe matches a line
-// that speaks of tools or calls at all.
+// toolPhraseRe matches backticked names written as tools, "the `ruling`
+// tool" or "`approve` or `request_changes` tool", and callPhraseRe names
+// called, "call `submit_task`" or "calls the `add_todo` or `done_todo`".
 var (
-	toolPhraseRe = regexp.MustCompile("((?:`[a-z][a-z_]*`(?:,? (?:or|and) |, ))*`[a-z][a-z_]*`) tools?\\b")
+	toolPhraseRe = regexp.MustCompile("(" + nameList + ") tools?\\b")
+	callPhraseRe = regexp.MustCompile("(?i)\\bcall(?:s|ed|ing)? (?:the )?(" + nameList + ")")
 	backtickRe   = regexp.MustCompile("`([a-z][a-z_]*)`")
-	toolWordRe   = regexp.MustCompile(`(?i)\btools?\b|\bcall(?:s|ed|ing)?\b`)
 )
+
+// nameList matches one backticked name or a list of them.
+const nameList = "(?:`[a-z][a-z_]*`(?:,? (?:or|and) |, ))*`[a-z][a-z_]*`"
 
 // checkToolNames wants every kernel tool a skill's files name in backticks
 // to be one some role carrying the skill gets. namedTools says which
@@ -292,27 +295,56 @@ func checkToolNames(root string, reg registry, roles map[string]*role, bad func(
 	}
 }
 
-// namedTools returns the tools line names, sorted. Only a line that says
-// tool or call names one, so a verdict word like `approve` elsewhere isn't
-// a tool. On such a line a backticked name counts when the contract lists it
-// for any role, or when the line calls it a tool and it has an underscore
-// like the kernel's tool names, so "the `gh` tool" isn't one.
+// namedTools returns the tools line names, sorted: the backticked names it
+// calls a tool or says to call. A name there counts when the contract lists
+// it for any role, has an underscore like the kernel's tool names, or is a
+// typo of a listed one. So a verdict word like `approve` elsewhere, or "the
+// `gh` tool", isn't a tool, but "the `aprove` tool" is.
 func namedTools(line string, known map[string]bool) []string {
-	if !toolWordRe.MatchString(line) {
-		return nil
-	}
 	named := map[string]bool{}
-	for _, m := range toolPhraseRe.FindAllStringSubmatch(line, -1) {
-		for _, n := range backtickRe.FindAllStringSubmatch(m[1], -1) {
-			if strings.Contains(n[1], "_") {
-				named[n[1]] = true
+	for _, re := range []*regexp.Regexp{toolPhraseRe, callPhraseRe} {
+		for _, m := range re.FindAllStringSubmatch(line, -1) {
+			for _, n := range backtickRe.FindAllStringSubmatch(m[1], -1) {
+				if name := n[1]; known[name] || strings.Contains(name, "_") || nearTool(name, known) {
+					named[name] = true
+				}
 			}
 		}
 	}
-	for _, n := range backtickRe.FindAllStringSubmatch(line, -1) {
-		if known[n[1]] {
-			named[n[1]] = true
+	return sortedKeys(named)
+}
+
+// nearTool says whether name, five letters or more, is within two edits of
+// a known tool name.
+func nearTool(name string, known map[string]bool) bool {
+	if len(name) < 5 {
+		return false
+	}
+	for k := range known {
+		if editDistance(name, k) <= 2 {
+			return true
 		}
 	}
-	return sortedKeys(named)
+	return false
+}
+
+// editDistance is the Levenshtein distance between a and b.
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
 }
