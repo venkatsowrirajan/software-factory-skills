@@ -48,7 +48,17 @@ func main() {
 	flag.BoolVar(&c.NoBaseline, "no-baseline", false, "tag even though the last tag has no eval result")
 	flag.BoolVar(&c.Push, "push", true, "push the tag")
 	flag.StringVar(&c.Remote, "remote", "origin", "where to push the tag")
+	showPack := flag.Bool("pack", false, "print the pack key HEAD's eval results carry, and tag nothing")
 	flag.Parse()
+	if *showPack {
+		p, err := result.PackAt(c.Dir, "HEAD")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "release:", err)
+			os.Exit(1)
+		}
+		fmt.Println(p)
+		return
+	}
 	if err := release(c); err != nil {
 		fmt.Fprintln(os.Stderr, "release:", err)
 		os.Exit(1)
@@ -78,7 +88,7 @@ func release(c config) error {
 			return fmt.Errorf("skillcheck: %w", err)
 		}
 	}
-	pack, err := git(c.Dir, "rev-parse", "HEAD:plugins/factory-worker")
+	pack, err := result.PackAt(c.Dir, "HEAD")
 	if err != nil {
 		return err
 	}
@@ -93,17 +103,17 @@ func release(c config) error {
 	head := result.ForPack(results, pack, headTasks)
 	if head == nil {
 		for _, r := range results {
-			if why := r.Eligible(); r.Pack == pack && !r.Partial && why != nil && result.SameDefs(r.Defs, headTasks) {
-				return fmt.Errorf("no eval result a release can count for HEAD's pack %s: %v. Run the eval again", pack[:12], why)
+			if why := r.Eligible(); pack.Matches(r.Pack) && !r.Partial && why != nil && result.SameDefs(r.Defs, headTasks) {
+				return fmt.Errorf("no eval result a release can count for HEAD's pack %s: %v. Run the eval again", short(pack), why)
 			}
 		}
-		return fmt.Errorf("no complete eval result in %s for HEAD's pack %s and its %d tasks as they are now: run go run ./tools/eval with no -only, or download the eval workflow's result, and commit it", c.Results, pack[:12], len(headTasks))
+		return fmt.Errorf("no complete eval result in %s for HEAD's pack %s and its %d tasks as they are now: run go run ./tools/eval with no -only, or download the eval workflow's result, and commit it", c.Results, short(pack), len(headTasks))
 	}
 
 	var base *result.Result
 	compare := true
 	if prev != "" {
-		basePack, err := git(c.Dir, "rev-parse", prev+":plugins/factory-worker")
+		basePack, err := result.PackAt(c.Dir, prev)
 		if err != nil {
 			return err
 		}
@@ -124,13 +134,13 @@ func release(c config) error {
 			base, compare = nil, false
 		case len(tagResults) == 0:
 			return fmt.Errorf("%s predates the evals (no %s in its tree): pass -no-baseline to tag the first release that has them", prev, c.Results)
-		case basePack == pack:
+		case basePack.Same(pack):
 			fmt.Fprintf(c.Out, "same pack as %s, the worker skills didn't change, so there is nothing to compare\n", prev)
 			base, compare = nil, false
 		case !result.SameDefs(baseTasks, headTasks):
 			return fmt.Errorf("the eval tasks changed since %s (added, removed, or a brief, check or fixture edited), so its result doesn't compare with HEAD's: pass -no-baseline to tag anyway", prev)
 		case base == nil:
-			return fmt.Errorf("%s has no complete eval result for its pack %s in its tree, so there is nothing to compare with: pass -no-baseline to tag anyway", prev, basePack[:12])
+			return fmt.Errorf("%s has no complete eval result for its pack %s in its tree, so there is nothing to compare with: pass -no-baseline to tag anyway", prev, short(basePack))
 		default:
 			fmt.Fprintf(c.Out, "comparing %s (%s) with HEAD (%s)\n", prev, base.Version, head.Version)
 		}
@@ -199,6 +209,11 @@ func checkVersions(dir, want string) error {
 		return fmt.Errorf("plugin versions must be %s to tag v%s, so installs pick up the release: %s. Bump them in a commit first", want, want, strings.Join(wrong, ", "))
 	}
 	return nil
+}
+
+// short is the first 12 characters of the key p's results carry.
+func short(p result.Pack) string {
+	return p.String()[:12]
 }
 
 // resultsAt reads the results committed under dir in ref's tree.

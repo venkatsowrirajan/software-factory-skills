@@ -13,8 +13,9 @@ import (
 )
 
 // Result is one eval run, saved as evals/results/<label>.json. Pack is the
-// git tree of plugins/factory-worker the run loaded, which is what a release
-// matches it on.
+// hash of the dev role's skill set the run loaded (see SkillSetAt), which is
+// what a release matches it on. Results from before that hash carry the git
+// tree of plugins/factory-worker instead, and Pack.Matches takes both.
 type Result struct {
 	Version string            `json:"version"`
 	Commit  string            `json:"commit"`
@@ -233,10 +234,10 @@ func LoadDir(dir string) ([]*Result, error) {
 // taking the newest run of each harness. Runs that aren't Eligible and runs
 // of other tasks, or of these tasks as they were before an edit, don't
 // count. It returns nil when none fits.
-func ForPack(rs []*Result, pack string, defs map[string]Def) *Result {
+func ForPack(rs []*Result, pack Pack, defs map[string]Def) *Result {
 	var out *Result
 	for _, r := range rs {
-		if r.Pack != pack || r.Eligible() != nil || !SameDefs(r.Defs, defs) {
+		if !pack.Matches(r.Pack) || r.Eligible() != nil || !SameDefs(r.Defs, defs) {
 			continue
 		}
 		if out == nil {
@@ -249,7 +250,7 @@ func ForPack(rs []*Result, pack string, defs map[string]Def) *Result {
 			}
 		}
 		if r.Date > out.Date {
-			out.Version, out.Commit, out.Date, out.Tasks = r.Version, r.Commit, r.Date, r.Tasks
+			out.Version, out.Commit, out.Pack, out.Date, out.Tasks = r.Version, r.Commit, r.Pack, r.Date, r.Tasks
 		}
 	}
 	return out

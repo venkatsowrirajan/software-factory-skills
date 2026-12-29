@@ -78,7 +78,7 @@ func RunContext(ctx context.Context, cfg Config) (*result.Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if out, err := gitOut(root, "status", "--porcelain", "--", "plugins", "evals/tasks", "evals/fixtures"); err != nil {
+	if out, err := gitOut(root, "status", "--porcelain", "--", "registry.json", "plugins", "skills", "evals/tasks", "evals/fixtures"); err != nil {
 		return nil, err
 	} else if out != "" {
 		return nil, fmt.Errorf("commit or stash these first, since a result is keyed to the committed pack:\n%s", out)
@@ -87,7 +87,7 @@ func RunContext(ctx context.Context, cfg Config) (*result.Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	pack, err := gitOut(root, "rev-parse", "HEAD:plugins/factory-worker")
+	pack, err := result.SkillSetAt(root, "HEAD")
 	if err != nil {
 		return nil, err
 	}

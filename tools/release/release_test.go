@@ -33,6 +33,7 @@ func repo(t *testing.T) string {
 	}
 	dir := t.TempDir()
 	run(t, dir, "init", "-q", "-b", "main")
+	write(t, dir, "registry.json", `{"schema": 1, "skills": [{"name": "a", "plugin": "factory-worker"}], "roles": {"dev": {"skills": ["a"]}}}`+"\n")
 	write(t, dir, "plugins/factory-worker/skills/a/SKILL.md", "one\n")
 	write(t, dir, "evals/fixtures/f.bundle", "one\n")
 	write(t, dir, "evals/tasks/t1/task.json", `{"id":"t1","fixture":"evals/fixtures/f.bundle","task":"do t1"}`+"\n")
@@ -89,12 +90,21 @@ func addRun(t *testing.T, dir, label string, s *result.Score, partial bool, task
 	for _, id := range tasks {
 		defs[id] = all[id]
 	}
-	r := &result.Result{Version: label, Pack: run(t, dir, "rev-parse", "HEAD:plugins/factory-worker"),
+	r := &result.Result{Version: label, Pack: packAt(t, dir, "HEAD").String(),
 		Date: "2026-01-01T00:00:00Z", Tasks: tasks, Defs: defs, Partial: partial, Harness: map[string]*result.Score{"copilot": s}}
 	if err := result.Write(filepath.Join(dir, "evals/results", label+".json"), r); err != nil {
 		t.Fatal(err)
 	}
 	commit(t, dir, "result "+label)
+}
+
+func packAt(t *testing.T, dir, ref string) result.Pack {
+	t.Helper()
+	p, err := result.PackAt(dir, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 func cfg(dir, tag string) config {
@@ -256,7 +266,7 @@ func TestReleaseReadsTheBaselineFromTheTag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &result.Result{Version: "a", Pack: run(t, dir, "rev-parse", "v0.1.0:plugins/factory-worker"), Date: "2026-06-01T00:00:00Z",
+	r := &result.Result{Version: "a", Pack: packAt(t, dir, "v0.1.0").String(), Date: "2026-06-01T00:00:00Z",
 		Tasks: []string{"t1", "t2"}, Defs: defs, Harness: map[string]*result.Score{"copilot": soft}}
 	if err := os.WriteFile(filepath.Join(dir, "evals/results/a.json"), mustJSON(t, r), 0o644); err != nil {
 		t.Fatal(err)
@@ -455,4 +465,61 @@ func TestReleaseRerunsDecideATaskFailure(t *testing.T) {
 			t.Fatalf("output:\n%s", out)
 		}
 	})
+}
+
+// legacyBaseline tags v0.1.0 with a result keyed on the worker tree, as
+// results were before the skill set hash.
+func legacyBaseline(t *testing.T) string {
+	t.Helper()
+	dir := repo(t)
+	addResult(t, dir, "a", score())
+	path := filepath.Join(dir, "evals/results/a.json")
+	r, err := result.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Pack = run(t, dir, "rev-parse", "HEAD:plugins/factory-worker")
+	if err := os.WriteFile(path, mustJSON(t, r), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commit(t, dir, "key the result on the worker tree")
+	tag(t, dir, "v0.1.0")
+	return dir
+}
+
+func TestReleaseComparesWithAResultKeyedOnTheWorkerTree(t *testing.T) {
+	dir := legacyBaseline(t)
+	write(t, dir, "plugins/factory-worker/skills/a/SKILL.md", "two\n")
+	commit(t, dir, "worse skill")
+	bad := score()
+	bad.FirstPasses = 0
+	addResult(t, dir, "b", bad)
+	if err := release(cfg(dir, "v0.2.0")); err == nil || !strings.Contains(err.Error(), "regression") {
+		t.Fatalf("want the old result to catch the regression, got %v", err)
+	}
+
+	addResult(t, dir, "b", score())
+	c := cfg(dir, "v0.2.0")
+	if err := release(c); err != nil {
+		t.Fatal(err)
+	}
+	if out := c.Out.(*bytes.Buffer).String(); !strings.Contains(out, "comparing v0.1.0") {
+		t.Fatalf("output:\n%s", out)
+	}
+}
+
+func TestReleaseSeesAMoveToTheFlatLayoutAsTheSamePack(t *testing.T) {
+	dir := legacyBaseline(t)
+	write(t, dir, "skills/a/SKILL.md", "one\n")
+	run(t, dir, "rm", "-q", "-r", "plugins/factory-worker/skills")
+	write(t, dir, "registry.json", `{"schema": 1, "skills": [{"name": "a"}], "roles": {"dev": {"skills": ["a"]}}}`+"\n")
+	commit(t, dir, "flatten")
+	addResult(t, dir, "b", score())
+	c := cfg(dir, "v0.2.0")
+	if err := release(c); err != nil {
+		t.Fatal(err)
+	}
+	if out := c.Out.(*bytes.Buffer).String(); !strings.Contains(out, "same pack as v0.1.0") {
+		t.Fatalf("output:\n%s", out)
+	}
 }

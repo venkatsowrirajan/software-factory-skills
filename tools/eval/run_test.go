@@ -178,6 +178,7 @@ func packRepo(t *testing.T, titles ...string) string {
 	git(t, fx, "add", "-A")
 	git(t, fx, "commit", "-qm", "fixture")
 	write(t, filepath.Join(root, "plugins", "factory-worker", "skills", "implement", "SKILL.md"), "---\nname: implement\ndescription: d\n---\n")
+	write(t, filepath.Join(root, "registry.json"), `{"schema": 1, "skills": [{"name": "implement", "plugin": "factory-worker"}], "roles": {"dev": {"skills": ["implement"]}}}`+"\n")
 	write(t, filepath.Join(root, ".gitignore"), "evals/.work/\n")
 	os.MkdirAll(filepath.Join(root, "evals", "fixtures"), 0o755)
 	git(t, fx, "bundle", "create", filepath.Join(root, "evals", "fixtures", "fx.bundle"), "--all")
@@ -297,7 +298,10 @@ func TestRunIssuesTheSequenceAndWritesTheResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pack := git(t, root, "rev-parse", "HEAD:plugins/factory-worker")
+	pack, err := result.SkillSetAt(root, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := got.Harness["copilot"]
 	if got.Version != "test" || got.Commit != head || got.Pack != pack || !reflect.DeepEqual(got.Tasks, []string{"asks", "quick", "slow"}) ||
 		s == nil || len(got.Harness) != 1 {
@@ -366,10 +370,12 @@ func TestRunBothHarnessesAndBlockedLane(t *testing.T) {
 
 func TestRunRefusesUncommittedSkills(t *testing.T) {
 	fakePath(t)
-	root := packRepo(t, "quick")
-	write(t, filepath.Join(root, "plugins", "factory-worker", "skills", "implement", "SKILL.md"), "changed\n")
-	if _, err := Run(testConfig(root)); err == nil || !strings.Contains(err.Error(), "commit") {
-		t.Fatalf("want a refusal to run uncommitted skills, got %v", err)
+	for _, path := range []string{"plugins/factory-worker/skills/implement/SKILL.md", "registry.json", "skills/implement/SKILL.md"} {
+		root := packRepo(t, "quick")
+		write(t, filepath.Join(root, path), "changed\n")
+		if _, err := Run(testConfig(root)); err == nil || !strings.Contains(err.Error(), "commit") {
+			t.Fatalf("%s: want a refusal to run uncommitted skills, got %v", path, err)
+		}
 	}
 }
 
