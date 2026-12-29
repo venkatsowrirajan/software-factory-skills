@@ -33,7 +33,9 @@ type kernelContract struct {
 	} `json:"roles"`
 	Starts []struct {
 		Context  string   `json:"context"`
+		Lane     string   `json:"lane"`
 		Triggers []string `json:"triggers"`
+		Skill    string   `json:"skill"`
 	} `json:"starts"`
 	Graph struct {
 		Version    int             `json:"version"`
@@ -71,9 +73,9 @@ var kernel = func() kernelContract {
 const captainRole = "captain"
 
 // checkContract holds the pack to the kernel's contract: registry.json's
-// graph matches the graph v1 schema, every start trigger the kernel names
-// starts an entry skill, and every kernel tool a skill names is one the roles
-// that carry it get. graphOK says checkGraph found no problem. When it found
+// graph matches the graph v1 schema, every start context starts the skill
+// the kernel starts it with, and every kernel tool a skill names is one the
+// roles that carry it get. graphOK says checkGraph found no problem. When it found
 // one, the schema would only repeat it less clearly.
 func checkContract(root string, reg registry, roles map[string]*role, graphOK bool, bad func(string, ...any)) {
 	if raw, err := os.ReadFile(filepath.Join(root, "registry.json")); err == nil && graphOK {
@@ -81,20 +83,55 @@ func checkContract(root string, reg registry, roles map[string]*role, graphOK bo
 			bad("registry.json: fails the kernel's graph v1 schema: %v", err)
 		}
 	}
+	checkStarts(reg, roles, bad)
+	checkToolNames(root, reg, roles, bad)
+}
+
+// checkStarts wants the skill the kernel starts each start context with to
+// be registered, in a role the context's lane kind loads, and an entry on
+// every trigger the contract gives the context. checkEntry already refuses
+// a trigger on two entries, so a trigger on the wrong skill fails here.
+func checkStarts(reg registry, roles map[string]*role, bad func(string, ...any)) {
 	for _, s := range kernel.Starts {
-		for _, t := range s.Triggers {
-			var starts []string
-			for _, e := range reg.Skills {
-				if e.Entry != nil && slices.Contains(e.Entry.On, t) {
-					starts = append(starts, e.Name)
-				}
-			}
-			if len(starts) == 0 { // checkEntry reports a trigger on two entries
-				bad("kernel start %s: no entry skill starts on trigger %s", s.Context, t)
+		var e *entry
+		for i := range reg.Skills {
+			if reg.Skills[i].Name == s.Skill {
+				e = &reg.Skills[i]
 			}
 		}
+		if e == nil {
+			bad("kernel start %s: the kernel starts %s, which is not registered", s.Context, s.Skill)
+			continue
+		}
+		var laneRoles []string
+		inRole := false
+		for _, r := range kernel.Roles {
+			if slices.Contains(r.Lanes, s.Lane) {
+				laneRoles = append(laneRoles, r.Role)
+				if pr := roles[r.Role]; pr != nil && slices.Contains(pr.Skills, s.Skill) {
+					inRole = true
+				}
+			}
+		}
+		if !inRole {
+			bad("kernel start %s: %s is in no role a %s lane loads (%s)", s.Context, s.Skill, s.Lane, strings.Join(laneRoles, ", "))
+		}
+		for _, t := range s.Triggers {
+			if e.Entry != nil && slices.Contains(e.Entry.On, t) {
+				continue
+			}
+			var others []string
+			for _, o := range reg.Skills {
+				if o.Entry != nil && slices.Contains(o.Entry.On, t) {
+					others = append(others, o.Name)
+				}
+			}
+			if len(others) == 0 {
+				others = []string{"no skill"}
+			}
+			bad("kernel start %s: trigger %s starts %s, but the kernel starts %s", s.Context, t, strings.Join(others, ", "), s.Skill)
+		}
 	}
-	checkToolNames(root, reg, roles, bad)
 }
 
 // validateJSON checks doc the way the contract says a pack checks a document
@@ -199,15 +236,17 @@ func roleTools(name string) map[string]bool {
 }
 
 // toolPhraseRe matches backticked names written as tools: "the `ruling`
-// tool", "`approve` or `request_changes` tool".
+// tool", "`approve` or `request_changes` tool". toolWordRe matches a line
+// that speaks of tools or calls at all.
 var (
 	toolPhraseRe = regexp.MustCompile("((?:`[a-z][a-z_]*`(?:,? (?:or|and) |, ))*`[a-z][a-z_]*`) tools?\\b")
 	backtickRe   = regexp.MustCompile("`([a-z][a-z_]*)`")
+	toolWordRe   = regexp.MustCompile(`(?i)\btools?\b|\bcall(?:s|ed|ing)?\b`)
 )
 
 // checkToolNames wants every kernel tool a skill's files name in backticks
-// to be one some role carrying the skill gets. A backticked name counts as a
-// tool when the text calls it a tool or the contract lists it for any role.
+// to be one some role carrying the skill gets. namedTools says which
+// backticked names count as tools.
 func checkToolNames(root string, reg registry, roles map[string]*role, bad func(string, ...any)) {
 	known := roleTools(captainRole)
 	for _, r := range kernel.Roles {
@@ -255,13 +294,21 @@ func checkToolNames(root string, reg registry, roles map[string]*role, bad func(
 	}
 }
 
-// namedTools returns the tools line names, sorted: backticked names the line
-// calls a tool, and backticked names in known.
+// namedTools returns the tools line names, sorted. Only a line that says
+// tool or call names one, so a verdict word like `approve` elsewhere isn't
+// a tool. On such a line a backticked name counts when the contract lists it
+// for any role, or when the line calls it a tool and it has an underscore
+// like the kernel's tool names, so "the `gh` tool" isn't one.
 func namedTools(line string, known map[string]bool) []string {
+	if !toolWordRe.MatchString(line) {
+		return nil
+	}
 	named := map[string]bool{}
 	for _, m := range toolPhraseRe.FindAllStringSubmatch(line, -1) {
 		for _, n := range backtickRe.FindAllStringSubmatch(m[1], -1) {
-			named[n[1]] = true
+			if strings.Contains(n[1], "_") {
+				named[n[1]] = true
+			}
 		}
 	}
 	for _, n := range backtickRe.FindAllStringSubmatch(line, -1) {

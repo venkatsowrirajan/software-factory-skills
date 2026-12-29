@@ -13,14 +13,18 @@ import (
 
 const goodRegistry = `{"schema":1,"skills":[
  {"name":"implement","job":"write code","load":"auto","source":null,"forked":true,
-  "entry":{"on":["clear_change","pr_review_comments","pr_ci_failure","pr_conflict","pr_review"]},"next":[{"to":"review","default":true},{"to":"end"}],"outcomes":["done"]},
+  "entry":{"on":["clear_change"]},"next":[{"to":"review","default":true},{"to":"end"}],"outcomes":["done"]},
+ {"name":"pr-fix","job":"fix a delivered PR","load":"auto","source":null,
+  "entry":{"on":["pr_review_comments","pr_ci_failure","pr_conflict"]},"next":[{"to":"end"}],"outcomes":["done"]},
+ {"name":"review-pr","job":"review a PR","load":"auto","source":null,
+  "entry":{"on":["pr_review"]},"next":[{"to":"end"}],"outcomes":["done"]},
  {"name":"grill-me","job":"grill the user","load":"typed","source":null,
   "entry":{"on":["idea"]},"next":[{"to":"implement","default":true},{"to":"end"}],"outcomes":["done"]},
  {"name":"review","job":"review local code","load":"auto","source":null,
   "next":[{"to":"end","on":"approve"},{"to":"implement","on":"changes"}],"outcomes":["approve","changes"]}
 ],"graph":{"version":1,"limit":4,"on_limit":"ask_user"},"roles":{
- "dev":{"skills":["implement"]},
- "review":{"skills":["review"]},
+ "dev":{"skills":["implement","pr-fix"]},
+ "review":{"skills":["review","review-pr"]},
  "captain":{"skills":["grill-me"]}
 }}`
 
@@ -57,7 +61,9 @@ func goodTree() map[string]string {
 		"skills/review/SKILL.md":                              "---\nname: review\ndescription: d\n---\nReview locally.\n\n" + reviewOutcomes,
 		"skills/implement/SKILL.md": "---\nname: implement\ndescription: d\n---\n\nWrite code. Merge unrelated concerns? No.\n" +
 			"Run `git merge-base HEAD origin/main`, then `git rebase origin/main`. Pushing is the kernel's job.\n\n" + doneOutcomes,
-		"skills/grill-me/SKILL.md": "---\nname: grill-me\ndescription: d\ndisable-model-invocation: true\n---\n\nAsk. Then git push is fine here.\n\n" + doneOutcomes,
+		"skills/pr-fix/SKILL.md":    "---\nname: pr-fix\ndescription: d\n---\nFix the PR.\n\n" + doneOutcomes,
+		"skills/review-pr/SKILL.md": "---\nname: review-pr\ndescription: d\n---\nReview the PR.\n\n" + doneOutcomes,
+		"skills/grill-me/SKILL.md":  "---\nname: grill-me\ndescription: d\ndisable-model-invocation: true\n---\n\nAsk. Then git push is fine here.\n\n" + doneOutcomes,
 	}
 }
 
@@ -142,7 +148,7 @@ func TestProblems(t *testing.T) {
 			f["skills/review/agents/extra.md"] = "Run git push.\n"
 		}, `skills/review/agents/extra.md:1: review role skills must not deliver ("git push")`},
 		{"captain skill moved into a lane role", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["review"]`, `"skills":["review","grill-me"]`, 1)
+			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["review","review-pr"]`, `"skills":["review","review-pr","grill-me"]`, 1)
 		}, `skills/grill-me/SKILL.md:7: review role skills must not deliver ("git push")`},
 		{"git push with global options", func(f map[string]string) {
 			f["skills/implement/SKILL.md"] += "Then `git -C . push origin HEAD`.\n"
@@ -263,7 +269,7 @@ func TestProblems(t *testing.T) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"schema":1,`, `"Schema":7,"schema":1,`, 1)
 		}, `registry.json: keys "Schema" and "schema" match case-insensitively`},
 		{"role keys differing by case", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement"]`, `"skills":["implement"],"Skills":["review"]`, 1)
+			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement","pr-fix"]`, `"skills":["implement","pr-fix"],"Skills":["review"]`, 1)
 		}, `registry.json: keys "skills" and "Skills" match case-insensitively`},
 		{"top-level keys matching by Unicode folding", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"schema":1,`, `"ſchema":7,"schema":1,`, 1)
@@ -280,8 +286,8 @@ func TestProblems(t *testing.T) {
 			f["skills/review/SKILL.md"] = "---\nname: review\ndescription: d\n---\n"
 		}, "review: name is in two registry entries"},
 		{"prose skill in a role without the voice skill", func(f map[string]string) {
-			f["registry.json"] = withVoice(strings.Replace(goodRegistry, `"name":"review",`, `"name":"review","writes_prose":true,`, 1))
-			f["registry.json"] = strings.Replace(f["registry.json"], `"skills":["implement"]`, `"skills":["implement","write-like-me"]`, 1)
+			f["registry.json"] = withVoice(strings.Replace(goodRegistry, `"name":"review"`, `"name":"review","writes_prose":true`, 1))
+			f["registry.json"] = strings.Replace(f["registry.json"], `"skills":["implement","pr-fix"]`, `"skills":["implement","pr-fix","write-like-me"]`, 1)
 			f[voiceSkill] = voiceSkillMD
 			f["skills/review/SKILL.md"] += "Invoke `write-like-me` for replies.\n"
 		}, "role review: review writes prose but the role lacks write-like-me"},
@@ -292,13 +298,13 @@ func TestProblems(t *testing.T) {
 			f["registry.json"] = goodRegistry[:strings.Index(goodRegistry, `,"roles"`)] + "}"
 		}, "registry.json: no roles"},
 		{"role skill not registered", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement"]`, `"skills":["implement","stow"]`, 1)
+			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement","pr-fix"]`, `"skills":["implement","pr-fix","stow"]`, 1)
 		}, "role dev: skill stow is not in the registry"},
 		{"empty role", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["grill-me"]`, `"skills":[]`, 1)
 		}, "role captain: no skills"},
 		{"role skill listed twice", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement"]`, `"skills":["implement","implement"]`, 1)
+			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement","pr-fix"]`, `"skills":["implement","pr-fix","implement"]`, 1)
 		}, "role dev: skill implement listed twice"},
 		{"skill in no role", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"skills":[`, `"skills":[
@@ -309,7 +315,7 @@ func TestProblems(t *testing.T) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"name":"grill-me",`, `"name":"grill-me","unshipped":true,`, 1)
 		}, "role captain: skill grill-me is marked unshipped"},
 		{"unknown role field", func(f map[string]string) {
-			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement"]`, `"skills":["implement"],"entry":{"dev":"implement"}`, 1)
+			f["registry.json"] = strings.Replace(goodRegistry, `"skills":["implement","pr-fix"]`, `"skills":["implement","pr-fix"],"entry":{"dev":"implement"}`, 1)
 		}, `registry.json: roles: json: unknown field "entry"`},
 		{"roles differing by case", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"roles":{`, `"roles":{"Dev":{"skills":["implement"]},`, 1)
@@ -325,7 +331,7 @@ func TestProblems(t *testing.T) {
 		}, `grill-me/SKILL.md:12: plugin-qualified skill name "factory-captain:stow"; use the bare name "stow"`},
 		{"plugin key in a registry entry", func(f map[string]string) {
 			f["registry.json"] = strings.Replace(goodRegistry, `"name":"grill-me",`, `"name":"grill-me","plugin":"factory-captain",`, 1)
-		}, `registry.json: skills[1]: json: unknown field "plugin"`},
+		}, `registry.json: skills[3]: json: unknown field "plugin"`},
 		{"skill dir copied into a plugin", func(f map[string]string) {
 			f["plugins/factory-worker/skills/implement/SKILL.md"] = f["skills/implement/SKILL.md"]
 		}, "plugins/factory-worker/skills/implement is not a symlink: skills live in skills/<name>"},
@@ -386,7 +392,7 @@ func TestInternalSkill(t *testing.T) {
 // reported, as after a role edit without go run ./tools/release -plugins.
 func TestStalePluginLinks(t *testing.T) {
 	root := writeTree(t, goodTree())
-	reg := strings.Replace(goodRegistry, `"skills":["review"]`, `"skills":["review","implement"]`, 1)
+	reg := strings.Replace(goodRegistry, `"skills":["review","review-pr"]`, `"skills":["review","review-pr","implement"]`, 1)
 	if err := os.WriteFile(filepath.Join(root, "registry.json"), []byte(reg), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -506,8 +512,8 @@ func TestRepoPasses(t *testing.T) {
 }
 
 func TestProseSkillsInvokeVoice(t *testing.T) {
-	marked := strings.Replace(goodRegistry, `"name":"review",`, `"name":"review","writes_prose":true,"calls":["write-like-me"],`, 1)
-	marked = strings.Replace(withVoice(marked), `"skills":["review"]`, `"skills":["review","write-like-me"]`, 1)
+	marked := strings.Replace(goodRegistry, `"name":"review"`, `"name":"review","writes_prose":true,"calls":["write-like-me"]`, 1)
+	marked = strings.Replace(withVoice(marked), `"skills":["review","review-pr"]`, `"skills":["review","review-pr","write-like-me"]`, 1)
 	skill := "skills/review/SKILL.md"
 	head := "---\nname: review\ndescription: d\n---\n" + reviewOutcomes + "\n"
 	for _, tc := range []struct {
@@ -544,13 +550,6 @@ func TestProseSkillsInvokeVoice(t *testing.T) {
 			for p, body := range tc.files {
 				files[p] = body
 			}
-			// The sibling skill dir needs a registry entry to pass the other rules.
-			if _, ok := tc.files["skills/review-pr/references/voice.md"]; ok {
-				files["registry.json"] = strings.Replace(marked, `"skills":[`, `"skills":[
- {"name":"review-pr","job":"review others","load":"auto","source":null,"entry":{"on":["question"]},"next":[{"to":"end"}],"outcomes":["done"]},`, 1)
-				files["registry.json"] = strings.Replace(files["registry.json"], `"skills":["review","write-like-me"]`, `"skills":["review","write-like-me","review-pr"]`, 1)
-				files["skills/review-pr/SKILL.md"] = "---\nname: review-pr\ndescription: d\n---\n" + doneOutcomes
-			}
 			errs := Check(writeTree(t, files))
 			if tc.valid {
 				if len(errs) != 0 {
@@ -576,19 +575,19 @@ func TestRoleSiblingRefs(t *testing.T) {
 		name, registry, line, want string
 		refs                       string // body of review/references/x.md, if any
 	}{
-		{"core in role", strings.Replace(reg, `"skills":["review"]`, `"skills":["review","review-core"]`, 1),
+		{"core in role", strings.Replace(reg, `"skills":["review","review-pr"]`, `"skills":["review","review-pr","review-core"]`, 1),
 			"Read `../review-core/SKILL.md`.\n", "", ""},
 		{"core left out", reg,
 			"Read `../review-core/SKILL.md`.\n", "review/SKILL.md:5: ../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
 		// Paths resolve from the file that holds them. Read from the skill dir
 		// instead, both of these would leave review.
-		{name: "own dir via parent", registry: strings.Replace(reg, `"skills":["review"]`, `"skills":["review","review-core"]`, 1), line: "Read `references/x.md`.\n",
+		{name: "own dir via parent", registry: strings.Replace(reg, `"skills":["review","review-pr"]`, `"skills":["review","review-pr","review-core"]`, 1), line: "Read `references/x.md`.\n",
 			refs: "Back to `../SKILL.md` and `../../review/SKILL.md`.\n"},
 		{"dot prefix", reg,
 			"Read `./../review-core/SKILL.md`.\n", "review/SKILL.md:5: ./../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
 		{"subdir prefix", reg,
 			"Read `references/../../review-core/SKILL.md`.\n", "review/SKILL.md:5: references/../../review-core/SKILL.md points at skill review-core, which is not in role review", ""},
-		{"path that is not a skill", strings.Replace(reg, `"skills":["review"]`, `"skills":["review","review-core"]`, 1),
+		{"path that is not a skill", strings.Replace(reg, `"skills":["review","review-pr"]`, `"skills":["review","review-pr","review-core"]`, 1),
 			"Clone upstream into `../upstream-repo` and diff it.\n", "", ""},
 		{"bold path", reg,
 			"Read **../review-core/SKILL.md** first.\n", "review/SKILL.md:5: ../review-core/SKILL.md points at skill review-core, which is not in role review", ""},

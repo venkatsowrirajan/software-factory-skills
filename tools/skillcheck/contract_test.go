@@ -32,14 +32,16 @@ func TestContractToolNames(t *testing.T) {
 		{"backticked word that is no tool", implement, "The verdict is `pass` or `done`.", ""},
 		{"captain tool in a dev skill", implement, "Then call `submit_task`.",
 			"implement: " + implement + ":13 names tool submit_task, which the kernel contract doesn't list for role dev"},
-		{"review tool in a dev skill", implement, "Report it with `approve`.",
+		{"verdict word in a dev skill", implement, "The verdict is `approve` or `request_changes`.", ""},
+		{"other tool in a dev skill", implement, "Use the `gh` tool or the `go_vet` command.", ""},
+		{"review tool in a dev skill", implement, "Report it with the `approve` tool.",
 			"names tool approve, which the kernel contract doesn't list for role dev"},
 		{"worker tool in a captain skill", grill, "Then call `ruling`.",
 			"grill-me: " + grill + ":13 names tool ruling, which the kernel contract doesn't list for role captain"},
 		{"unknown tool", implement, "Use the `request_review` tool.",
 			"names tool request_review, which the kernel contract doesn't list for role dev"},
-		{"unknown tool in a list", review, "Use the `approve`, `veto` and `request_changes` tools.",
-			"names tool veto, which the kernel contract doesn't list for role review"},
+		{"unknown tool in a list", review, "Use the `approve`, `request_veto` and `request_changes` tools.",
+			"names tool request_veto, which the kernel contract doesn't list for role review"},
 		{"in a reference", implement + "/../references/x.md", "Call `add_todo`.",
 			"skills/implement/references/x.md:1 names tool add_todo"},
 	}
@@ -67,13 +69,45 @@ func TestContractToolNames(t *testing.T) {
 	}
 }
 
-func TestContractStartTriggers(t *testing.T) {
-	files := goodTree()
-	files["registry.json"] = strings.Replace(goodRegistry, `"pr_conflict",`, ``, 1)
-	errs := Check(writeTree(t, files))
-	want := "kernel start dev.follow: no entry skill starts on trigger pr_conflict"
-	if len(errs) != 1 || errs[0].Error() != want {
-		t.Fatalf("want only %q, got %v", want, errs)
+func TestContractStarts(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(map[string]string)
+		want []string
+	}{
+		{"trigger on no skill", func(f map[string]string) {
+			f["registry.json"] = strings.Replace(goodRegistry, `"pr_ci_failure","pr_conflict"`, `"pr_ci_failure"`, 1)
+		}, []string{"kernel start dev.follow: trigger pr_conflict starts no skill, but the kernel starts pr-fix"}},
+		{"trigger on the wrong skill", func(f map[string]string) {
+			reg := strings.Replace(goodRegistry, `"pr_ci_failure","pr_conflict"`, `"pr_conflict"`, 1)
+			f["registry.json"] = strings.Replace(reg, `"on":["clear_change"]`, `"on":["clear_change","pr_ci_failure"]`, 1)
+		}, []string{"kernel start dev.follow: trigger pr_ci_failure starts implement, but the kernel starts pr-fix"}},
+		{"start skill missing", func(f map[string]string) {
+			reg := strings.Replace(goodRegistry, `"name":"review-pr"`, `"name":"pr-review"`, 1)
+			f["registry.json"] = strings.Replace(reg, `"review","review-pr"`, `"review","pr-review"`, 1)
+			f["skills/pr-review/SKILL.md"] = strings.Replace(f["skills/review-pr/SKILL.md"], "review-pr", "pr-review", 1)
+			delete(f, "skills/review-pr/SKILL.md")
+		}, []string{"kernel start report.pr: the kernel starts review-pr, which is not registered"}},
+		{"start skill in the wrong role", func(f map[string]string) {
+			reg := strings.Replace(goodRegistry, `"review","review-pr"`, `"review"`, 1)
+			f["registry.json"] = strings.Replace(reg, `"skills":["grill-me"]`, `"skills":["grill-me","review-pr"]`, 1)
+		}, []string{"kernel start report.pr: review-pr is in no role a report lane loads (review)"}},
+		{"review skill in the wrong role", func(f map[string]string) {
+			reg := strings.Replace(goodRegistry, `"review","review-pr"`, `"review-pr"`, 1)
+			f["registry.json"] = strings.Replace(reg, `"implement","pr-fix"`, `"implement","pr-fix","review"`, 1)
+		}, []string{"kernel start review: review is in no role a review lane loads (review)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := goodTree()
+			tc.edit(files)
+			var got []string
+			for _, err := range Check(writeTree(t, files)) {
+				got = append(got, err.Error())
+			}
+			if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+				t.Fatalf("want %q, got %q", tc.want, got)
+			}
+		})
 	}
 }
 

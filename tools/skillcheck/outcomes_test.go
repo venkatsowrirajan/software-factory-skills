@@ -71,7 +71,7 @@ func TestOutcomesSectionShape(t *testing.T) {
 	}
 	got = checkTree(t, func(f map[string]string) {
 		f["registry.json"] = withVoice(f["registry.json"])
-		f["registry.json"] = strings.Replace(f["registry.json"], `"skills":["review"]`, `"skills":["review","write-like-me"]`, 1)
+		f["registry.json"] = strings.Replace(f["registry.json"], `"skills":["review","review-pr"]`, `"skills":["review","review-pr","write-like-me"]`, 1)
 		f[voiceSkill] = voiceSkillMD + "\n" + doneOutcomes
 	})
 	want := "write-like-me: SKILL.md has an ## Outcomes section but registry.json lists no outcomes"
