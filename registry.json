@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "contract": 1,
   "graph": {"version": 1, "limit": 4, "on_limit": "ask_user"},
   "skills": [
     {

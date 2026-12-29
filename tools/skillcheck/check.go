@@ -54,6 +54,10 @@ var (
 // knownSchemas are the registry.json schema versions this checker understands.
 var knownSchemas = map[int]bool{1: true}
 
+// knownContracts are the agent-kernel skills pack contract versions this pack
+// is written against. `ak skills contract` prints the kernel's version.
+var knownContracts = map[int]bool{1: true}
+
 // sharedHomeDirs are the hidden home dirs a shared skill may name: XDG
 // defaults and the host's own config. Any other one is a personal default.
 var sharedHomeDirs = map[string]bool{"config": true, "local": true, "cache": true, "claude": true}
@@ -65,6 +69,9 @@ type registry struct {
 	// Graph holds the skill graph's version and the default cap on a loop
 	// move. checkGraph decodes it.
 	Graph json.RawMessage `json:"graph"`
+	// Contract is the version of agent-kernel's skills pack contract the
+	// registry declares.
+	Contract *int `json:"contract"`
 }
 
 // role is one skill set agent-kernel can assemble for a lane or session: the
@@ -230,6 +237,12 @@ func Check(root string) []error {
 		bad("registry.json: no schema; set \"schema\": 1")
 	case !knownSchemas[*reg.Schema]:
 		bad("registry.json: schema %d is not a known value", *reg.Schema)
+	}
+	switch {
+	case reg.Contract == nil:
+		bad("registry.json: no contract; set \"contract\": 1")
+	case !knownContracts[*reg.Contract]:
+		bad("registry.json: contract %d is not a version this checker knows", *reg.Contract)
 	}
 	if err := checkDuplicateKeys(filepath.Join(root, "registry.json")); err != nil {
 		bad("%v", err)
