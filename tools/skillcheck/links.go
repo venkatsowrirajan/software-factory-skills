@@ -28,7 +28,7 @@ var schemeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 func checkLinks(root string) []error {
 	var files []string
 	for _, pattern := range []string{"SKILL.md", "references/*.md"} {
-		m, _ := filepath.Glob(filepath.Join(root, "plugins", "*", "skills", "*", pattern))
+		m, _ := filepath.Glob(filepath.Join(root, "skills", "*", pattern))
 		files = append(files, m...)
 	}
 	sort.Strings(files)

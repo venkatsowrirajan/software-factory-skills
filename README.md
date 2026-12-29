@@ -4,21 +4,21 @@ These are the skills [agent-kernel](https://github.com/venkatsowrirajan/agent-ke
 
 ## What's in the pack
 
-Each tag ships three plugins. [`registry.json`](registry.json) lists every skill with its one job and the plugin that owns it, and its roles say which skills each kind of lane loads.
+Every skill lives once, in [`skills/<name>/`](skills). [`registry.json`](registry.json) lists every skill with its one job, and its roles are the only grouping: they say which skills each kind of lane or session loads.
 
-| Plugin | Skills | Used by |
+| Role | Skills | Used by |
 |---|---|---|
-| [`factory-worker`](plugins/factory-worker/skills) | `implement`, `simplify`, `validate`, `pr-fix`, `diagnosing-bugs`, `gather-evidence`, `write-like-me` | dev lanes, and report and review lanes for `simplify`, `validate` and `gather-evidence` |
-| [`factory-reviewer`](plugins/factory-reviewer/skills) | `review`, `review-pr`, internal `review-core` and `review-intent`, `write-like-me` | report and review lanes, and captain sessions |
-| [`factory-captain`](plugins/factory-captain/skills) | `clarify`, `plan`, `grill-me`, `to-tickets`, `diagnostic-reasoning`, `investigate`, `build-write-like-me`, `write-like-me` | the captain session |
+| `dev` | `implement`, `simplify`, `validate`, `pr-fix`, `diagnosing-bugs`, `gather-evidence`, `write-like-me` | dev lanes |
+| `review` | `review`, `review-pr`, internal `review-core` and `review-intent`, `simplify`, `validate`, `gather-evidence`, `write-like-me` | report and review lanes |
+| `captain` | `clarify`, `plan`, `grill-me`, `to-tickets`, `diagnostic-reasoning`, `investigate`, `build-write-like-me`, `write-like-me` | the captain session |
 
-Lane skills never push or post on a PR. The kernel owns delivery. `review` reviews a local change for its author, and `review-pr` reviews a PR the user didn't write. Both use the shared method in `review-core` and end in the typed verdict in [`review-core/references/verdict.md`](plugins/factory-reviewer/skills/review-core/references/verdict.md): a `json review-verdict` block that agent-kernel parses strictly, with `head_sha` and `base_sha`, `verdict`, `intent` (`stated` or `missing`), `risk`, `findings` with `severity` (`blocking`, `should_fix`, `nit` or `ask_user`), and `coverage` with `reviewed` and `unreviewed` paths.
+Lane skills never push or post on a PR. The kernel owns delivery. `review` reviews a local change for its author, and `review-pr` reviews a PR the user didn't write. Both use the shared method in `review-core` and end in the typed verdict in [`review-core/references/verdict.md`](skills/review-core/references/verdict.md): a `json review-verdict` block that agent-kernel parses strictly, with `head_sha` and `base_sha`, `verdict`, `intent` (`stated` or `missing`), `risk`, `findings` with `severity` (`blocking`, `should_fix`, `nit` or `ask_user`), and `coverage` with `reviewed` and `unreviewed` paths.
 
 [docs/registry.md](docs/registry.md) covers the registry's fields, roles, load modes and schema.
 
 ## Writing in your voice
 
-`write-like-me` writes in your voice from a profile at `~/.config/write-like-me/profile.md`, or from your rules file `~/write-like-me.md` when there's no profile, and plain when there's neither. Ask the captain to build a profile, and `build-write-like-me` makes one from your PRs, comments, docs and chat. The profile stays on your machine. Each plugin carries its own identical copy of `write-like-me`, so it works on its own.
+`write-like-me` writes in your voice from a profile at `~/.config/write-like-me/profile.md`, or from your rules file `~/write-like-me.md` when there's no profile, and plain when there's neither. Ask the captain to build a profile, and `build-write-like-me` makes one from your PRs, comments, docs and chat. The profile stays on your machine. Every role carries `write-like-me`, so it works in every lane and plugin.
 
 Skills that write prose for people (design docs, requirements, plans, tickets, PR descriptions, commit messages, review comments and replies) set `writes_prose` in the registry and invoke the voice skill by bare name, rather than opening its rules or profile files themselves. Every report a listed skill writes goes through it too, for a worker, the kernel, the captain or the user, with code, references, quotes, output, headings and machine-read markers kept exact. The pass lives in `write-like-me/references/report-voice.md`, so every plugin has it, and each skill that writes a report links it from that step. `needs_decision` and `blocked` messages, and a captain relay that forwards another skill's report unchanged, have no such step, so the pass doesn't cover them. It is unmeasured until the voice skill has an eval suite. `build-write-like-me` may write and check the profile it builds, but it does not read the voice rules file.
 
@@ -36,7 +36,9 @@ A split of the API between the kernel and this pack is planned in agent-kernel [
 
 ## Using it standalone
 
-The plugins also install on their own, from this repo as a marketplace. A captain session installs `factory-captain` and `factory-reviewer` together. Install `factory-worker` the same way to run the worker skills by hand.
+The roles also install on their own, from this repo as a marketplace. Each marketplace plugin carries one role: `factory-worker` the `dev` role, `factory-reviewer` the `review` role and `factory-captain` the `captain` role. A captain session installs `factory-captain` and `factory-reviewer` together. Install `factory-worker` the same way to run the worker skills by hand.
+
+The plugin dirs hold no skills of their own. `plugins/<plugin>/skills/<name>` is a symlink to `skills/<name>`, and Claude Code and the Copilot CLI copy the linked files when they install a plugin. `go run ./tools/release -plugins` writes the links from the roles, and skillcheck fails when they're out of date. The marketplace plugins are kept for v0.5.0 so `claude plugin update factory-captain@software-factory-skills` keeps working. They go once captains get their skills from agent-kernel.
 
 In Claude Code:
 
@@ -72,8 +74,9 @@ Claude Code names a skill by its plugin, as in `factory-reviewer:review-pr`. Cop
 
 ## What's where
 
-- `plugins/`: the three plugins, one dir per skill.
-- `registry.json`: every skill's job, owning plugin, load mode and roles ([docs/registry.md](docs/registry.md)).
+- `skills/`: every skill, one dir each.
+- `plugins/`: the three marketplace plugins, each a `plugin.json` and links to its role's skills.
+- `registry.json`: every skill's job, load mode and roles ([docs/registry.md](docs/registry.md)).
 - `.claude-plugin/`: the marketplace manifest.
 - `evals/`: the eval tasks, fixture repos and committed results.
 - `tools/`: the Go commands. `skillcheck` checks the skills against the registry, `eval` runs the evals, and `release` is the gate.

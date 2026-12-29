@@ -6,8 +6,8 @@ import (
 )
 
 const (
-	grillMe   = "plugins/factory-captain/skills/grill-me/SKILL.md"
-	reviewMD  = "plugins/factory-reviewer/skills/review/SKILL.md"
+	grillMe   = "skills/grill-me/SKILL.md"
+	reviewMD  = "skills/review/SKILL.md"
 	grillHead = "---\nname: grill-me\ndescription: d\ndisable-model-invocation: true\n---\n\n"
 )
 

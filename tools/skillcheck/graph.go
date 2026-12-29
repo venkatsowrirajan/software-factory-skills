@@ -165,7 +165,7 @@ func checkLenses(root string, e entry, bad func(string, ...any)) {
 			bad("%s: lens %s: ref %q must stay inside the skill dir", e.Name, l.Name, l.Ref)
 			continue
 		}
-		path := filepath.ToSlash(filepath.Join("plugins", e.Plugin, "skills", e.Name, ref))
+		path := filepath.ToSlash(filepath.Join("skills", e.Name, ref))
 		if _, err := os.Stat(filepath.Join(root, path)); err != nil {
 			bad("%s: lens %s: %s does not exist", e.Name, l.Name, path)
 		}

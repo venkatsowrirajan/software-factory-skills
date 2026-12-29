@@ -66,7 +66,7 @@ Work that only tidies code starts at `simplify`. With no caller to finish the jo
 
 ![investigate briefs gather-evidence, which hands its report back, then end, clarify, plan or implement](skill-graph/investigation.svg)
 
-A question, an audit, or "find out why X" when X isn't a bug starts at `investigate`. The captain briefs a report lane, naming the sources that apply and their scope. The lane runs `gather-evidence`, which reads the shared [where to look](../plugins/factory-worker/skills/gather-evidence/references/sources.md) guide for code, git history, CI, local logs, Datadog, Kusto and Grafana, and hands its report back to `investigate` to judge. `diagnosing-bugs` reads the same guide. Most investigations end there. When the answer calls for work, it carries the report to `clarify`, `plan` or `implement`, and all three moves are guarded: the captain takes one only when the user asks for it.
+A question, an audit, or "find out why X" when X isn't a bug starts at `investigate`. The captain briefs a report lane, naming the sources that apply and their scope. The lane runs `gather-evidence`, which reads the shared [where to look](../skills/gather-evidence/references/sources.md) guide for code, git history, CI, local logs, Datadog, Kusto and Grafana, and hands its report back to `investigate` to judge. `diagnosing-bugs` reads the same guide. Most investigations end there. When the answer calls for work, it carries the report to `clarify`, `plan` or `implement`, and all three moves are guarded: the captain takes one only when the user asks for it.
 
 ## An off-graph move
 

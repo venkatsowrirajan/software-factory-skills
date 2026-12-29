@@ -15,7 +15,7 @@ relay (https://github.com/ronaknnathani/relay)
   Skill build-write-like-me: repo ronaknnathani/relay, path skills/build-write-like-me, commit b0e9fca4e0cf24a7d46e54c0ac8ec0fca45242a7, license MIT
   Skill review: repo ronaknnathani/relay, path skills/review, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53, license MIT
   Skill review-core: repo ronaknnathani/relay, path skills/review, commit 5ab51c2d8af79f04294f91621a5b65e21f39dd53, license MIT
-  The eight role prompts in plugins/factory-reviewer/skills/review-core/agents
+  The eight role prompts in skills/review-core/agents
   were moved without changes during the shared-method extraction.
 
 mattpocock/skills (https://github.com/mattpocock/skills)

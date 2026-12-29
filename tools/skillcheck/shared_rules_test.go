@@ -13,7 +13,7 @@ import (
 // checklist of its own, and the registry declares the call, so skillcheck
 // wants simplify in every role that carries review-core.
 func TestSimplificationLensRunsSimplify(t *testing.T) {
-	const lens = "plugins/factory-reviewer/skills/review-core/references/simplification.md"
+	const lens = "skills/review-core/references/simplification.md"
 	body := readRepo(t, lens)
 	if !strings.Contains(flat(body), "Invoke the `simplify` skill in suggest-only mode") {
 		t.Errorf("%s does not invoke simplify in suggest-only mode", lens)
@@ -21,7 +21,7 @@ func TestSimplificationLensRunsSimplify(t *testing.T) {
 	if regexp.MustCompile(`(?m)^\s*([-*+]|\d+[.)])\s`).MatchString(body) {
 		t.Errorf("%s has a list; the simplify rules belong in simplify alone", lens)
 	}
-	const simplify = "plugins/factory-worker/skills/simplify/SKILL.md"
+	const simplify = "skills/simplify/SKILL.md"
 	mode := mdSection(t, simplify, readRepo(t, simplify), "## Suggest-only mode")
 	for _, want := range []string{"change nothing", "Don't edit a file, commit"} {
 		if !strings.Contains(mode, want) {
@@ -44,20 +44,20 @@ func TestSimplificationLensRunsSimplify(t *testing.T) {
 // name the worker skill and the sources' scope.
 func TestInvestigationsLoadSources(t *testing.T) {
 	for file, link := range map[string]string{
-		"plugins/factory-worker/skills/gather-evidence/SKILL.md": "](references/sources.md)",
-		"plugins/factory-worker/skills/diagnosing-bugs/SKILL.md": "](../gather-evidence/references/sources.md)",
+		"skills/gather-evidence/SKILL.md": "](references/sources.md)",
+		"skills/diagnosing-bugs/SKILL.md": "](../gather-evidence/references/sources.md)",
 	} {
 		if !strings.Contains(readRepo(t, file), link) {
 			t.Errorf("%s does not link %s", file, link)
 		}
 	}
-	sources := readRepo(t, "plugins/factory-worker/skills/gather-evidence/references/sources.md")
+	sources := readRepo(t, "skills/gather-evidence/references/sources.md")
 	for _, h := range []string{"## Datadog", "## Kusto (KQL)", "## Grafana", "## Local logs", "## CI run logs", "## Code and git history"} {
 		if !regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(h) + `$`).MatchString(sources) {
 			t.Errorf("sources.md has no %q section", h)
 		}
 	}
-	const investigate = "plugins/factory-captain/skills/investigate/SKILL.md"
+	const investigate = "skills/investigate/SKILL.md"
 	brief := mdSection(t, investigate, readRepo(t, investigate), "## Write the brief")
 	for _, want := range []string{"`gather-evidence` skill", "Name the sources that apply and the scope of each", "the user's notes"} {
 		if !strings.Contains(brief, want) {
