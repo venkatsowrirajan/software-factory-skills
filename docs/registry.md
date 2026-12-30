@@ -18,7 +18,7 @@ Skill text names other skills by bare name, as in "invoke the `write-like-me` sk
 
 A role lists the skills one plugin dir needs. The roles are `dev` (worker skills), `review` (reviewer skills, including `review-core` and `review-intent`) and `captain`. Every registered skill belongs to at least one role unless it sets `"unshipped": true`, and a shared skill goes in each role that reads it.
 
-agent-kernel builds each lane's plugin dir from its role's list. It reads the skills' `name`, the roles' `skills` and the [skill graph](#skill-graph), and ignores the rest. It ignores a role it has no use for. The pack names the skill each lane starts with through the graph's `entry` triggers, and agent-kernel decides which trigger a lane's context fires. The [pack contract](https://github.com/venkatsowrirajan/agent-kernel/blob/main/docs/pack-contract.md#start-contexts) maps each kernel context to its trigger.
+agent-kernel builds each lane's plugin dir from its role's list. It reads the skills' `name`, the roles' `skills` and the [skill graph](#skill-graph), and ignores the rest. It ignores a role it has no use for. The pack names the skill each lane starts with through the graph, and agent-kernel decides which start context a lane is in. Most contexts map to an `entry` trigger. The kernel's review of a lane's change has none, and starts from the default `done` move of the dev lane's start skill. The [pack contract](https://github.com/venkatsowrirajan/agent-kernel/blob/main/docs/pack-contract.md#start-contexts) maps each kernel context to its trigger or move.
 
 ## Skill graph
 
