@@ -364,9 +364,30 @@ func TestReviewVerdict(t *testing.T) {
 	if len(blocks) != 1 {
 		t.Fatalf("verdict reference has %d review-verdict blocks, want one example", len(blocks))
 	}
-	v, err := parseVerdict(blocks[0][1])
+	v, err := parseVerdict2(blocks[0][1])
 	if err != nil {
-		t.Fatalf("verdict example fails the kernel contract's verdict schema: %v", err)
+		t.Fatalf("verdict example fails verdict schema 2: %v", err)
+	}
+	if len(v.Prior) == 0 {
+		t.Error("verdict example has no prior entries")
+	}
+	// Its schema 1 form, which every brief with no prior ids gets, is what the kernel reads today.
+	one := schema1Form(t, blocks[0][1])
+	if _, err := parseVerdict(one); err != nil {
+		t.Fatalf("verdict example's schema 1 form fails the kernel contract's verdict schema: %v", err)
+	}
+	for name, bad := range map[string]string{
+		"schema 1 with prior":    strings.Replace(blocks[0][1], `"schema": 2`, `"schema": 1`, 1),
+		"unknown prior status":   strings.Replace(blocks[0][1], `"status": "withdrawn"`, `"status": "dismissed"`, 1),
+		"blank prior id":         strings.Replace(blocks[0][1], `"id": "f1"`, `"id": " "`, 1),
+		"extra prior key":        strings.Replace(blocks[0][1], `"status": "fixed"`, `"status": "fixed", "note": "x"`, 1),
+		"schema 2 with no prior": strings.Replace(one, `"schema": 1`, `"schema": 2`, 1),
+	} {
+		if bad == blocks[0][1] || bad == one {
+			t.Errorf("%s: mutation didn't apply", name)
+		} else if _, err := parseVerdict2(bad); err == nil {
+			t.Errorf("%s: verdict schema 2 accepts it", name)
+		}
 	}
 	// The reference itself quotes no other JSON with a top-level schema key.
 	schemaBlocks, fence := 0, []string(nil)
@@ -417,7 +438,9 @@ func TestReviewVerdict(t *testing.T) {
 		len(skip.Coverage.Reviewed) != 0 || len(skip.Coverage.Unreviewed) == 0 {
 		t.Errorf("skip verdict doesn't follow the reference's skip rule: %+v", skip)
 	}
-	// The contract refuses what the kernel's parser refuses.
+	// The contract refuses what the kernel's parser refuses. Mutants of the
+	// example are schema 2 and those of the skip verdict schema 1, so each
+	// must fail both schemas.
 	for name, bad := range map[string]string{
 		"wrong-case finding key": strings.Replace(blocks[0][1], `"confidence"`, `"Confidence"`, 1),
 		"wrong-case top key":     strings.Replace(blocks[0][1], `"verdict"`, `"Verdict"`, 1),
@@ -436,6 +459,8 @@ func TestReviewVerdict(t *testing.T) {
 			t.Errorf("%s: mutation didn't apply", name)
 		} else if _, err := parseVerdict(bad); err == nil {
 			t.Errorf("%s: the contract accepts what the kernel refuses", name)
+		} else if _, err := parseVerdict2(bad); err == nil {
+			t.Errorf("%s: verdict schema 2 accepts what the kernel refuses", name)
 		}
 	}
 
@@ -450,7 +475,8 @@ func TestReviewVerdict(t *testing.T) {
 		"The block's opening line is exactly ```` ```json review-verdict ```` and its closing line is exactly three backticks.",
 		"A report holds exactly one such block.",
 		"It holds no other `json review-verdict` block and no other quoted JSON whose top-level object has a `schema` key",
-		"All fields are required, with these exact lowercase names. Add no others, at any level: the kernel refuses an unknown key, and a change to the fields bumps `schema`.",
+		"All fields are required, with these exact lowercase names, except that only schema 2 has `prior`. Add no others, at any level: the kernel refuses an unknown key, and a change to the fields bumps `schema`.",
+		"Neither takes `prior`, which goes only in the block.",
 		"In a kernel review lane, the `approve` tool takes only a `summary` and `request_changes` takes only `findings`, as a list or as one text, as review's SKILL.md maps them.",
 		"An `approve` also needs at least one `reviewed` path.",
 		"A limitation finding is a fact about the review, so it takes `100`.",
@@ -458,7 +484,13 @@ func TestReviewVerdict(t *testing.T) {
 		"That one finding stands in for the per-path limitation findings.",
 		"Its `intent` is `stated` when the PR description or task states the intent, and `missing` otherwise.",
 		"Its `risk` level is `medium`, as for any unreviewed path, and its reason starts with `skipped: ` and the skip reason.",
-		"`schema`: the number `1`.",
+		"`schema`: the number `1`, or `2` exactly when the brief lists prior finding ids.",
+		"A brief that lists no prior ids, as on a first review, gets schema 1 with no `prior` key.",
+		"`prior`: schema 2 only. One entry for every prior finding id the brief lists, in the brief's order.",
+		"Report each listed id exactly once, and never invent one:",
+		"`status`: `fixed` when code on this head proves the fix, `open` when the finding still stands, and `withdrawn` when evidence shows the finding was wrong.",
+		"On a schema 2 brief, its `prior` marks every listed id `open`, since nothing was checked,",
+		"a schema 2 block's `prior` lists every id the brief lists exactly once and no other,",
 		"`head_sha`: the full 40-character lowercase `HEAD_SHA` that was reviewed, the PR head, never a branch name or short SHA.",
 		"In a kernel lane it must equal the head the kernel checked out, or the kernel refuses it.",
 		"`base_sha`: the full 40-character lowercase `BASE_SHA` the review pinned as its base,",
@@ -592,6 +624,9 @@ func TestReviewVerdict(t *testing.T) {
 		"A path-only `blocking` or `should_fix` finding goes in the review body instead, so it still reaches the author.",
 		"review body only for approach-level points, path-only `blocking` or `should_fix` findings, or a clean approval.",
 		"That skip verdict takes its head, base and changed paths from the PR snapshot, since nothing is checked out.",
+		"When the brief lists prior finding ids, the verdict is schema 2 and its `prior` reports each one as `fixed`, `open` or `withdrawn`, by the same evidence.",
+		"Report every listed id exactly once, and never invent one or report an id the brief doesn't list.",
+		"Without listed ids, as on a first review, the verdict stays schema 1 with no `prior`.",
 	)
 	pinned("review-pr/references/review-log.md",
 		"`clean` needs all of: blocking 0, should-fix 0, no review limitation and no open needs-user-decision item.",
@@ -755,6 +790,10 @@ type verdictFields struct {
 		Reviewed   []string `json:"reviewed"`
 		Unreviewed []string `json:"unreviewed"`
 	} `json:"coverage"`
+	Prior []struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
+	} `json:"prior"`
 }
 
 // parseVerdict holds raw to the kernel contract's verdict schema and rules,
@@ -768,4 +807,65 @@ func parseVerdict(raw string) (*verdictFields, error) {
 		return nil, err
 	}
 	return &v, nil
+}
+
+// verdictSchema2 is verdict schema 2: the kernel contract's schema 1 with
+// "schema" set to 2 and a required "prior" list. The vendored contract
+// predates schema 2, so this test builds it from schema 1, and schema 1's
+// rules still hold for every field they share.
+var verdictSchema2 = func() []byte {
+	var s map[string]any
+	if err := json.Unmarshal(kernel.Verdict.JSONSchema, &s); err != nil {
+		panic(err)
+	}
+	props := s["properties"].(map[string]any)
+	props["schema"] = map[string]any{"const": 2}
+	props["prior"] = map[string]any{
+		"type": "array",
+		"items": map[string]any{
+			"type":                 "object",
+			"additionalProperties": false,
+			"required":             []any{"id", "status"},
+			"properties": map[string]any{
+				"id":     map[string]any{"$ref": "#/$defs/text"},
+				"status": map[string]any{"enum": []any{"fixed", "open", "withdrawn"}},
+			},
+		},
+	}
+	s["required"] = append(s["required"].([]any), "prior")
+	out, err := json.Marshal(s)
+	if err != nil {
+		panic(err)
+	}
+	return out
+}()
+
+// parseVerdict2 holds raw to verdict schema 2 and the contract's rules, then
+// reads its fields.
+func parseVerdict2(raw string) (*verdictFields, error) {
+	if err := validateJSON(verdictSchema2, []byte(raw)); err != nil {
+		return nil, err
+	}
+	var v verdictFields
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		return nil, err
+	}
+	return &v, nil
+}
+
+// schema1Form turns a schema 2 verdict into the schema 1 one a brief with no
+// prior ids gets: "schema" is 1 and "prior" is gone.
+func schema1Form(t *testing.T, raw string) string {
+	t.Helper()
+	var v map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		t.Fatal(err)
+	}
+	delete(v, "prior")
+	v["schema"] = json.RawMessage("1")
+	out, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
