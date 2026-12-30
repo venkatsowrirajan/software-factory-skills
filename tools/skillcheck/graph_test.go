@@ -176,7 +176,7 @@ func TestGraphCallInRole(t *testing.T) {
 	// implement calls review, and every role that carries implement carries review.
 	files["registry.json"] = strings.Replace(goodRegistry, `"next":[{"to":"review","default":true},{"to":"end"}]`,
 		`"calls":["review"],"next":[{"to":"end"}]`, 1)
-	files["registry.json"] = strings.Replace(files["registry.json"], `"skills":["implement"]`, `"skills":["implement","review"]`, 1)
+	files["registry.json"] = strings.Replace(files["registry.json"], `"skills":["implement","pr-fix"]`, `"skills":["implement","pr-fix","review"]`, 1)
 	if errs := Check(writeTree(t, files)); len(errs) != 0 {
 		t.Fatalf("want no problems, got %v", errs)
 	}

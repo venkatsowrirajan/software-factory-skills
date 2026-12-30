@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -361,13 +360,13 @@ func TestReviewVerdict(t *testing.T) {
 	}
 
 	ref := read("review-core/references/verdict.md")
-	blocks := regexp.MustCompile("(?s)\n```json review-verdict\n(.*?)\n```\n").FindAllStringSubmatch(ref, -1)
+	blocks := regexp.MustCompile("(?s)\n```"+regexp.QuoteMeta(kernel.Verdict.Fence)+"\n(.*?)\n```\n").FindAllStringSubmatch(ref, -1)
 	if len(blocks) != 1 {
 		t.Fatalf("verdict reference has %d review-verdict blocks, want one example", len(blocks))
 	}
-	v, err := parseKernelVerdict(blocks[0][1])
+	v, err := parseVerdict(blocks[0][1])
 	if err != nil {
-		t.Fatalf("verdict example fails the kernel's schema 1 rules: %v", err)
+		t.Fatalf("verdict example fails the kernel contract's verdict schema: %v", err)
 	}
 	// The reference itself quotes no other JSON with a top-level schema key.
 	schemaBlocks, fence := 0, []string(nil)
@@ -408,17 +407,17 @@ func TestReviewVerdict(t *testing.T) {
 	}
 
 	// A skip verdict built by the reference's skip rule passes the kernel's rules too.
-	skip, err := parseKernelVerdict(skipVerdictExample)
+	skip, err := parseVerdict(skipVerdictExample)
 	if err != nil {
-		t.Fatalf("skip verdict fails the kernel's schema 1 rules: %v", err)
+		t.Fatalf("skip verdict fails the kernel contract's verdict schema: %v", err)
 	}
 	if skip.Verdict != "request_changes" || len(skip.Findings) != 1 || skip.Findings[0].Severity != "should_fix" ||
-		!strings.HasPrefix(skip.Findings[0].Text, "limitation: skipped: ") || *skip.Findings[0].Confidence != 100 ||
+		!strings.HasPrefix(skip.Findings[0].Text, "limitation: skipped: ") || skip.Findings[0].Confidence != 100 ||
 		skip.Risk.Level != "medium" || !strings.Contains(skip.Risk.Reason, "skipped") ||
 		len(skip.Coverage.Reviewed) != 0 || len(skip.Coverage.Unreviewed) == 0 {
 		t.Errorf("skip verdict doesn't follow the reference's skip rule: %+v", skip)
 	}
-	// The checker is as strict as the kernel's parser.
+	// The contract refuses what the kernel's parser refuses.
 	for name, bad := range map[string]string{
 		"wrong-case finding key": strings.Replace(blocks[0][1], `"confidence"`, `"Confidence"`, 1),
 		"wrong-case top key":     strings.Replace(blocks[0][1], `"verdict"`, `"Verdict"`, 1),
@@ -430,12 +429,13 @@ func TestReviewVerdict(t *testing.T) {
 		"approve with ask_user":  strings.Replace(blocks[0][1], `"request_changes"`, `"approve"`, 1),
 		"low confidence":         strings.Replace(blocks[0][1], `"confidence": 80`, `"confidence": 79`, 1),
 		"duplicate top key":      strings.Replace(blocks[0][1], `"verdict": "request_changes",`, `"verdict": "request_changes", "verdict": "request_changes",`, 1),
+		"fractional confidence":  strings.Replace(blocks[0][1], `"confidence": 80`, `"confidence": 80.0`, 1),
 		"duplicate nested key":   strings.Replace(blocks[0][1], `"level": "medium",`, `"level": "medium", "level": "medium",`, 1),
 	} {
 		if bad == blocks[0][1] || bad == skipVerdictExample {
 			t.Errorf("%s: mutation didn't apply", name)
-		} else if _, err := parseKernelVerdict(bad); err == nil {
-			t.Errorf("%s: the checker accepts what the kernel refuses", name)
+		} else if _, err := parseVerdict(bad); err == nil {
+			t.Errorf("%s: the contract accepts what the kernel refuses", name)
 		}
 	}
 
@@ -737,147 +737,35 @@ const skipVerdictExample = `{
   "coverage": {"reviewed": [], "unreviewed": ["internal/client/retry.go"]}
 }`
 
-type kernelFinding struct {
-	Severity   string `json:"severity"`
-	Where      string `json:"where"`
-	Text       string `json:"text"`
-	Confidence *int   `json:"confidence"`
-}
-
-// kernelVerdict is agent-kernel's store.PRVerdict.
-type kernelVerdict struct {
-	Schema  int    `json:"schema"`
-	HeadSHA string `json:"head_sha"`
-	BaseSHA string `json:"base_sha"`
+// verdictFields are the verdict fields the test reads. The kernel's schema in
+// the vendored contract does the checking.
+type verdictFields struct {
 	Verdict string `json:"verdict"`
-	Intent  string `json:"intent"`
-	Risk    *struct {
+	Risk    struct {
 		Level  string `json:"level"`
 		Reason string `json:"reason"`
 	} `json:"risk"`
-	Findings []kernelFinding `json:"findings"`
-	Coverage *struct {
+	Findings []struct {
+		Severity   string `json:"severity"`
+		Where      string `json:"where"`
+		Text       string `json:"text"`
+		Confidence int    `json:"confidence"`
+	} `json:"findings"`
+	Coverage struct {
 		Reviewed   []string `json:"reviewed"`
 		Unreviewed []string `json:"unreviewed"`
 	} `json:"coverage"`
 }
 
-// parseKernelVerdict holds a verdict block to the rules of agent-kernel's
-// worker.ParsePRVerdict and checkPRVerdict: unique and exact keys at every level, full
-// SHAs, the allowed values, non-blank coverage entries and the approve rules.
-func parseKernelVerdict(raw string) (*kernelVerdict, error) {
-	exact := func(name string, obj json.RawMessage, keys ...string) error {
-		if obj == nil || string(obj) == "null" {
-			return nil
-		}
-		var m map[string]json.RawMessage
-		if err := json.Unmarshal(obj, &m); err != nil {
-			return fmt.Errorf("%s: %v", name, err)
-		}
-		for k := range m {
-			if !slices.Contains(keys, k) {
-				return fmt.Errorf("%s has unknown key %q", name, k)
-			}
-		}
-		return nil
-	}
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(raw), &top); err != nil {
+// parseVerdict holds raw to the kernel contract's verdict schema and rules,
+// then reads its fields.
+func parseVerdict(raw string) (*verdictFields, error) {
+	if err := validateJSON(kernel.Verdict.JSONSchema, []byte(raw)); err != nil {
 		return nil, err
 	}
-	if err := uniqueKeys(json.NewDecoder(strings.NewReader(raw))); err != nil {
+	var v verdictFields
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
 		return nil, err
-	}
-	if err := exact("the block", json.RawMessage(raw), "schema", "head_sha", "base_sha", "verdict", "intent", "risk", "findings", "coverage"); err != nil {
-		return nil, err
-	}
-	if err := exact("risk", top["risk"], "level", "reason"); err != nil {
-		return nil, err
-	}
-	if err := exact("coverage", top["coverage"], "reviewed", "unreviewed"); err != nil {
-		return nil, err
-	}
-	var findings []json.RawMessage
-	if f := top["findings"]; f != nil && string(f) != "null" {
-		if err := json.Unmarshal(f, &findings); err != nil {
-			return nil, err
-		}
-	}
-	for i, f := range findings {
-		if err := exact(fmt.Sprintf("finding %d", i+1), f, "severity", "where", "text", "confidence"); err != nil {
-			return nil, err
-		}
-	}
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.DisallowUnknownFields()
-	var v kernelVerdict
-	if err := dec.Decode(&v); err != nil {
-		return nil, err
-	}
-	sha := regexp.MustCompile(`^[0-9a-f]{40}$`)
-	switch {
-	case v.Schema != 1:
-		return nil, fmt.Errorf("schema %d", v.Schema)
-	case !sha.MatchString(v.HeadSHA) || !sha.MatchString(v.BaseSHA):
-		return nil, errors.New("head_sha and base_sha must be full lowercase hex")
-	case !slices.Contains([]string{"approve", "request_changes"}, v.Verdict):
-		return nil, fmt.Errorf("verdict %q", v.Verdict)
-	case !slices.Contains([]string{"stated", "missing"}, v.Intent):
-		return nil, fmt.Errorf("intent %q", v.Intent)
-	case v.Risk == nil || !slices.Contains([]string{"low", "medium", "high"}, v.Risk.Level) || strings.TrimSpace(v.Risk.Reason) == "":
-		return nil, errors.New("risk needs a level and a reason")
-	case v.Findings == nil:
-		return nil, errors.New("findings is missing")
-	case v.Coverage == nil || v.Coverage.Reviewed == nil || v.Coverage.Unreviewed == nil:
-		return nil, errors.New("coverage needs reviewed and unreviewed lists")
-	}
-	for _, p := range slices.Concat(v.Coverage.Reviewed, v.Coverage.Unreviewed) {
-		if strings.TrimSpace(p) == "" {
-			return nil, errors.New("blank coverage entry")
-		}
-	}
-	held := false
-	for i, f := range v.Findings {
-		if !slices.Contains([]string{"blocking", "should_fix", "nit", "ask_user"}, f.Severity) || strings.TrimSpace(f.Where) == "" ||
-			strings.TrimSpace(f.Text) == "" || f.Confidence == nil || *f.Confidence < 80 || *f.Confidence > 100 {
-			return nil, fmt.Errorf("finding %d is invalid", i+1)
-		}
-		held = held || f.Severity != "nit"
-	}
-	if v.Verdict == "approve" && (held || len(v.Coverage.Unreviewed) > 0 || len(v.Coverage.Reviewed) == 0) {
-		return nil, errors.New("approve breaks the kernel's approve rules")
 	}
 	return &v, nil
-}
-
-// uniqueKeys refuses a key that appears twice in one object, at any level,
-// as agent-kernel's uniqueReviewKeys does.
-func uniqueKeys(dec *json.Decoder) error {
-	token, err := dec.Token()
-	if err != nil {
-		return err
-	}
-	delim, container := token.(json.Delim)
-	if !container {
-		return nil
-	}
-	keys := map[string]bool{}
-	for dec.More() {
-		if delim == '{' {
-			key, err := dec.Token()
-			if err != nil {
-				return err
-			}
-			if name, _ := key.(string); keys[name] {
-				return fmt.Errorf("duplicate key %q", name)
-			} else {
-				keys[name] = true
-			}
-		}
-		if err := uniqueKeys(dec); err != nil {
-			return err
-		}
-	}
-	_, err = dec.Token()
-	return err
 }
