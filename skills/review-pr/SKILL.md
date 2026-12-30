@@ -80,6 +80,11 @@ sibling path. An interrupt fix for write also needs force, size and close checke
 flag still needs its locks and monitors traced. Update status and history locally. Withdraw only
 when evidence shows the finding was wrong. Addressed findings must not reappear elsewhere in class.
 
+When the brief lists prior finding ids, the verdict is schema 2 and its `prior` reports each one as
+`fixed`, `open` or `withdrawn`, by the same evidence. Report every listed id exactly once, and never
+invent one or report an id the brief doesn't list. Without listed ids, as on a first review, the
+verdict stays schema 1 with no `prior`.
+
 Focus later-round attention on `LAST_SHA..HEAD_SHA`. Every round still covers
 `MERGE_BASE..HEAD_SHA` at its depth, and trivial-change gates skip none, except the rebase check.
 Include independent code-review and read-only simplification passes from core. Do not give
